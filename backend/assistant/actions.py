@@ -161,6 +161,13 @@ def _update_transaction(db: Session, a: dict):
     confirmed = a.get("confirmed")
     if a.get("category_id") is not None and confirmed is None:
         confirmed = True  # a person naming the category is a review
+    if "counts_in" in a:
+        if a["counts_in"] is not None and not isinstance(a["counts_in"], str):
+            raise ActionError("counts_in is a month as 'YYYY-MM', or null for the month of the payment's own date")
+        try:
+            transactions_router.move_to_month(db, tx, a["counts_in"])
+        except ValueError as e:
+            raise ActionError(str(e)) from None
     transactions_router.patch_transaction(tx.id, transactions_router.TransactionPatchV2(
         category_id=a.get("category_id"), confirmed=confirmed, is_refund=a.get("is_refund"),
     ), db)
@@ -752,7 +759,7 @@ OPS: dict[str, Op] = {
     "transaction.add": Op(_add_transaction,
         '{"date":"YYYY-MM-DD","amount_cents":int (negative=spent, positive=received),"description":str,"category_id":int}'),
     "transaction.update": Op(_update_transaction,
-        '{"id":int, then only what changes: "category_id":int,"confirmed":bool,"is_refund":bool; manual entries also "date","amount_cents","description"}'),
+        '{"id":int, then only what changes: "category_id":int,"confirmed":bool,"is_refund":bool,"counts_in":"YYYY-MM" (the financial month it counts in; its date stays the bank\'s) or null (back to its own month); manual entries also "date","amount_cents","description"}'),
     "transaction.split": Op(_split_transaction,
         '{"id":int,"parts":[{"category_id":int,"amount_cents":int,"is_refund":bool optional}]} parts sum exactly to the transaction amount with the same sign; "parts":[] removes a split'),
     "transaction.delete": Op(_delete_transaction,
@@ -917,16 +924,23 @@ def _month_label(d: date) -> str:
 
 
 class _Names:
-    def __init__(self, before: dict, after: dict):
+    def __init__(self, before: dict, after: dict, start_day: int = spend_service.DEFAULT_START_DAY):
+        self.start_day = start_day
         self.categories = {
             cid: row["name"]
             for snap in (before, after) for cid, row in snap["categories"].items()
+        }
+        self.savings = {
+            cid for snap in (before, after) for cid, row in snap["categories"].items() if row["type"] == "savings"
         }
 
         self.set_asides = {
             sid: row["name"]
             for snap in (before, after) for sid, row in snap["set_asides"].items()
         }
+
+    def is_savings(self, cid) -> bool:
+        return cid in self.savings
 
     def category(self, cid) -> str:
         return self.categories.get(cid, "None") if cid is not None else "None"
@@ -944,10 +958,17 @@ def _splits_of(snap: dict, tx_id: int, names: _Names) -> str:
     )
 
 
-def _counts_as(tx: dict) -> str:
+def _counts_as(tx: dict, names: "_Names") -> str:
     if _cents_of(tx["amount"]) <= 0:
         return "Spending"
+    if names.is_savings(tx["category_id"]):
+        return "Taken from savings"
     return "Refund" if tx["is_refund"] else "Income"
+
+
+def _month_of(d: date, names: "_Names") -> str:
+    year, mo = label_month_for_date(d, names.start_day)
+    return f"{_MONTHS[mo - 1]} {year}"
 
 
 def _field(label: str, before, after) -> dict:
@@ -960,10 +981,11 @@ def _tx_values(tx: dict, snap: dict, names: _Names) -> dict[str, str]:
         "Date": f"{_short_date(tx['date'])} {tx['date'].year}",
         "Amount": eur(_cents_of(tx["amount"]), signed=True),
         "Description": tx["description"],
-        "Counts as": _counts_as(tx),
+        "Counts as": _counts_as(tx, names),
         "Category": f"Split: {split}" if split else names.category(tx["category_id"]),
         "Reviewed": _flag(tx["confirmed"]),
         "Paid from set-aside": names.set_aside(tx["set_aside_id"]),
+        **({"Counts in": _month_of(tx["counts_on"], names)} if tx.get("counts_on") else {}),
     }
 
 
@@ -993,8 +1015,8 @@ def applied_text(changes: list[dict]) -> str:
     return "\n".join(plain({"changes": changes})["lines"])
 
 
-def _changes(before: dict, after: dict) -> list[dict]:
-    names = _Names(before, after)
+def _changes(before: dict, after: dict, start_day: int = spend_service.DEFAULT_START_DAY) -> list[dict]:
+    names = _Names(before, after, start_day)
 
     def tx_title(tx: dict) -> str:
         # The word joiner keeps a minus sign on the same line as its amount.
@@ -1006,6 +1028,9 @@ def _changes(before: dict, after: dict) -> list[dict]:
         old, new = before["transactions"].get(tx_id), after["transactions"].get(tx_id)
         old_values = _tx_values(old, before, names) if old else {}
         new_values = _tx_values(new, after, names) if new else {}
+        for values, tx in ((old_values, old), (new_values, new)):
+            if tx and "Counts in" not in values and "Counts in" in (old_values | new_values):
+                values["Counts in"] = f"{_month_of(tx['date'], names)} (its own month)"
         if old_values == new_values:
             continue
         fields = [
@@ -1153,7 +1178,7 @@ def _affected_months(before: dict, after: dict, db: Session) -> set[tuple[int, i
     for snap, other in ((before, after), (after, before)):
         for tx_id, tx in snap["transactions"].items():
             if other["transactions"].get(tx_id) != tx or _tx_category_ids(tx, snap) != _tx_category_ids(tx, other):
-                months.add(label_month_for_date(tx["date"], start_day))
+                months.add(label_month_for_date(tx.get("counts_on") or tx["date"], start_day))
     for key, budget in after["budgets"].items():
         if before["budgets"].get(key) != budget and budget["month"] is not None:
             months.add((budget["month"].year, budget["month"].month))
@@ -1256,7 +1281,7 @@ def _execute(
             after = _snapshot(conn)
             this_month_after = label_month_for_date(clock.today(), spend_service.get_start_day(session))
             months = _affected_months(before, after, session) | {this_month, this_month_after}
-            changes = _changes(before, after)
+            changes = _changes(before, after, start_day)
             if not changes:
                 raise ActionError("That would not change anything")
             totals_after = _totals(session, months)

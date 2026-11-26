@@ -26,8 +26,8 @@ def financial_month_bounds(db, year, mo):
 
 def confirmed_parts_in_range(db, start_date, end_date):
     txs = db.query(Transaction).options(selectinload(Transaction.splits)).filter(
-        Transaction.date >= start_date,
-        Transaction.date <= end_date,
+        Transaction.counted_on >= start_date,
+        Transaction.counted_on <= end_date,
         Transaction.confirmed == True,  # noqa: E712 — historic form
     ).all()
     # A bill paid from a set-aside counts only for the part that had not been set aside yet.

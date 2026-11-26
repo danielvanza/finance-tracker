@@ -85,7 +85,7 @@ export default function Transactions() {
   const reviewCount = waiting ? waiting.length : null
   // "This month" is the financial month the pace endpoint names, never the calendar.
   const { data: pace } = useQuery({ queryKey: ['pace', 'current'], queryFn: () => api.getPace() })
-  const month: MonthRange | null = pace && pace.month === pace.current_month ? { start: pace.start_date, end: pace.end_date } : null
+  const month: MonthRange | null = pace && pace.month === pace.current_month ? { start: pace.start_date, end: pace.end_date, label: pace.month } : null
   const { data: categories = [] } = useQuery({
     queryKey: ['categories'],
     queryFn: () => api.getCategories(),
@@ -245,6 +245,17 @@ export default function Transactions() {
     }
     const sortedByItself = tx.categorised_by === 'ai' || tx.categorised_by === 'rule'
     setOffer(sortedByItself ? { tx, category: category.name } : null)
+  }
+  const countsIn = async (tx: Transaction, month: string | null) => {
+    setActionError('')
+    try {
+      await api.setCountsIn(tx.id, month)
+    } catch (e) {
+      setActionError(`${tx.description} didn't move: ${describeApiError(e)}`)
+    }
+    invalidate()
+    qc.invalidateQueries({ queryKey: ['pace'] })
+    qc.invalidateQueries({ queryKey: ['dashboard'] })
   }
   const alwaysAsk = async () => {
     if (!offer) return
@@ -410,6 +421,7 @@ export default function Transactions() {
                   transactions={visible}
                   categories={categories}
                   onCategory={changeCategory}
+                  onCountsIn={countsIn}
                   setSplitTx={setSplitTx}
                   handleDelete={handleDelete}
                   filtered={narrowed}

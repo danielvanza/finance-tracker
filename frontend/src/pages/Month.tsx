@@ -67,7 +67,12 @@ function Ledger({ p, free, daysToPayday }: { p: Pace; free: FreeToSpend; daysToP
   }
   moneyLines.push(
     ['Spent so far', `- ${e(free.spent_cents)}`],
-    ['Saved so far', `- ${e(free.saved_cents)}`],
+    ['Saved so far', `- ${e(free.saved_cents + free.taken_from_savings_cents)}`],
+  )
+  if (free.taken_from_savings_cents > 0) {
+    moneyLines.push(['Taken from savings', `+ ${e(free.taken_from_savings_cents)}`])
+  }
+  moneyLines.push(
     ['Fixed bills still to come', `- ${e(free.bills_cents)}`],
     ['Set aside this month', `- ${e(free.set_aside_cents)}`],
   )

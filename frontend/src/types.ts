@@ -25,6 +25,10 @@ export interface Transaction {
   set_aside_id: number | null
   set_aside_name: string | null
   splits: TransactionSplit[]
+  /** The financial month ('YYYY-MM') of its bank date. */
+  bank_month?: string
+  /** The month it counts in when a person moved it; null: its bank month. */
+  counts_in?: string | null
 }
 
 /** A likely category for a payment waiting to be sorted, most likely first (Claude's guess leads). */
@@ -76,7 +80,8 @@ export interface FreeToSpend {
   income_expected_cents: number
   income_expected: Array<{ key: string; name: string; amount_cents: number; next_date: string | null }>
   spent_cents: number
-  saved_cents: number
+  saved_cents: number                 // put away less taken from savings
+  taken_from_savings_cents: number
   to_save_cents: number
   plan_free_cents: number              // the plan's view: left in the plan less bills and set-asides
   still_to_come_cents: number          // bills + set-asides + still to save

@@ -1,13 +1,14 @@
 from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy import or_
-from sqlalchemy.orm import Session, selectinload
+from sqlalchemy.orm import Session, object_session, selectinload
 from datetime import date, datetime
 from decimal import Decimal
 from typing import Optional
 from uuid import uuid4
 from db import get_db
 from models import Transaction, TransactionSplit, TransactionSource, Category
-from schemas import TransactionPatch, TransactionCreate, SplitIn, TransactionOut, SplitOut
+from schemas import TransactionPatch, TransactionCreate, SplitIn, TransactionOut, SplitOut, CountsIn
+from financial_month import MonthStarts, get_financial_month_range, label_month_for_date
 import guesses
 import spend_service
 from importers.base import make_hash
@@ -32,7 +33,15 @@ def _cat_type(category: Category) -> str:
     return category.type.value if hasattr(category.type, "value") else str(category.type)
 
 
-def _to_out(tx: Transaction) -> dict:
+def _label(d: date, start_day: MonthStarts) -> str:
+    year, mo = label_month_for_date(d, start_day)
+    return f"{year}-{mo:02d}"
+
+
+def _to_out(tx: Transaction, start_day: MonthStarts | None = None) -> dict:
+    if start_day is None:
+        start_day = spend_service.get_start_day(object_session(tx))
+    bank_month = _label(tx.date, start_day)
     return TransactionOut(
         id=tx.id, date=tx.date, amount=tx.amount, description=tx.description,
         source=tx.source.value if hasattr(tx.source, "value") else str(tx.source),
@@ -49,6 +58,8 @@ def _to_out(tx: Transaction) -> dict:
             amount=s.amount,
             is_refund=(tx.is_refund if s.is_refund is None else s.is_refund),
         ) for s in tx.splits],
+        bank_month=bank_month,
+        counts_in=_label(tx.counts_on, start_day) if tx.counts_on else None,
     ).model_dump(by_alias=True)
 
 
@@ -119,7 +130,7 @@ def list_transactions(
         except ValueError:
             raise HTTPException(status_code=422, detail="month must be in YYYY-MM format")
         start_date, end_date = spend_service.financial_month_bounds(db, year, mo)
-        q = q.filter(Transaction.date >= start_date, Transaction.date <= end_date)
+        q = q.filter(Transaction.counted_on >= start_date, Transaction.counted_on <= end_date)
     if category_id is not None:
         q = q.filter(or_(
             Transaction.category_id == category_id,
@@ -131,7 +142,8 @@ def list_transactions(
         q = q.filter(Transaction.confirmed == confirmed)
     # Unconfirmed first
     q = q.order_by(Transaction.confirmed.asc(), Transaction.date.desc())
-    return [_to_out(tx) for tx in q.all()]
+    start_day = spend_service.get_start_day(db)
+    return [_to_out(tx, start_day) for tx in q.all()]
 
 
 @router.get("/review")
@@ -204,6 +216,39 @@ def patch_transaction(tx_id: int, body: TransactionPatchV2, db: Session = Depend
         guesses.settle_like(db, tx)
         if body.remember:
             guesses.remember(db, tx)
+    db.commit()
+    db.refresh(tx)
+    return _to_out(tx)
+
+
+def move_to_month(db: Session, tx: Transaction, month: str | None) -> None:
+    """Count a payment in another financial month ('YYYY-MM'), keeping its bank date; None or the bank date's
+    own month counts it there again. A later month counts it on its first day, an earlier one on its last.
+
+    Raises ValueError for a month that is not 'YYYY-MM'.
+    """
+    start_day = spend_service.get_start_day(db)
+    if month is None or month == _label(tx.date, start_day):
+        tx.counts_on = None
+        return
+    try:
+        parsed = datetime.strptime(month, "%Y-%m")
+    except ValueError:
+        raise ValueError(f"month must be 'YYYY-MM', not {month!r}")
+    start, end = get_financial_month_range(parsed.year, parsed.month, start_day)
+    tx.counts_on = start if start > tx.date else end
+
+
+@router.put("/{tx_id}/counts-in")
+def put_counts_in(tx_id: int, body: CountsIn, db: Session = Depends(get_db)):
+    """Move a payment to another financial month for every total; its bank date stays."""
+    tx = db.get(Transaction, tx_id)
+    if not tx:
+        raise HTTPException(404)
+    try:
+        move_to_month(db, tx, body.month)
+    except ValueError as e:
+        raise HTTPException(status_code=422, detail=str(e))
     db.commit()
     db.refresh(tx)
     return _to_out(tx)

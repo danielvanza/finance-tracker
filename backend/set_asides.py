@@ -60,8 +60,8 @@ def _nearest_due(bill: SetAside, p: int) -> int:
 
 def _paid_in(bill: SetAside, cycle: tuple[int, int], start_day: int):
     """The linked payment that settles this cycle's bill, if there is one."""
-    for tx in sorted(bill.payments, key=lambda t: t.date):
-        paid = label_month_for_date(tx.date, start_day)
+    for tx in sorted(bill.payments, key=lambda t: t.counted_on):
+        paid = label_month_for_date(tx.counted_on, start_day)
         p = paid[0] * 12 + paid[1] - 1
         if _nearest_due(bill, p) == cycle[1]:
             return tx, p
@@ -84,7 +84,7 @@ def uncovered_cents(tx, start_day: int) -> int:
     paid_cents = abs(money.to_cents(tx.amount))
     if bill is None:
         return paid_cents
-    year, month = label_month_for_date(tx.date, start_day)
+    year, month = label_month_for_date(tx.counted_on, start_day)
     p = year * 12 + month - 1
     end = _nearest_due(bill, p)
     cycle = _cycle(bill, end)

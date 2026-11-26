@@ -113,6 +113,10 @@ class TransactionOut(BaseModel):
     set_aside_id: Optional[int] = None
     set_aside_name: Optional[str] = None
     splits: list[SplitOut] = []
+    # The financial month ('YYYY-MM') of the bank date, and the month the payment counts in when a person
+    # moved it to another one (None: it counts in bank_month).
+    bank_month: Optional[str] = None
+    counts_in: Optional[str] = None
 
     @field_validator("amount_cents", mode="before")
     @classmethod
@@ -221,3 +225,8 @@ class SettingPatch(BaseModel):
 
 class MonthStartIn(BaseModel):
     start_date: date
+
+
+class CountsIn(BaseModel):
+    """The financial month a payment counts in ('YYYY-MM'); None or its bank date's month counts it there."""
+    month: Optional[str] = None

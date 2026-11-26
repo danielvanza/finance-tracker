@@ -15,7 +15,12 @@ export interface ListFilters {
 export interface MonthRange {
   start: string
   end: string
+  /** 'YYYY-MM': a payment moved to this month counts in it whatever its date. */
+  label?: string
 }
+
+const inMonth = (tx: Transaction, month: MonthRange) =>
+  tx.counts_in ? tx.counts_in === month.label : tx.date >= month.start && tx.date <= month.end
 
 export const OVER_CENTS = 10000
 
@@ -41,7 +46,7 @@ export function matchesQuery(tx: Transaction, q: string): boolean {
 export function filterTransactions(list: Transaction[], f: ListFilters, month: MonthRange | null): Transaction[] {
   return list.filter(tx => {
     if (f.needsReview && tx.confirmed) return false
-    if (f.thisMonth && month && (tx.date < month.start || tx.date > month.end)) return false
+    if (f.thisMonth && month && !inMonth(tx, month)) return false
     if (f.categoryId != null && tx.category_id !== f.categoryId && !tx.splits.some(s => s.category_id === f.categoryId)) return false
     if (f.source !== 'all' && tx.source !== f.source) return false
     if (f.over100 && Math.abs(tx.amount_cents) <= OVER_CENTS) return false

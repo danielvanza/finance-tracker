@@ -237,3 +237,17 @@ def test_an_applied_undo_marks_the_card_it_undid(tmp_path, monkeypatch):
     bot._mark_undone(bot._undone_cards("card.undo", {"card_id": 7}))
     payload = store.message(40)["payload"]
     assert payload["undone"] is True and payload["refresh"] is True  # Telegram edits it, taking Undo away
+
+
+def test_a_card_moves_a_payment_to_another_month_and_undo_moves_it_back(session):
+    assert lines("transaction.update", {"id": 10, "counts_in": "2026-12"}) == [
+        "Albert Heijn · 12 Nov · -⁠€4,50: counts in Nov 2026 (its own month) → Dec 2026"]
+    apply("transaction.update", {"id": 10, "counts_in": "2026-12"}, card_id=1)
+    session.expire_all()
+    tx = session.get(Transaction, 10)
+    assert (tx.date, tx.counts_on) == (date(2026, 11, 12), date(2026, 11, 24))
+    apply("card.undo", {"card_id": 1}, card_id=2)
+    session.expire_all()
+    assert session.get(Transaction, 10).counts_on is None
+    with pytest.raises(actions.ActionError, match="counts_in is a month"):
+        actions.preview("transaction.update", {"id": 10, "counts_in": 12})

@@ -134,13 +134,14 @@ def pace(month: str | None = Query(None), db: Session = Depends(get_db)):
             plan[kind] += row.planned_amount
 
     confirmed = db.query(Transaction).options(selectinload(Transaction.splits)).filter(
-        Transaction.date >= start,
-        Transaction.date <= end,
+        Transaction.counted_on >= start,
+        Transaction.counted_on <= end,
         Transaction.confirmed == True,  # noqa: E712 - historic form
     ).all()
     actual = {kind: Decimal("0") for kind in EXPENSE_TYPES}
     spent_on: dict[date, Decimal] = {}
     money_in = Decimal("0")  # as the whole month's Income counts it
+    taken_from_savings = Decimal("0")
     for tx in confirmed:
         for category_id, amount, is_refund in set_asides.counted_parts(tx, start_day):
             kind = types.get(category_id)
@@ -150,8 +151,10 @@ def pace(month: str | None = Query(None), db: Session = Depends(get_db)):
                 continue
             contribution = spend_contribution(amount, is_refund)
             actual[kind] += contribution
+            if kind == "savings" and contribution < 0:
+                taken_from_savings -= contribution
             if kind in SPENDABLE_TYPES:
-                spent_on[tx.date] = spent_on.get(tx.date, Decimal("0")) + contribution
+                spent_on[tx.counted_on] = spent_on.get(tx.counted_on, Decimal("0")) + contribution
 
     from_bank = db.query(Transaction).filter(Transaction.source.in_(BANK_SOURCES))
     data_through = from_bank.filter(
@@ -196,6 +199,7 @@ def pace(month: str | None = Query(None), db: Session = Depends(get_db)):
         db, f"{year}-{mo:02d}", spendable_plan - spendable_actual, (end - today).days,
         money_in_cents=money.to_cents(money_in), spent_cents=spendable_actual,
         saved_cents=money.to_cents(actual["savings"]), savings_plan_cents=money.to_cents(plan["savings"]),
+        taken_from_savings_cents=money.to_cents(taken_from_savings),
         ordinary=ordinary, remaining_days=(end - min(data_through, today)).days if data_through else 0,
         early=early,
     ) if is_current and data_through is not None else None
@@ -227,7 +231,7 @@ def pace(month: str | None = Query(None), db: Session = Depends(get_db)):
         ],
         "behind_months": behind_months,
         "to_review": len(waiting),
-        "to_review_in_month": sum(1 for t in waiting if start <= t.date <= end),
+        "to_review_in_month": sum(1 for t in waiting if start <= t.counted_on <= end),
     }
 
 
@@ -253,12 +257,12 @@ def _ordinary_days(daily: list[dict], plan_cents: int, today: date, days_total: 
 
 
 def _free_to_spend(db: Session, label: str, left_cents: int, days_left: int, *, money_in_cents: int, spent_cents: int,
-                   saved_cents: int, savings_plan_cents: int, ordinary: dict | None,
+                   saved_cents: int, savings_plan_cents: int, taken_from_savings_cents: int, ordinary: dict | None,
                    remaining_days: int, early: bool) -> dict:
     """What can still be spent freely this month.
 
     `free_cents` (the headline, the money's view): money in so far + income still expected - spent so far
-    (needs and wants) - saved so far - the fixed bills that have not been debited yet - what this month sets
+    (needs and wants) - saved so far (what was put away less what was taken from savings) - the fixed bills that have not been debited yet - what this month sets
     aside for later bills. The plan's savings not yet put away (`to_save_cents`) is not held back.
     `plan_free_cents` (the plan's view): what is left in the plan, less the same bills and set-asides.
     """
@@ -286,6 +290,7 @@ def _free_to_spend(db: Session, label: str, left_cents: int, days_left: int, *, 
         ],
         "spent_cents": spent_cents,
         "saved_cents": saved_cents,
+        "taken_from_savings_cents": taken_from_savings_cents,
         "to_save_cents": to_save,
         "plan_free_cents": plan_free,
         "still_to_come_cents": bills_cents + kept["set_aside_cents"] + to_save,

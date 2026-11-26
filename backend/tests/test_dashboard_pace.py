@@ -223,3 +223,49 @@ def test_a_past_month_has_its_average_day_and_money_in(db, client, monkeypatch):
 def test_gap_and_empty_have_no_average_day(db, client):
     assert client.get("/dashboard/pace").json()["ordinary_day"] is None
     assert client.get("/dashboard/pace").json()["money_in_cents"] == 0
+
+
+def test_money_taken_from_savings_lowers_saved_and_adds_to_free(db, client):
+    _plan_only(db, client, (2026, 4), {"Utilities": "400.00", "DEGIRO": "50.00"})
+    _tx(db, date(2026, 3, 24), "500.00", _cat(db, "Salary"), key="pay")
+    _tx(db, date(2026, 3, 25), "-300.00", _cat(db, "Savings Transfer"), key="in")
+    _tx(db, date(2026, 3, 26), "460.00", _cat(db, "Savings Transfer"), key="out")
+    body = client.get("/dashboard/pace").json()
+    free = body["free"]
+    assert free["money_in_cents"] == 50000  # money back from savings is not income
+    assert free["saved_cents"] == 30000 - 46000
+    assert free["taken_from_savings_cents"] == 46000
+    assert body["actual_cents"]["savings"] == -16000
+    assert free["free_cents"] == 50000 + 16000 - free["bills_cents"] - free["set_aside_cents"]
+
+
+def test_a_payment_moved_to_the_next_month_counts_there_only(db, client):
+    salary = _cat(db, "Salary")
+    _tx(db, date(2026, 3, 20), "-5.00", _cat(db, "Utilities"), key="march")  # March has bank data
+    gift = _tx(db, date(2026, 3, 23), "500.00", salary, key="gift")  # last day of March's month
+    _tx(db, date(2026, 3, 24), "1000.00", salary, key="pay")
+    assert client.get("/dashboard/pace").json()["free"]["money_in_cents"] == 100000
+
+    moved = client.put(f"/transactions/{gift.id}/counts-in", json={"month": "2026-04"}).json()
+    assert (moved["date"], moved["bank_month"], moved["counts_in"]) == ("2026-03-23", "2026-03", "2026-04")
+    assert client.get("/dashboard/pace").json()["free"]["money_in_cents"] == 150000
+    assert client.get("/dashboard/pace?month=2026-03").json()["money_in_cents"] == 0
+    assert gift.id in [t["id"] for t in client.get("/transactions?month=2026-04").json()]
+    assert gift.id not in [t["id"] for t in client.get("/transactions?month=2026-03").json()]
+
+    back = client.put(f"/transactions/{gift.id}/counts-in", json={"month": "2026-03"}).json()
+    assert back["counts_in"] is None
+    assert client.get("/dashboard/pace").json()["free"]["money_in_cents"] == 100000
+
+
+def test_moving_to_an_earlier_month_counts_on_its_last_day(db, client):
+    tx = _tx(db, date(2026, 3, 25), "-40.00", _cat(db, "Utilities"), key="late")
+    client.put(f"/transactions/{tx.id}/counts-in", json={"month": "2026-03"})
+    db.refresh(tx)
+    assert tx.counts_on == date(2026, 3, 23) and tx.date == date(2026, 3, 25)
+
+
+def test_counts_in_refuses_a_month_that_is_not_a_month(db, client):
+    tx = _tx(db, date(2026, 3, 25), "-40.00", _cat(db, "Utilities"), key="bad")
+    assert client.put(f"/transactions/{tx.id}/counts-in", json={"month": "April"}).status_code == 422
+    assert client.put("/transactions/999999/counts-in", json={"month": "2026-04"}).status_code == 404

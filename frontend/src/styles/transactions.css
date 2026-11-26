@@ -696,6 +696,27 @@
   white-space: nowrap;
 }
 
+/* The date is the trigger for the month a payment counts in: it reads as the date, with a tag once moved. */
+.tx-month > button {
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
+  text-align: inherit;
+}
+
+.tx-month > button:hover time,
+.tx-month > button:focus-visible time {
+  text-decoration: underline dotted;
+  text-underline-offset: 0.2em;
+}
+
+.tx-month .tx-tag {
+  margin-right: 0;
+}
+
 .tx-table td.tx-amount,
 .tx-table td.tx-cat {
   color: var(--ink);

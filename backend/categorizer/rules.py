@@ -3,12 +3,13 @@ from models import Rule, Category
 
 
 def is_sign_compatible(amount, category: Category) -> bool:
-    """Money coming in can only be income, money going out only spending; an exclude category takes both."""
+    """Money coming in can be income or taken from savings, money going out only spending or saving; an exclude
+    category takes both."""
     cat_type = category.type.value if hasattr(category.type, "value") else str(category.type)
     if cat_type == "exclude":
         return True
     if amount > 0:
-        return cat_type == "income"
+        return cat_type in ("income", "savings")
     return cat_type in ("needs", "wants", "savings")
 
 

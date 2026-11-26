@@ -113,6 +113,17 @@
       "frontend_caller": "api.patchTransaction"
     },
     {
+      "id": "transaction-counts-in",
+      "method": "PUT",
+      "path": "/transactions/{tx_id}/counts-in",
+      "request": {
+        "month": "YYYY-MM|null (the financial month the payment counts in; null or its own month counts it there)"
+      },
+      "response": "TransactionOut (date stays the bank's; counts_in set when moved)",
+      "error_contract": "422 if month is not YYYY-MM; 404 for an unknown id",
+      "frontend_caller": "api.setCountsIn"
+    },
+    {
       "id": "transaction-delete",
       "method": "DELETE",
       "path": "/transactions/{tx_id}",
@@ -636,7 +647,9 @@
       "categorised_by": "rule|ai|manual|null",
       "ai_confidence": "float|null",
       "is_refund": "bool",
-      "splits": "[{id, category_id, category_name, amount_cents, is_refund(bool, v2)}] empty when unsplit"
+      "splits": "[{id, category_id, category_name, amount_cents, is_refund(bool, v2)}] empty when unsplit",
+      "bank_month": "YYYY-MM (the financial month of date)",
+      "counts_in": "YYYY-MM|null (the month it counts in when a person moved it; null: bank_month)"
     },
     "CategoryOut": {
       "id": "int",

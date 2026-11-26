@@ -50,7 +50,7 @@ const wrap = (ui: React.ReactElement, client = new QueryClient({ defaultOptions:
 
 const free = (over: Partial<FreeToSpend> = {}): FreeToSpend => ({
   free_cents: 303800, per_day_cents: 20253, plan_free_cents: 168800, left_in_plan_cents: 168800, bills_cents: 0, bills: [], set_aside_cents: 0, set_asides: [],
-  money_in_cents: 550000, income_expected_cents: 0, income_expected: [], spent_cents: 246200, saved_cents: 0, to_save_cents: 40000,
+  money_in_cents: 550000, income_expected_cents: 0, income_expected: [], spent_cents: 246200, saved_cents: 0, taken_from_savings_cents: 0, to_save_cents: 40000,
   still_to_come_cents: 40000,
   avg_day_cents: 4700, avg_day_days: 21, avg_day_spent_cents: 98800, days_ahead: 9, month_end_cents: 221000, ...over,
 })
@@ -119,6 +119,14 @@ describe('Month top block: money left to spend', () => {
     expect(fold.textContent).toContain('over 15 days, today included = €203 a day')
     expect(fold.textContent).toContain('The plan still wants €400 saved this month')
     expect(fold.textContent).toContain('The money leaves €1.350 more than the plan')
+  })
+
+  it('shows money taken from savings as its own line in the working', async () => {
+    vi.mocked(api.getPace).mockResolvedValue(pace({ free: free({ saved_cents: -16000, taken_from_savings_cents: 46000 }) }))
+    render(wrap(<Month />))
+    const fold = (await screen.findByText('How this is worked out')).closest('details')!
+    expect(fold.textContent).toContain('Saved so far- €300')
+    expect(fold.textContent).toContain('Taken from savings+ €460')
   })
 
   it('early in the month the working says when the average day shows', async () => {

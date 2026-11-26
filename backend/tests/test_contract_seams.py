@@ -52,7 +52,7 @@ ENDPOINTS = {e["id"]: e for e in _CONTRACTS["endpoints"]}
 TX_OUT_KEYS = {
     "id", "date", "amount_cents", "description", "source", "category_id",
     "category_name", "confirmed", "categorised_by", "ai_confidence",
-    "is_refund", "set_aside_id", "set_aside_name", "splits",
+    "is_refund", "set_aside_id", "set_aside_name", "splits", "bank_month", "counts_in",
 }
 SPLIT_OUT_KEYS = {"id", "category_id", "category_name", "amount_cents", "is_refund"}
 SA_OUT_KEYS = {

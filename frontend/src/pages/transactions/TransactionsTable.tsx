@@ -4,6 +4,7 @@ import { Check, ChevronDown, CircleAlert } from 'lucide-react'
 import { formatCents } from '../../money'
 import type { Category, Transaction } from '../../types'
 import CategorySelect from '../../components/CategorySelect'
+import ChipMenu from './ChipMenu'
 import { MerchantName, useMerchantSheet } from '../../components/merchants'
 
 interface TransactionsTableProps {
@@ -11,6 +12,8 @@ interface TransactionsTableProps {
   categories: Category[]
   /** A person picked a category for this row: on a waiting row that also confirms it. */
   onCategory: (tx: Transaction, categoryId: number) => void
+  /** A person chose the financial month ('YYYY-MM') this row counts in; null: its own month. */
+  onCountsIn: (tx: Transaction, month: string | null) => void
   setSplitTx: (tx: Transaction) => void
   handleDelete: (tx: Transaction) => void
   /** Some filter or search is narrowing the list. */
@@ -29,6 +32,42 @@ const COLUMNS = ['Date', 'Description', 'Amount', 'Category', 'Sorted', '']
 const confidenceClass = (c: number) => (c >= 0.8 ? 'tx-conf-high' : c >= 0.5 ? '' : 'tx-conf-low')
 
 const PAGE = 60
+
+const monthName = (label: string, month: 'long' | 'short' = 'long') => {
+  const [y, m] = label.split('-').map(Number)
+  return new Date(y, m - 1, 15).toLocaleDateString('en-GB', { month })
+}
+
+const shiftMonth = (label: string, by: number) => {
+  const [y, m] = label.split('-').map(Number)
+  const d = new Date(y, m - 1 + by, 15)
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`
+}
+
+/** The bank date, which opens a choice of the month the payment counts in: its own, the one before or after. */
+function CountsIn({ tx, onCountsIn }: { tx: Transaction; onCountsIn: (tx: Transaction, month: string | null) => void }) {
+  const own = tx.bank_month
+  const date = <time dateTime={tx.date}>{dayLabel(tx.date)}</time>
+  if (!own) return date
+  const counted = tx.counts_in ?? own
+  const options = [-1, 0, 1].map(by => {
+    const label = shiftMonth(own, by)
+    return { value: label, label: `Counts in ${monthName(label)}${by === 0 ? ' (its date)' : ''}` }
+  })
+  if (!options.some(o => o.value === counted)) options.push({ value: counted, label: `Counts in ${monthName(counted)}` })
+  return (
+    <ChipMenu
+      className="tx-month"
+      label={`Month ${tx.description} counts in`}
+      title="Choose the month this payment counts in"
+      options={options}
+      value={counted}
+      neutral={own}
+      onChange={month => month !== counted && onCountsIn(tx, month === own ? null : month)}
+      trigger={<>{date}{tx.counts_in && <span className="tx-tag">counts in {monthName(tx.counts_in, 'short')}</span>}</>}
+    />
+  )
+}
 
 /** The shop's clean name over the bank's own text (two lines at most); a tap opens the merchant sheet, which holds the whole bank text. */
 function MerchantDescription({ text, tag }: { text: string; tag: ReactNode }) {
@@ -79,7 +118,7 @@ function DescriptionCell({ text, tag }: { text: string; tag: ReactNode }) {
   return available ? <MerchantDescription text={text} tag={tag} /> : <Description text={text} tag={tag} />
 }
 
-export default function TransactionsTable({ transactions, categories, onCategory, setSplitTx, handleDelete, filtered, selecting, picked, onPick, onClear }: TransactionsTableProps) {
+export default function TransactionsTable({ transactions, categories, onCategory, onCountsIn, setSplitTx, handleDelete, filtered, selecting, picked, onPick, onClear }: TransactionsTableProps) {
   const [shown, setShown] = useState(PAGE)
   const hidden = transactions.length - shown
 
@@ -110,7 +149,7 @@ export default function TransactionsTable({ transactions, categories, onCategory
                   </label>
                 </td>
               )}
-              <td className="num tx-date"><time dateTime={tx.date}>{dayLabel(tx.date)}</time></td>
+              <td className="num tx-date"><CountsIn tx={tx} onCountsIn={onCountsIn} /></td>
               <td className={`tx-desc${tx.confirmed ? ' strong' : ''}`}>
                 <DescriptionCell
                   text={tx.description}

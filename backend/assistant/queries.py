@@ -42,11 +42,11 @@ MIN_DATES_FOR_RHYTHM = 4  # a bank seen on fewer days than this can't be said to
 _BANK_SOURCES = (TransactionSource.ing,)
 
 # What Claude is told it can read. Every column of the DDL below is described here.
-SCHEMA = """spending: one row per effective part of a confirmed transaction, exactly as the Month page counts them (a split gives one row per part; a bill paid from a set-aside is here only for the part that had not been set aside yet). Columns: month ('YYYY-MM', the financial month), date, transaction_id, description, merchant (lower-case words that group one shop's rows), source, category, category_type (needs, wants, savings, income, exclude), amount_cents (signed, as at the bank), spend_cents (what it adds to spending: positive for an expense, negative for a refund, 0 otherwise), counts_as (spend, refund, income, excluded, uncategorised, other), is_split.
+SCHEMA = """spending: one row per effective part of a confirmed transaction, exactly as the Month page counts them (a split gives one row per part; a bill paid from a set-aside is here only for the part that had not been set aside yet). Columns: month ('YYYY-MM', the financial month), date, transaction_id, description, merchant (lower-case words that group one shop's rows), source, category, category_type (needs, wants, savings, income, exclude), amount_cents (signed, as at the bank), spend_cents (what it adds to spending: positive for an expense or money put into savings, negative for a refund or money taken from savings, 0 otherwise), counts_as (spend, refund, taken_from_savings, income, excluded, uncategorised, other), is_split. month is the month the payment counts in, which is not the month of its date when a person moved it (transactions.counts_on).
 category_months: one row per expense category per financial month that has any rows, zero included, equal to the Month page. Columns: month, category, category_type (needs, wants, savings), spent_cents (refunds already netted; can be negative).
 month_totals: one row per financial month that has any rows. Columns: month, income_cents, expenses_cents, needs_cents, wants_cents, savings_cents, left_over_cents.
 coverage: one row per financial month from the first imported month to now. Columns: month, start_date, end_date, bank_rows, first_bank_date, last_bank_date, to_review (payments waiting for an answer, not counted in the views above), status (complete, in progress, partial, no data), detail (which bank's rows are missing, when partial).
-transactions: the raw rows, not resolved: a split shows as one row and refunds are not netted, so totals from here will differ from the app. confirmed = 0 is a payment waiting for a person's answer (Claude was not sure of it), with its guessed category if it has one; confirmed = 1 with categorised_by 'ai' was sorted automatically because Claude was sure. set_aside_id is set when the payment settled a set-aside bill. note is what the payer typed with the payment, such as what a transfer between people was for (empty when nothing was typed, for a manual entry, and for rows imported before notes were kept). Columns: id, date, month, amount_cents, description, note, merchant, source, category_id, category, category_type, is_refund, confirmed, categorised_by, has_splits, set_aside_id.
+transactions: the raw rows, not resolved: a split shows as one row and refunds are not netted, so totals from here will differ from the app. confirmed = 0 is a payment waiting for a person's answer (Claude was not sure of it), with its guessed category if it has one; confirmed = 1 with categorised_by 'ai' was sorted automatically because Claude was sure. set_aside_id is set when the payment settled a set-aside bill. note is what the payer typed with the payment, such as what a transfer between people was for (empty when nothing was typed, for a manual entry, and for rows imported before notes were kept). counts_on is set when a person moved the payment to another financial month (transaction.update counts_in): the day it counts on there; date stays the bank's and month is the month it counts in. Money coming in on a savings category is taken from savings: it lowers that saving instead of counting as income. Columns: id, date, month, amount_cents, description, note, merchant, source, category_id, category, category_type, is_refund, confirmed, categorised_by, has_splits, set_aside_id, counts_on.
 categories: every category. Columns: id, name, type (needs, wants, savings, income, exclude), position.
 budgets: planned amounts. A plan stays as it is until changed: a month without rows of its own has the amounts of the newest earlier month (rows with month NULL are only the starting amounts from before any month was planned). Columns: month, category_id, category, planned_cents.
 rules: what sorts imported rows automatically: a description containing pattern gets category; when several fit, the longest pattern wins. Columns: id, pattern, category_id, category.
@@ -67,7 +67,7 @@ CREATE TABLE coverage (month TEXT, start_date TEXT, end_date TEXT, bank_rows INT
 CREATE TABLE transactions (id INTEGER, date TEXT, month TEXT, amount_cents INTEGER, description TEXT, note TEXT,
   merchant TEXT,
   source TEXT, category_id INTEGER, category TEXT, category_type TEXT, is_refund INTEGER, confirmed INTEGER,
-  categorised_by TEXT, has_splits INTEGER, set_aside_id INTEGER);
+  categorised_by TEXT, has_splits INTEGER, set_aside_id INTEGER, counts_on TEXT);
 CREATE TABLE categories (id INTEGER, name TEXT, type TEXT, position INTEGER);
 CREATE TABLE budgets (month TEXT, category_id INTEGER, category TEXT, planned_cents INTEGER);
 CREATE TABLE rules (id INTEGER, pattern TEXT, category_id INTEGER, category TEXT);
@@ -121,6 +121,8 @@ def _counts_as(category: Category | None, amount, refund: bool) -> str:
     if category.type.value == "exclude":
         return "excluded"
     if is_spend_part(amount, refund):
+        if refund and category.type.value == "savings" and amount > 0:
+            return "taken_from_savings"
         return "refund" if refund else "spend"
     return "income" if amount > 0 else "other"
 
@@ -243,13 +245,14 @@ def _fill(conn: sqlite3.Connection, db) -> None:
     if not txs:
         return
     current = label_month_for_date(today, start_day)
-    newest = label_month_for_date(txs[-1].date, start_day)
-    months = _months_between(label_month_for_date(txs[0].date, start_day), max(current, newest), start_day)
+    counted = [tx.counted_on for tx in txs] + [tx.date for tx in txs]
+    newest = label_month_for_date(max(counted), start_day)
+    months = _months_between(label_month_for_date(min(counted), start_day), max(current, newest), start_day)
 
     def spending_row(label, day, tx_id, description, source, category_id, amount, refund, is_split):
         category = categories.get(category_id)
         counts_as = _counts_as(category, amount, refund)
-        spend = money.to_cents(spend_contribution(amount, refund)) if counts_as in ("spend", "refund") else 0
+        spend = money.to_cents(spend_contribution(amount, refund)) if counts_as in ("spend", "refund", "taken_from_savings") else 0
         return (
             label, day.isoformat(), tx_id, description[:MAX_TEXT], merchant_key(description), source,
             category.name if category else None, category.type.value if category else None,
@@ -258,7 +261,7 @@ def _fill(conn: sqlite3.Connection, db) -> None:
 
     spending, raw = [], []
     for tx in txs:
-        label = _label(*label_month_for_date(tx.date, start_day))
+        label = _label(*label_month_for_date(tx.counted_on, start_day))
         month = months[label]
         category = categories.get(tx.category_id)
         raw.append((
@@ -266,9 +269,10 @@ def _fill(conn: sqlite3.Connection, db) -> None:
             written(tx.note)[:MAX_TEXT], merchant_key(tx.description), tx.source.value, tx.category_id, category.name if category else None,
             category.type.value if category else None, bool(tx.is_refund), bool(tx.confirmed),
             tx.categorised_by.value if tx.categorised_by else None, bool(tx.splits), tx.set_aside_id,
+            tx.counts_on.isoformat() if tx.counts_on else None,
         ))
         if tx.source in _BANK_SOURCES:
-            month.bank_dates.setdefault(tx.source.value, []).append(tx.date)
+            months[_label(*label_month_for_date(tx.date, start_day))].bank_dates.setdefault(tx.source.value, []).append(tx.date)
         if not tx.confirmed:
             month.to_review += 1
             continue
@@ -313,7 +317,7 @@ def _fill(conn: sqlite3.Connection, db) -> None:
     conn.executemany("INSERT INTO category_months VALUES (?,?,?,?)", by_category)
     conn.executemany("INSERT INTO month_totals VALUES (?,?,?,?,?,?,?)", totals)
     conn.executemany("INSERT INTO coverage VALUES (?,?,?,?,?,?,?,?,?)", coverage)
-    conn.executemany("INSERT INTO transactions VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)", raw)
+    conn.executemany("INSERT INTO transactions VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)", raw)
     conn.commit()
 
 

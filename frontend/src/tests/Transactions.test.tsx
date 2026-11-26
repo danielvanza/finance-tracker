@@ -14,6 +14,7 @@ vi.mock('../api', () => ({
     getCategories: vi.fn(),
     getPace: vi.fn(),
     patchTransaction: vi.fn(() => Promise.resolve({})),
+    setCountsIn: vi.fn(() => Promise.resolve({})),
     deleteTransaction: vi.fn(() => Promise.resolve({})),
     createRule: vi.fn(() => Promise.resolve({})),
     alwaysAsk: vi.fn(() => Promise.resolve({ pattern: 'albert heijn amsterdam', removed_rules: ['albert heijn'] })),
@@ -289,5 +290,30 @@ describe('Transactions', () => {
       expect(api.patchTransaction).toHaveBeenCalledWith(10, { confirmed: false })
       expect(api.patchTransaction).not.toHaveBeenCalledWith(11, { confirmed: false })
     })
+  })
+
+  it('moves a payment to the next month from its date, and shows where it counts', async () => {
+    show('/transactions', [
+      tx(1, { description: 'Gift', amount_cents: 50000, date: '2026-10-23', bank_month: '2026-10', counts_in: null }),
+      tx(2, { description: 'Bonus', amount_cents: 10000, date: '2026-10-22', bank_month: '2026-10', counts_in: '2026-11' }),
+    ])
+    expect(await screen.findByText('counts in Nov')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Month Gift counts in' }))
+    fireEvent.click(screen.getByRole('option', { name: 'Counts in November' }))
+    await waitFor(() => expect(api.setCountsIn).toHaveBeenCalledWith(1, '2026-11'))
+    fireEvent.click(screen.getByRole('button', { name: 'Month Bonus counts in' }))
+    fireEvent.click(screen.getByRole('option', { name: 'Counts in October (its date)' }))
+    await waitFor(() => expect(api.setCountsIn).toHaveBeenCalledWith(2, null))
+  })
+
+  it('this month holds a payment moved into it and leaves out one moved away', async () => {
+    show('/transactions?month=1', [
+      tx(1, { description: 'Moved in', date: '2026-10-23', bank_month: '2026-10', counts_in: '2026-11' }),
+      tx(2, { description: 'Moved out', date: '2026-11-05', bank_month: '2026-11', counts_in: '2026-12' }),
+      tx(3, { description: 'Stays', date: '2026-11-05', bank_month: '2026-11', counts_in: null }),
+    ])
+    await screen.findByText('Stays')
+    expect(screen.getByText('Moved in')).toBeInTheDocument()
+    expect(screen.queryByText('Moved out')).toBeNull()
   })
 })

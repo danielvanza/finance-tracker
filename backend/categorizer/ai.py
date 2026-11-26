@@ -79,7 +79,8 @@ _OUTGOING = (
 _INCOMING = (
     "Each line below is money that came in. Sort each into one of the categories.\n"
     "Categories: {categories}\n\n" + _HOW_SURE + " Money coming in is only sure when it is plainly a salary "
-    "or a benefit. If it looks like a shop paying back a purchase, it is a refund: you are not sure, and the "
+    "or a benefit. Money coming back from a savings account or an investment account goes in that saving's "
+    "category: it is taken from savings. If it looks like a shop paying back a purchase, it is a refund: you are not sure, and the "
     "options name the kind of purchase it most likely refunds, from: {refund_categories}." + _NOTES + "\n\n"
     "Payments:\n{lines}\n\n"
     "Respond with a JSON array only. Each element: "
@@ -122,7 +123,7 @@ def batch_categorise_with_ai(transactions: list, db: Session, cli_only: bool = F
     all_categories = db.query(Category).all()
     cat_by_name = {c.name: c for c in all_categories}
     spending = [c for c in all_categories if _type(c) in ("needs", "wants", "savings")]
-    incoming_fits = [c for c in all_categories if _type(c) in ("income", "exclude")]
+    incoming_fits = [c for c in all_categories if _type(c) in ("income", "savings", "exclude")]
     outgoing_fits = [c for c in all_categories if _type(c) in ("needs", "wants", "savings", "exclude")]
 
     try:

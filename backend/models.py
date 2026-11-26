@@ -1,5 +1,7 @@
 from datetime import datetime, timezone
 from sqlalchemy import Column, Integer, String, Text, JSON, LargeBinary, DateTime, Index, Numeric, Date, Boolean, Float, ForeignKey, UniqueConstraint, Enum as SAEnum
+from sqlalchemy import func
+from sqlalchemy.ext.hybrid import hybrid_property
 from sqlalchemy.orm import relationship
 from db import Base
 import enum
@@ -54,6 +56,9 @@ class Transaction(Base):
     # The bill that does not come monthly this payment settles. Such a payment comes out of what was set
     # aside and counts in no month's spending.
     set_aside_id = Column(Integer, ForeignKey("set_asides.id", ondelete="SET NULL"), nullable=True)
+    # The day the payment counts on when a person moved it to another financial month: that month's first
+    # day (moved later) or last day (moved earlier). NULL counts it on its bank date.
+    counts_on = Column(Date, nullable=True)
     category = relationship("Category", back_populates="transactions")
     splits = relationship(
         "TransactionSplit",
@@ -62,6 +67,15 @@ class Transaction(Base):
         order_by="TransactionSplit.id",
     )
     set_aside = relationship("SetAside", back_populates="payments")
+
+    @hybrid_property
+    def counted_on(self):
+        """The day every month total counts this payment on: `counts_on` when it was moved, else its bank date."""
+        return self.counts_on or self.date
+
+    @counted_on.expression
+    def counted_on(cls):
+        return func.coalesce(cls.counts_on, cls.date)
 
 class TransactionSplit(Base):
     __tablename__ = "transaction_splits"

@@ -82,6 +82,12 @@ export const api = {
       body,
     }),
 
+  setCountsIn: (id: number, month: string | null) =>
+    apiFetch(`${BASE}/transactions/${id}/counts-in`, {
+      method: 'PUT',
+      body: { month },
+    }),
+
   createTransaction: (body: { date: string; amount_cents: number; description: string; category_id: number; is_refund?: boolean }) =>
     apiFetch(`${BASE}/transactions`, {
       method: 'POST',

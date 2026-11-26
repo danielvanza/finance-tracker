@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { Check, ChevronDown } from 'lucide-react'
 
@@ -14,10 +14,14 @@ interface Props {
   /** The value that means "not filtering". */
   neutral: string
   onChange: (value: string) => void
+  className?: string
+  /** What the trigger shows instead of the label or the chosen option, with no chevron. */
+  trigger?: ReactNode
+  title?: string
 }
 
 /** A filter chip that opens a short list: the source filter, in the same row as the other chips. */
-export default function ChipMenu({ label, options, value, neutral, onChange }: Props) {
+export default function ChipMenu({ label, options, value, neutral, onChange, className = 'tx-chipmenu', trigger, title }: Props) {
   const [open, setOpen] = useState(false)
   const [hi, setHi] = useState(0)
   const [pos, setPos] = useState<{ top: number; left: number; width: number } | null>(null)
@@ -76,17 +80,18 @@ export default function ChipMenu({ label, options, value, neutral, onChange }: P
   }
 
   return (
-    <div className="tx-chipmenu" onKeyDown={onKeyDown}>
+    <div className={className} onKeyDown={onKeyDown}>
       <button
         ref={triggerRef}
         type="button"
         aria-pressed={active}
         aria-haspopup="listbox"
         aria-expanded={open}
+        aria-label={trigger ? label : undefined}
+        title={title}
         onClick={() => (open ? setOpen(false) : openMenu())}
       >
-        {active && chosen ? chosen.label : label}
-        <ChevronDown size={13} aria-hidden="true" />
+        {trigger ?? <>{active && chosen ? chosen.label : label}<ChevronDown size={13} aria-hidden="true" /></>}
       </button>
       {open && pos && createPortal(
         <div ref={panelRef} className="cs-panel" style={{ top: pos.top, left: pos.left, width: pos.width }}>

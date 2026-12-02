@@ -145,7 +145,7 @@ message as it always was: the person's words (`sent_a_bank_file`, `sent_a_photo`
 noted), Claude's own words (`choices_shown`, `chart_shown`, `file_sent: "{filename} ({rows} rows)"`), cards (`id, summary, op, rows_changed, status, args?,
 error?, undone?`, `you_said_with_it`), `asked` questions with their `buttons` and `outcome`, `sent_unasked`, `reminder_sent`, `import_summary`,
 `asked_after_something_else`, errors. Tools: `month_overview`, `run_query` (a private in-memory copy per reply, closed
-when it ends), `show_chart`, `web_lookup` (a public question answered from the web with sources, by a separate
+when it ends), `show_chart`, `search_code` and `read_code` (the app's own source, read-only: `assistant/source.py`), `web_lookup` (a public question answered from the web with sources, by a separate
 sandboxed Claude run whose only tools are WebSearch and WebFetch; `assistant/web.py`; live-log step "Looking it up on
 the web"), `export_file` (one SELECT on the same copy, as a file), and the kit's `make_change` and `show_choices`.
 

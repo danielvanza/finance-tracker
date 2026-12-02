@@ -30,7 +30,7 @@ backend/
   voice.py             Voice notes to text, on this machine (faster-whisper)
   clock.py             Today and now for the household; every date question goes through it (and `quiet_hours`, from the setting)
   runtime_settings.py  Settings that a background thread or the clock reads (nudges, quiet_hours, sort_model): the setting wins, the environment is the default; a 30-second cache on a session of its own that falls back to the default on any database error
-  assistant/           The chat, on the shared bot kit (docs/bot.md): bot.py (finance's Bot: tools, card kinds, file/photo/voice handlers, buttons, history, starters), web.py (web_lookup: a sandboxed Claude run with only WebSearch/WebFetch), questions.py (questions about unsure payments, unasked messages), actions.py (what it can change, preview + apply), prompts.py (system prompt), queries.py (read-only views and the Month page overview), charts.py (draws charts from query results), figures.py (wording helpers)
+  assistant/           The chat, on the shared bot kit (docs/bot.md): bot.py (finance's Bot: tools, card kinds, file/photo/voice handlers, buttons, history, starters), web.py (web_lookup: a sandboxed Claude run with only WebSearch/WebFetch), questions.py (questions about unsure payments, unasked messages), actions.py (what it can change, preview + apply), prompts.py (system prompt), queries.py (read-only views and the Month page overview), source.py (read-only search of the app's code), charts.py (draws charts from query results), figures.py (wording helpers)
   telegram_bot.py      The Telegram bot, its own process: bot-kit's Telegram front (botkit.telegram) with finance's settings, layouts and words: one group, two people
   routers/             API route handlers (imports, transactions, budget, set_asides, rules, dashboard, categories, recurring, goals, settings, exports); the chat is botkit's router at /chat
   tests/               pytest test suite
@@ -133,7 +133,8 @@ the Telegram front are built on.
 
 Each chat (`bubble`, `telegram`) is one ongoing conversation; Claude is given all of it since the last New chat, each
 message as `bot.history_entry` shows it, plus `<context>` (today, how many payments wait, this month as the Month page
-shows it). Its tools: `month_overview`, `run_query`, `show_chart`, `web_lookup` and `export_file` (a lookup as a CSV
+shows it). Its tools: `month_overview`, `run_query`, `show_chart`, `web_lookup`, `search_code` and `read_code` (app code only, never data or secrets, to explain how it works),
+`export_file` (a lookup as a CSV
 file sent with the reply, `exports.py`, `GET /api/exports/{id}`), and the kit's `make_change` and `show_choices`.
 `web_lookup` (`assistant/web.py`) sends only a public question to a separate, short `claude -p` run
 (sonnet, 120 s) on the Claude login, whatever runner the chat is on, whose only tools are the CLI's WebSearch and

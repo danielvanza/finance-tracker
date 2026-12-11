@@ -132,7 +132,9 @@
   z-index: 1;
   background: var(--accent);
   pointer-events: none;
-  transition: transform 0.42s cubic-bezier(0.34, 1.2, 0.64, 1), width 0.3s var(--ease-out);
+  transition:
+    transform 0.42s cubic-bezier(0.34, 1.2, 0.64, 1),
+    width 0.3s var(--ease-out);
 }
 
 .tabbar[data-gliding] a[aria-current='page']::before {
@@ -214,7 +216,9 @@
 .subnav a[aria-current='page'] {
   color: var(--ink);
   background: var(--card);
-  box-shadow: 0 1px 2px var(--shade), 0 0 0 1px var(--hair);
+  box-shadow:
+    0 1px 2px var(--shade),
+    0 0 0 1px var(--hair);
 }
 
 /* A new page fades and rises in a little. */
@@ -314,8 +318,12 @@ html.theme-fading,
 html.theme-fading *,
 html.theme-fading *::before,
 html.theme-fading *::after {
-  transition: background-color 0.7s ease-in-out, color 0.7s ease-in-out, border-color 0.7s ease-in-out,
-    box-shadow 0.7s ease-in-out, fill 0.7s ease-in-out !important;
+  transition:
+    background-color 0.7s ease-in-out,
+    color 0.7s ease-in-out,
+    border-color 0.7s ease-in-out,
+    box-shadow 0.7s ease-in-out,
+    fill 0.7s ease-in-out !important;
 }
 
 @media (prefers-reduced-motion: reduce) {

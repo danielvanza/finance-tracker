@@ -4,6 +4,7 @@ Runs a subprocess so DATABASE_URL is set before db is ever imported (the
 module reads the env var at import time and would otherwise already be
 initialised with the default URL in this process).
 """
+
 import os
 import subprocess
 import sys
@@ -18,6 +19,7 @@ PROBE = (
     "print(session.execute(text('SELECT 1')).scalar())\n"
 )
 
+
 def test_import_creates_missing_sqlite_dirs(tmp_path):
     target = tmp_path / "x" / "y" / "probe.db"
     assert not target.parent.exists()  # nested dir must not pre-exist
@@ -29,6 +31,7 @@ def test_import_creates_missing_sqlite_dirs(tmp_path):
         capture_output=True,
         text=True,
         timeout=60,
+        check=False,
     )
 
     assert result.returncode == 0, result.stderr

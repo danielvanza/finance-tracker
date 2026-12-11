@@ -24,7 +24,7 @@ export default function ChipMenu({ label, options, value, neutral, onChange }: P
   const triggerRef = useRef<HTMLButtonElement>(null)
   const panelRef = useRef<HTMLDivElement>(null)
 
-  const chosen = options.find(o => o.value === value)
+  const chosen = options.find((o) => o.value === value)
   const active = value !== neutral
 
   useEffect(() => {
@@ -36,7 +36,11 @@ export default function ChipMenu({ label, options, value, neutral, onChange }: P
       // Opens upwards when the list wouldn't fit below the chip.
       const need = options.length * 46 + 16
       const below = window.innerHeight - r.bottom - 14
-      setPos(below >= need || below >= r.top ? { top: r.bottom + 6, left, width } : { top: Math.max(8, r.top - 6 - need), left, width })
+      setPos(
+        below >= need || below >= r.top
+          ? { top: r.bottom + 6, left, width }
+          : { top: Math.max(8, r.top - 6 - need), left, width },
+      )
     }
     place()
     const outside = (e: MouseEvent) => {
@@ -54,7 +58,12 @@ export default function ChipMenu({ label, options, value, neutral, onChange }: P
   }, [open, options])
 
   const openMenu = () => {
-    setHi(Math.max(0, options.findIndex(o => o.value === value)))
+    setHi(
+      Math.max(
+        0,
+        options.findIndex((o) => o.value === value),
+      ),
+    )
     setOpen(true)
   }
 
@@ -66,13 +75,26 @@ export default function ChipMenu({ label, options, value, neutral, onChange }: P
 
   const onKeyDown = (e: React.KeyboardEvent) => {
     if (!open) {
-      if (e.key === 'ArrowDown') { e.preventDefault(); openMenu() }
+      if (e.key === 'ArrowDown') {
+        e.preventDefault()
+        openMenu()
+      }
       return
     }
-    if (e.key === 'ArrowDown') { e.preventDefault(); setHi(i => (i + 1) % options.length) }
-    else if (e.key === 'ArrowUp') { e.preventDefault(); setHi(i => (i - 1 + options.length) % options.length) }
-    else if (e.key === 'Enter') { e.preventDefault(); choose(options[hi].value) }
-    else if (e.key === 'Escape') { e.preventDefault(); setOpen(false); triggerRef.current?.focus() }
+    if (e.key === 'ArrowDown') {
+      e.preventDefault()
+      setHi((i) => (i + 1) % options.length)
+    } else if (e.key === 'ArrowUp') {
+      e.preventDefault()
+      setHi((i) => (i - 1 + options.length) % options.length)
+    } else if (e.key === 'Enter') {
+      e.preventDefault()
+      choose(options[hi].value)
+    } else if (e.key === 'Escape') {
+      e.preventDefault()
+      setOpen(false)
+      triggerRef.current?.focus()
+    }
   }
 
   return (
@@ -88,26 +110,28 @@ export default function ChipMenu({ label, options, value, neutral, onChange }: P
         {active && chosen ? chosen.label : label}
         <ChevronDown size={13} aria-hidden="true" />
       </button>
-      {open && pos && createPortal(
-        <div ref={panelRef} className="cs-panel" style={{ top: pos.top, left: pos.left, width: pos.width }}>
-          <div role="listbox" aria-label={label} className="cs-list">
-            {options.map((o, i) => (
-              <div
-                key={o.value}
-                role="option"
-                aria-selected={o.value === value}
-                className={`cs-opt${i === hi ? ' is-hi' : ''}${o.value === value ? ' is-sel' : ''}`}
-                onClick={() => choose(o.value)}
-                onMouseEnter={() => setHi(i)}
-              >
-                <span className="cs-label">{o.label}</span>
-                {o.value === value && <Check className="cs-check" size={13} aria-hidden="true" />}
-              </div>
-            ))}
-          </div>
-        </div>,
-        document.body,
-      )}
+      {open &&
+        pos &&
+        createPortal(
+          <div ref={panelRef} className="cs-panel" style={{ top: pos.top, left: pos.left, width: pos.width }}>
+            <div role="listbox" aria-label={label} className="cs-list">
+              {options.map((o, i) => (
+                <div
+                  key={o.value}
+                  role="option"
+                  aria-selected={o.value === value}
+                  className={`cs-opt${i === hi ? ' is-hi' : ''}${o.value === value ? ' is-sel' : ''}`}
+                  onClick={() => choose(o.value)}
+                  onMouseEnter={() => setHi(i)}
+                >
+                  <span className="cs-label">{o.label}</span>
+                  {o.value === value && <Check className="cs-check" size={13} aria-hidden="true" />}
+                </div>
+              ))}
+            </div>
+          </div>,
+          document.body,
+        )}
     </div>
   )
 }

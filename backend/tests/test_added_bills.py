@@ -1,4 +1,5 @@
 """Fixed bills added by hand, and a person's new amount or day for a bill found from payments."""
+
 from datetime import date, datetime, timedelta
 from decimal import Decimal
 
@@ -24,11 +25,11 @@ def ctx(tmp_path, monkeypatch):
     """A file database the chat's own sessions (preview, apply, lookups) reach too, on TODAY."""
     engine = create_engine(f"sqlite:///{tmp_path / 'finance.db'}", connect_args={"check_same_thread": False})
     Base.metadata.create_all(engine)
-    Session = sessionmaker(bind=engine, autoflush=False)
+    session_factory = sessionmaker(bind=engine, autoflush=False)
     monkeypatch.setattr(database, "engine", engine)
-    monkeypatch.setattr(queries, "SessionLocal", Session)
+    monkeypatch.setattr(queries, "SessionLocal", session_factory)
     monkeypatch.setattr(clock, "now", lambda: datetime(2026, 11, 9, 12, 0))
-    db = Session()
+    db = session_factory()
     run_seed(db)
     app = FastAPI()
     app.include_router(recurring_router.router)
@@ -41,10 +42,17 @@ def ctx(tmp_path, monkeypatch):
 
 def _add(db, when, euros, desc, category="Utilities", confirmed=True):
     cat = db.query(Category).filter_by(name=category).one()
-    db.add(Transaction(
-        date=when, amount=Decimal(str(euros)), description=desc, source="ing", category_id=cat.id,
-        confirmed=confirmed, import_hash=f"{desc}-{when}-{euros}",
-    ))
+    db.add(
+        Transaction(
+            date=when,
+            amount=Decimal(str(euros)),
+            description=desc,
+            source="ing",
+            category_id=cat.id,
+            confirmed=confirmed,
+            import_hash=f"{desc}-{when}-{euros}",
+        )
+    )
     db.commit()
 
 
@@ -71,6 +79,7 @@ def _gym(client, **kw):
 
 # ---- The scan ------------------------------------------------------------------------------------
 
+
 def test_an_added_bill_is_due_until_its_payment_comes(ctx):
     db, client = ctx
     key = _gym(client)
@@ -95,7 +104,7 @@ def test_a_payment_far_from_the_date_or_waiting_for_an_answer_does_not_settle_it
 
 
 def test_without_a_first_month_a_day_already_past_is_not_counted(ctx):
-    db, client = ctx
+    _db, client = ctx
     past = client.post("/recurring/bills", json={"name": "Gym", "amount_cents": 3000, "day": 5}).json()["key"]
     coming = client.post("/recurring/bills", json={"name": "Bike", "amount_cents": 1500, "day": 20}).json()["key"]
     items = _items(client)[1]
@@ -104,7 +113,7 @@ def test_without_a_first_month_a_day_already_past_is_not_counted(ctx):
 
 
 def test_a_quarterly_added_bill_counts_only_in_the_months_it_is_due(ctx):
-    db, client = ctx
+    _db, client = ctx
     key = _gym(client, every_months=3, starts="2026-08")  # Aug, Nov, Feb...
     assert _items(client)[1][key]["state"] == "due"
     december = client.get("/recurring", params={"month": "2026-12"}).json()
@@ -123,7 +132,7 @@ def test_payments_of_an_added_bill_are_not_also_found_as_a_repeating_bill(ctx):
 
 
 def test_an_ignored_added_bill_is_not_counted(ctx):
-    db, client = ctx
+    _db, client = ctx
     key = _gym(client)
     client.post("/recurring/ignored", json={"key": key})
     body, items = _items(client)
@@ -157,15 +166,48 @@ def test_a_day_moved_earlier_than_this_months_payment_waits_for_next_month(ctx):
     assert (mortgage["state"], mortgage["next_date"]) == ("paid", "2026-12-02")
 
 
-@pytest.mark.parametrize("path,body,status,detail", [
-    ("/recurring/bills", {"name": "X", "amount_cents": 0, "day": 3}, 422, "The amount must be more than zero cents"),
-    ("/recurring/bills", {"name": "Gym", "amount_cents": 100, "day": 32}, 422, "The day must be a day of the month, 1 to 31"),
-    ("/recurring/bills", {"name": "Gym", "amount_cents": 100, "day": 3, "every_months": 13}, 422, "How often it comes must be every 1 to 12 months"),
-    ("/recurring/bills", {"name": "Gym", "amount_cents": 100, "day": 3, "starts": "Nov"}, 422, "The first month must be written as YYYY-MM"),
-    ("/recurring/bills", {"name": "Gym", "amount_cents": 100, "day": 3, "matches": "ab"}, 422, "The text to find its payments by needs at least 3 characters"),
-    ("/recurring/bills", {"name": " ", "amount_cents": 100, "day": 3}, 422, "The bill's name is missing"),
-    ("/recurring/bills", {"name": "Gym", "amount_cents": 100, "day": 3, "category_id": 999}, 422, "Category 999 does not exist"),
-])
+@pytest.mark.parametrize(
+    ("path", "body", "status", "detail"),
+    [
+        (
+            "/recurring/bills",
+            {"name": "X", "amount_cents": 0, "day": 3},
+            422,
+            "The amount must be more than zero cents",
+        ),
+        (
+            "/recurring/bills",
+            {"name": "Gym", "amount_cents": 100, "day": 32},
+            422,
+            "The day must be a day of the month, 1 to 31",
+        ),
+        (
+            "/recurring/bills",
+            {"name": "Gym", "amount_cents": 100, "day": 3, "every_months": 13},
+            422,
+            "How often it comes must be every 1 to 12 months",
+        ),
+        (
+            "/recurring/bills",
+            {"name": "Gym", "amount_cents": 100, "day": 3, "starts": "Nov"},
+            422,
+            "The first month must be written as YYYY-MM",
+        ),
+        (
+            "/recurring/bills",
+            {"name": "Gym", "amount_cents": 100, "day": 3, "matches": "ab"},
+            422,
+            "The text to find its payments by needs at least 3 characters",
+        ),
+        ("/recurring/bills", {"name": " ", "amount_cents": 100, "day": 3}, 422, "The bill's name is missing"),
+        (
+            "/recurring/bills",
+            {"name": "Gym", "amount_cents": 100, "day": 3, "category_id": 999},
+            422,
+            "Category 999 does not exist",
+        ),
+    ],
+)
 def test_what_a_bill_cannot_be(ctx, path, body, status, detail):
     _, client = ctx
     response = client.post(path, json=body)
@@ -175,8 +217,13 @@ def test_what_a_bill_cannot_be(ctx, path, body, status, detail):
 def test_a_bill_goes_in_a_needs_or_wants_category(ctx):
     db, client = ctx
     savings = db.query(Category).filter(Category.type == "savings").first()
-    response = client.post("/recurring/bills", json={"name": "Gym", "amount_cents": 100, "day": 3, "category_id": savings.id})
-    assert response.json()["detail"] == f"A fixed bill goes in a needs or wants category; {savings.name} is a savings category"
+    response = client.post(
+        "/recurring/bills", json={"name": "Gym", "amount_cents": 100, "day": 3, "category_id": savings.id}
+    )
+    assert (
+        response.json()["detail"]
+        == f"A fixed bill goes in a needs or wants category; {savings.name} is a savings category"
+    )
 
 
 def test_what_cannot_be_changed_or_deleted(ctx):
@@ -184,17 +231,26 @@ def test_what_cannot_be_changed_or_deleted(ctx):
     _ziggo(db)
     for d in (date(2026, 10, 19), date(2026, 10, 26), date(2026, 11, 2)):
         _add(db, d, -10, "Glazenwasser")
-    assert client.patch("/recurring/bills/nope", json={"amount_cents": 100}).json()["detail"] == "There is no fixed bill with the key 'nope'"
+    assert (
+        client.patch("/recurring/bills/nope", json={"amount_cents": 100}).json()["detail"]
+        == "There is no fixed bill with the key 'nope'"
+    )
     assert client.patch("/recurring/bills/ziggo internet", json={"name": "Net"}).json()["detail"] == (
-        "Only the amount and the day of a fixed bill found from payments can be changed, not name")
+        "Only the amount and the day of a fixed bill found from payments can be changed, not name"
+    )
     assert client.patch("/recurring/bills/glazenwasser", json={"day": 3}).json()["detail"] == (
-        "Glazenwasser comes weekly, so it has no day of the month to change")
+        "Glazenwasser comes weekly, so it has no day of the month to change"
+    )
     assert client.delete("/recurring/bills/ziggo internet").status_code == 422
     assert client.delete("/recurring/bills/added-9").json()["detail"] == "There is no added bill with the key 'added-9'"
     key = _gym(client)
-    assert client.post("/recurring/bills", json={"name": "Sportschool", "amount_cents": 100, "day": 3}).json()["detail"] == (
-        f"There is already an added bill called Sportschool ({key})")
-    assert client.patch(f"/recurring/bills/{key}", json={"day": None}).json()["detail"] == "An added bill's day cannot be left empty"
+    assert client.post("/recurring/bills", json={"name": "Sportschool", "amount_cents": 100, "day": 3}).json()[
+        "detail"
+    ] == (f"There is already an added bill called Sportschool ({key})")
+    assert (
+        client.patch(f"/recurring/bills/{key}", json={"day": None}).json()["detail"]
+        == "An added bill's day cannot be left empty"
+    )
 
 
 def test_an_added_bill_is_changed_and_deleted(ctx):
@@ -210,6 +266,7 @@ def test_an_added_bill_is_changed_and_deleted(ctx):
 
 
 # ---- Free to spend: the Month page and the chat agree ---------------------------------------------
+
 
 def test_the_month_overview_counts_an_added_bill_until_its_payment(ctx):
     db, client = ctx
@@ -236,20 +293,27 @@ def test_the_month_overview_uses_a_new_amount(ctx):
 
 # ---- The chat's cards ----------------------------------------------------------------------------
 
+
 def _apply(name, args):
     shown = actions.preview(name, args)
-    return actions.apply(name, args, shown, on_commit=lambda conn, fresh: None, precheck=lambda conn: None)
+    return actions.apply(name, args, shown, on_commit=lambda *_: None, precheck=lambda *_: None)
 
 
 def test_bill_add_card_says_what_is_added(ctx):
     db, _ = ctx
     wants = _category_id(db, "Recreation & Entertainment")
-    preview = actions.preview("bill.add", {"name": "Sportschool", "amount_cents": 4000, "day": 15,
-                                           "starts": "2026-11", "category_id": wants})
+    preview = actions.preview(
+        "bill.add", {"name": "Sportschool", "amount_cents": 4000, "day": 15, "starts": "2026-11", "category_id": wants}
+    )
     assert actions.plain(preview)["lines"] == [
-        "New: Fixed bill “Sportschool”: €40,00, the 15th, Every month, November 2026, “Sportschool” in a payment, "
-        "Recreation & Entertainment"]
-    _apply("bill.add", {"name": "Sportschool", "amount_cents": 4000, "day": 15, "starts": "2026-11", "category_id": wants})
+        (
+            "New: Fixed bill “Sportschool”: €40,00, the 15th, Every month, November 2026, “Sportschool” in a payment, "
+            "Recreation & Entertainment"
+        )
+    ]
+    _apply(
+        "bill.add", {"name": "Sportschool", "amount_cents": 4000, "day": 15, "starts": "2026-11", "category_id": wants}
+    )
     db.expire_all()
     assert db.query(AddedBill).one().category_id == wants
 
@@ -267,7 +331,7 @@ def test_bill_update_card_for_a_found_bill_and_back(ctx):
 
 
 def test_bill_update_and_delete_cards_for_an_added_bill(ctx):
-    db, client = ctx
+    _db, client = ctx
     key = _gym(client)
     preview = actions.preview("bill.update", {"key": key, "amount_cents": 4500})
     assert actions.plain(preview)["lines"] == ["Fixed bill “Sportschool”: amount €40,00 → €45,00"]
@@ -276,8 +340,8 @@ def test_bill_update_and_delete_cards_for_an_added_bill(ctx):
 
 
 def test_bill_cards_refuse_with_a_reason(ctx):
-    db, client = ctx
-    with pytest.raises(actions.ActionError, match="bill.update has no field 'amount'"):
+    _db, _client = ctx
+    with pytest.raises(actions.ActionError, match=r"bill\.update has no field 'amount'"):
         actions.preview("bill.update", {"key": "x", "amount": 100})
     with pytest.raises(actions.ActionError, match="A new bill has no key yet"):
         actions.preview("bill.add", {"key": "added-1", "name": "Gym", "amount_cents": 100, "day": 3})
@@ -296,7 +360,9 @@ def test_claude_reads_every_fixed_bill(ctx):
     client.patch("/recurring/bills/ziggo internet", json={"amount_cents": 5000})
     views = queries.Views()
     try:
-        rows = views.run("q", "SELECT key, added, amount_cents, found_amount_cents, state, matches FROM fixed_bills ORDER BY key")
+        rows = views.run(
+            "q", "SELECT key, added, amount_cents, found_amount_cents, state, matches FROM fixed_bills ORDER BY key"
+        )
     finally:
         views.close()
     assert rows["rows"] == [[key, 1, 4000, None, "due", "Sportschool"], ["ziggo internet", 0, 5000, 4500, "due", None]]

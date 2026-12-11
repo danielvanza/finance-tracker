@@ -19,11 +19,9 @@ from pathlib import Path
 
 import pytest
 from fastapi.testclient import TestClient
-from sqlalchemy.orm import sessionmaker
-from sqlalchemy.pool import StaticPool
 
-from db import Base, get_db
 import models  # noqa: F401 — register all models before create_all
+from db import Base, get_db
 from main import app
 from models import Category, Rule, Transaction
 from seed import run_seed
@@ -39,25 +37,40 @@ _SUBSTRATE = [
 _MISSING = [str(p.relative_to(REPO_ROOT)) for p in _SUBSTRATE if not p.exists()]
 if _MISSING:
     pytest.exit(
-        "suppression guard: contract substrate removed (missing: "
-        + ", ".join(_MISSING) + ")",
+        "suppression guard: contract substrate removed (missing: " + ", ".join(_MISSING) + ")",
         returncode=4,
     )
 
-with open(REPO_ROOT / "contracts" / "api-contracts.json") as _fh:
+with (REPO_ROOT / "contracts" / "api-contracts.json").open() as _fh:
     _CONTRACTS = json.load(_fh)
 
 ENDPOINTS = {e["id"]: e for e in _CONTRACTS["endpoints"]}
 
 TX_OUT_KEYS = {
-    "id", "date", "amount_cents", "description", "source", "category_id",
-    "category_name", "confirmed", "categorised_by", "ai_confidence",
-    "is_refund", "set_aside_id", "set_aside_name", "splits",
+    "id",
+    "date",
+    "amount_cents",
+    "description",
+    "source",
+    "category_id",
+    "category_name",
+    "confirmed",
+    "categorised_by",
+    "ai_confidence",
+    "is_refund",
+    "set_aside_id",
+    "set_aside_name",
+    "splits",
 }
 SPLIT_OUT_KEYS = {"id", "category_id", "category_name", "amount_cents", "is_refund"}
 SA_OUT_KEYS = {
-    "id", "name", "amount_cents", "income_category_id", "expense_category_id",
-    "active", "start_month",
+    "id",
+    "name",
+    "amount_cents",
+    "income_category_id",
+    "expense_category_id",
+    "active",
+    "start_month",
 }
 
 
@@ -83,24 +96,44 @@ def client(db):
     app.dependency_overrides[get_db] = lambda: db
     run_seed(db)
     food = db.query(Category).filter_by(name="Food - Essential").one()
-    db.add(Transaction(
-        date=date(2026, 3, 1), amount=Decimal("-45.00"),
-        description="Albert Heijn weekly", source="ing",
-        category_id=food.id, confirmed=True, categorised_by="rule",
-        import_hash="seam-hash-1",
-    ))
-    db.add(Transaction(
-        date=date(2026, 3, 2), amount=Decimal("-10.00"),
-        description="Bol.com order", source="ing",
-        category_id=food.id, confirmed=False, categorised_by="ai",
-        ai_confidence=0.7, import_hash="seam-hash-2",
-    ))
-    db.add(Transaction(
-        date=date(2026, 3, 3), amount=Decimal("-12.34"),
-        description="ALBERT HEIJN extra", source="ing",
-        category_id=food.id, confirmed=False, categorised_by="ai",
-        ai_confidence=0.6, import_hash="seam-hash-3",
-    ))
+    db.add(
+        Transaction(
+            date=date(2026, 3, 1),
+            amount=Decimal("-45.00"),
+            description="Albert Heijn weekly",
+            source="ing",
+            category_id=food.id,
+            confirmed=True,
+            categorised_by="rule",
+            import_hash="seam-hash-1",
+        )
+    )
+    db.add(
+        Transaction(
+            date=date(2026, 3, 2),
+            amount=Decimal("-10.00"),
+            description="Bol.com order",
+            source="ing",
+            category_id=food.id,
+            confirmed=False,
+            categorised_by="ai",
+            ai_confidence=0.7,
+            import_hash="seam-hash-2",
+        )
+    )
+    db.add(
+        Transaction(
+            date=date(2026, 3, 3),
+            amount=Decimal("-12.34"),
+            description="ALBERT HEIJN extra",
+            source="ing",
+            category_id=food.id,
+            confirmed=False,
+            categorised_by="ai",
+            ai_confidence=0.6,
+            import_hash="seam-hash-3",
+        )
+    )
     db.commit()
     yield TestClient(app)
     app.dependency_overrides.clear()
@@ -119,8 +152,16 @@ def _salary(db):
 # ---------------------------------------------------------------------------
 
 ROUTER_PREFIXES = [
-    "/import", "/transactions", "/budget", "/rules", "/dashboard",
-    "/categories", "/settings", "/set-asides", "/recurring", "/chat",
+    "/import",
+    "/transactions",
+    "/budget",
+    "/rules",
+    "/dashboard",
+    "/categories",
+    "/settings",
+    "/set-asides",
+    "/recurring",
+    "/chat",
 ]
 
 
@@ -128,7 +169,8 @@ def _iter_api_routes(routes, prefix=""):
     """Yield (path, route) from the app's route tree. Newer FastAPI versions
     nest included routers (_IncludedRouter.original_router) instead of
     flattening them into app.routes, keeping an include's prefix aside (the chat
-    is the bot kit's router, included at /chat)."""
+    is the bot kit's router, included at /chat).
+    """
     for route in routes:
         if getattr(route, "path_format", None) is not None:
             yield prefix + route.path_format, route
@@ -160,14 +202,13 @@ def test_route_exists_for_every_contract_endpoint():
         if (method, path) not in route_table:
             missing.append(f"{eid} ({method} {path})")
 
-    assert not missing, (
-        "contract endpoints missing from FastAPI app: " + "; ".join(missing)
-    )
+    assert not missing, "contract endpoints missing from FastAPI app: " + "; ".join(missing)
 
 
 # ---------------------------------------------------------------------------
 # Round trips — PASS today (full contract shape asserted)
 # ---------------------------------------------------------------------------
+
 
 def test_seam_health(client):
     r = client.get(ep("health")["path"])
@@ -191,7 +232,12 @@ def test_seam_import_preview(client):
     assert len(body["rows"]) == 2
     row = body["rows"][0]
     assert set(row.keys()) == {
-        "date", "amount_cents", "description", "source", "import_hash", "duplicate",
+        "date",
+        "amount_cents",
+        "description",
+        "source",
+        "import_hash",
+        "duplicate",
     }
     assert row["date"] == "2026-03-01"
     assert row["amount_cents"] == -6740
@@ -204,8 +250,13 @@ def test_seam_import_preview(client):
 
 def test_seam_import_confirm(client):
     quintet = {
-        "imported", "skipped_duplicates", "categorised_by_rule",
-        "categorised_by_ai", "doubtful", "uncategorised", "notes_added",
+        "imported",
+        "skipped_duplicates",
+        "categorised_by_rule",
+        "categorised_by_ai",
+        "doubtful",
+        "uncategorised",
+        "notes_added",
     }
     r1 = client.post(
         ep("import-confirm")["path"],
@@ -219,10 +270,7 @@ def test_seam_import_confirm(client):
     assert b1["imported"] == 2
     assert b1["skipped_duplicates"] == 0
     assert b1["categorised_by_rule"] == 0  # no rules seeded yet
-    assert (
-        b1["categorised_by_rule"] + b1["categorised_by_ai"] + b1["uncategorised"]
-        == b1["imported"]
-    )
+    assert b1["categorised_by_rule"] + b1["categorised_by_ai"] + b1["uncategorised"] == b1["imported"]
 
     r2 = client.post(
         ep("import-confirm")["path"],
@@ -238,9 +286,13 @@ def test_seam_import_confirm(client):
 
 def test_seam_transaction_delete(client, db):
     manual = Transaction(
-        date=date(2026, 3, 7), amount=Decimal("-5.00"),
-        description="Seam deletable", source="manual",
-        category_id=_food(db).id, confirmed=True, categorised_by="manual",
+        date=date(2026, 3, 7),
+        amount=Decimal("-5.00"),
+        description="Seam deletable",
+        source="manual",
+        category_id=_food(db).id,
+        confirmed=True,
+        categorised_by="manual",
         import_hash="seam-hash-manual-del",
     )
     db.add(manual)
@@ -299,7 +351,8 @@ def test_seam_category_patch(client):
 
 def test_category_type_change_guard(client):
     """v2 guard: type change blocked (422 + census detail) while dependents
-    exist unless force:true — ships with B2."""
+    exist unless force:true — ships with B2.
+    """
     created = client.post(
         ep("category-create")["path"],
         json={"name": "Guard Cat", "type": "wants"},
@@ -352,9 +405,7 @@ def test_seam_category_delete(client):
 
 
 def test_seam_category_delete_in_use(client, db):
-    r = client.delete(
-        ep("category-delete")["path"].format(category_id=_food(db).id)
-    )
+    r = client.delete(ep("category-delete")["path"].format(category_id=_food(db).id))
     assert r.status_code == 422
     detail = r.json().get("detail")
     assert isinstance(detail, str) and detail
@@ -478,9 +529,7 @@ def test_seam_transactions_next_review(client):
     assert isinstance(body["amount_cents"], int)
     assert body["confirmed"] is False
 
-    r2 = client.get(
-        ep("transactions-next-review")["path"] + f"?skip_ids={body['id']}"
-    )
+    r2 = client.get(ep("transactions-next-review")["path"] + f"?skip_ids={body['id']}")
     assert r2.status_code == 200
     nxt = r2.json()
     if nxt is not None:
@@ -540,8 +589,7 @@ def test_seam_budget_get(client):
     assert isinstance(rows, list) and len(rows) > 0
     for row in rows:
         keys = set(row.keys())
-        assert {"id", "category_id", "category_name", "month",
-                "planned_amount_cents", "actual_amount_cents"} <= keys
+        assert {"id", "category_id", "category_name", "month", "planned_amount_cents", "actual_amount_cents"} <= keys
         assert "planned_amount" not in keys and "actual_amount" not in keys
         assert isinstance(row["planned_amount_cents"], int)
         assert isinstance(row["actual_amount_cents"], int)
@@ -569,23 +617,31 @@ def test_seam_dashboard_summary(client):
     d = r.json()
     keys = set(d.keys())
     assert {
-        "month", "total_income_cents", "total_expenses_cents",
-        "total_savings_cents", "left_over_cents", "category_breakdown",
-        "income_breakdown", "needs_wants_savings",
+        "month",
+        "total_income_cents",
+        "total_expenses_cents",
+        "total_savings_cents",
+        "left_over_cents",
+        "category_breakdown",
+        "income_breakdown",
+        "needs_wants_savings",
     } <= keys
     assert not ({"total_income", "total_expenses", "total_savings", "left_over"} & keys)
-    for k in ("total_income_cents", "total_expenses_cents",
-              "total_savings_cents", "left_over_cents"):
+    for k in ("total_income_cents", "total_expenses_cents", "total_savings_cents", "left_over_cents"):
         assert isinstance(d[k], int)
 
     nws = d["needs_wants_savings"]
     assert {"needs_cents", "wants_cents", "savings_cents"} <= set(nws.keys())
 
 
-
 TRENDS_ENTRY_KEYS = {
-    "month", "total_expenses_cents", "needs_cents", "wants_cents",
-    "savings_cents", "total_income_cents", "net_cents",
+    "month",
+    "total_expenses_cents",
+    "needs_cents",
+    "wants_cents",
+    "savings_cents",
+    "total_income_cents",
+    "net_cents",
 }
 
 
@@ -597,8 +653,7 @@ def test_seam_dashboard_trends(client):
     )
     assert r.status_code == 200
     body = r.json()
-    assert set(body.keys()) == {
-        "months_requested", "start_month", "end_month", "series"}
+    assert set(body.keys()) == {"months_requested", "start_month", "end_month", "series"}
     assert body["months_requested"] == months
     assert isinstance(body["months_requested"], int)
     series = body["series"]
@@ -607,9 +662,14 @@ def test_seam_dashboard_trends(client):
     assert labels == sorted(labels) and len(set(labels)) == months
     assert series[0]["month"] == body["start_month"]
     assert series[-1]["month"] == body["end_month"] == LABEL_MONTH
-    for i, entry in enumerate(series):
+    for entry in series:
         assert set(entry.keys()) == TRENDS_ENTRY_KEYS
-        for k in ("total_expenses_cents", "needs_cents", "wants_cents",
-                  "savings_cents", "total_income_cents", "net_cents"):
+        for k in (
+            "total_expenses_cents",
+            "needs_cents",
+            "wants_cents",
+            "savings_cents",
+            "total_income_cents",
+            "net_cents",
+        ):
             assert isinstance(entry[k], int)
-

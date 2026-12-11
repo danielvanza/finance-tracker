@@ -27,15 +27,18 @@ function placeOf(pathname: string) {
   if (pathname === '/' || pathname === '/report') return '/'
   if (pathname === '/transactions' || pathname === '/trends') return '/transactions'
   if (pathname === '/setup') return '/setup'
-  return undefined
 }
 
 /** Money's two views: every payment, and how the months compare. */
 function MoneySwitch({ pathname }: { pathname: string }) {
   return (
     <nav className="subnav" aria-label="Money">
-      <Link to="/transactions" aria-current={pathname === '/transactions' ? 'page' : undefined}>Payments</Link>
-      <Link to="/trends" aria-current={pathname === '/trends' ? 'page' : undefined}>Trends</Link>
+      <Link to="/transactions" aria-current={pathname === '/transactions' ? 'page' : undefined}>
+        Payments
+      </Link>
+      <Link to="/trends" aria-current={pathname === '/trends' ? 'page' : undefined}>
+        Trends
+      </Link>
     </nav>
   )
 }
@@ -53,7 +56,7 @@ function useTabWell(current: string | undefined) {
     wellEl.hidden = !tab
     if (!tab) return
     const chip = getComputedStyle(tab, '::before')
-    const [top, right, bottom, left] = [chip.top, chip.right, chip.bottom, chip.left].map(parseFloat)
+    const [top, right, bottom, left] = [chip.top, chip.right, chip.bottom, chip.left].map((edge) => parseFloat(edge))
     wellEl.style.width = `${tab.offsetWidth - left - right}px`
     wellEl.style.height = `${tab.offsetHeight - top - bottom}px`
     wellEl.style.borderRadius = chip.borderRadius
@@ -101,18 +104,20 @@ function Shell() {
   return (
     <div className="shell">
       <aside className="side">
-        <Link to="/" className="brand">Finances</Link>
+        <Link to="/" className="brand">
+          Finances
+        </Link>
         <FindButtons onOpen={openFind} />
         <AddChip onOpen={openAdd} />
         <ImportEntries />
         <nav className="tabbar" aria-label="Main" ref={nav}>
           <span className="tab-well" ref={well} aria-hidden="true" />
-          {TABS.map(t => (
+          {TABS.map((t) => (
             <Link
               key={t.to}
               to={t.to}
               aria-current={t.to === current ? 'page' : undefined}
-              onClick={e => {
+              onClick={(e) => {
                 // The tab you are on: back to the top of it, unless a search is there to clear.
                 if (t.to === current && pathname === t.to && !search) {
                   e.preventDefault()
@@ -125,7 +130,10 @@ function Shell() {
           ))}
         </nav>
         <AddRow onOpen={openAdd} />
-        <a href="/" className="back" aria-label="Dashboard"><House size={16} aria-hidden="true" /><span className="back-label">Dashboard</span></a>
+        <a href="/" className="back" aria-label="Dashboard">
+          <House size={16} aria-hidden="true" />
+          <span className="back-label">Dashboard</span>
+        </a>
       </aside>
       <main className="content" key={pathname}>
         {current === '/transactions' && <MoneySwitch pathname={pathname} />}

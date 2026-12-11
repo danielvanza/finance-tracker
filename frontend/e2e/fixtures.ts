@@ -4,10 +4,9 @@ import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, wr
 import http from 'node:http'
 import path from 'node:path'
 import { homedir, tmpdir } from 'node:os'
-import { fileURLToPath } from 'node:url'
 import { expect, type Locator, type Page } from '@playwright/test'
 
-const here = path.dirname(fileURLToPath(import.meta.url))
+const here = import.meta.dirname
 export const repo = path.resolve(here, '..', '..')
 const backend = path.join(repo, 'backend')
 const python = path.join(backend, '.venv', 'bin', 'python')
@@ -159,11 +158,19 @@ export class App {
     return this.made
   }
 
-  get home() { return path.join(this.dir, 'claude') }
+  get home() {
+    return path.join(this.dir, 'claude')
+  }
 
   async start() {
     // A server left behind by an earlier run would quietly answer for this one, with its own code.
-    if (!this.proc && await fetch(`${this.base}/api/health`).then(() => true, () => false)) {
+    if (
+      !this.proc &&
+      (await fetch(`${this.base}/api/health`).then(
+        () => true,
+        () => false,
+      ))
+    ) {
       throw new Error(`Port ${this.options.port} is already taken by another app`)
     }
     mkdirSync(path.join(this.home, 'work'), { recursive: true })
@@ -194,19 +201,32 @@ export class App {
       env.CLAUDE_CREDENTIALS = credential
     }
     const dir = this.options.backend ?? backend
-    this.proc = spawn(path.join(dir, '.venv', 'bin', 'uvicorn'), ['serve:app', '--host', '127.0.0.1', '--port', String(this.options.port)], {
-      cwd: dir,
-      env,
-      stdio: process.env.E2E_VERBOSE ? 'inherit' : 'ignore',
-    })
-    await expect.poll(async () => {
-      try { return (await fetch(`${this.base}/api/health`)).status } catch { return 0 }
-    }, { timeout: 30_000 }).toBe(200)
+    this.proc = spawn(
+      path.join(dir, '.venv', 'bin', 'uvicorn'),
+      ['serve:app', '--host', '127.0.0.1', '--port', String(this.options.port)],
+      {
+        cwd: dir,
+        env,
+        stdio: process.env.E2E_VERBOSE ? 'inherit' : 'ignore',
+      },
+    )
+    await expect
+      .poll(
+        async () => {
+          try {
+            return (await fetch(`${this.base}/api/health`)).status
+          } catch {
+            return 0
+          }
+        },
+        { timeout: 30_000 },
+      )
+      .toBe(200)
   }
 
   async stop() {
     this.proc?.kill('SIGTERM')
-    await new Promise(resolve => setTimeout(resolve, 400))
+    await new Promise((resolve) => setTimeout(resolve, 400))
   }
 
   destroy() {
@@ -220,17 +240,30 @@ export class App {
     else writeFileSync(file, at)
   }
 
-  get botDb() { return path.join(this.dir, 'bot.db') }
+  get botDb() {
+    return path.join(this.dir, 'bot.db')
+  }
 
   /** Rows read from the chat's own store (the bot kit's SQLite file). */
   botValue(query: string): any[] {
-    const out = execFileSync(python, ['-c', 'import json, sqlite3, sys; print(json.dumps(sqlite3.connect(sys.argv[1]).execute(sys.argv[2]).fetchall()))', this.botDb, query])
+    const out = execFileSync(python, [
+      '-c',
+      'import json, sqlite3, sys; print(json.dumps(sqlite3.connect(sys.argv[1]).execute(sys.argv[2]).fetchall()))',
+      this.botDb,
+      query,
+    ])
     return JSON.parse(out.toString())
   }
 
   /** Change the chat's own store directly (only to make a screen comparable, never to force a result). */
   botSql(statement: string, ...params: (string | number)[]) {
-    execFileSync(python, ['-c', 'import json, sqlite3, sys; db = sqlite3.connect(sys.argv[1]); db.execute(sys.argv[2], json.loads(sys.argv[3])); db.commit()', this.botDb, statement, JSON.stringify(params)])
+    execFileSync(python, [
+      '-c',
+      'import json, sqlite3, sys; db = sqlite3.connect(sys.argv[1]); db.execute(sys.argv[2], json.loads(sys.argv[3])); db.commit()',
+      this.botDb,
+      statement,
+      JSON.stringify(params),
+    ])
   }
 
   /** The chat as the bubble reads it. */
@@ -251,7 +284,13 @@ export class App {
   }
 
   /** Sends a file, photo or voice note the way a chat does (multipart), and waits until it is dealt with. */
-  async upload(kind: 'file' | 'photo' | 'voice', name: string, content: Buffer | string, caption = '', channel: 'bubble' | 'telegram' = 'bubble') {
+  async upload(
+    kind: 'file' | 'photo' | 'voice',
+    name: string,
+    content: Buffer | string,
+    caption = '',
+    channel: 'bubble' | 'telegram' = 'bubble',
+  ) {
     const form = new FormData()
     form.append('channel', channel)
     form.append('file', new Blob([content]), name)
@@ -263,24 +302,34 @@ export class App {
 
   /** One value read from the throwaway database. */
   value(query: string): unknown {
-    const out = execFileSync(python, ['-c', 'import json, sqlite3, sys; print(json.dumps(sqlite3.connect(sys.argv[1]).execute(sys.argv[2]).fetchall()))', path.join(this.dir, 'finance.db'), query])
+    const out = execFileSync(python, [
+      '-c',
+      'import json, sqlite3, sys; print(json.dumps(sqlite3.connect(sys.argv[1]).execute(sys.argv[2]).fetchall()))',
+      path.join(this.dir, 'finance.db'),
+      query,
+    ])
     return JSON.parse(out.toString())
   }
 
   /** Change the throwaway database directly, to force a failure the app can't be talked into. */
   sql(statement: string) {
-    execFileSync(python, ['-c', 'import sqlite3, sys; db = sqlite3.connect(sys.argv[1]); db.execute(sys.argv[2]); db.commit()', path.join(this.dir, 'finance.db'), statement])
+    execFileSync(python, [
+      '-c',
+      'import sqlite3, sys; db = sqlite3.connect(sys.argv[1]); db.execute(sys.argv[2]); db.commit()',
+      path.join(this.dir, 'finance.db'),
+      statement,
+    ])
   }
 
   /** Every row of every table that holds the household's data, to prove nothing changed. */
   dump(): Record<string, unknown[]> {
-    const script = [
+    const dumpScript = [
       'import json, sqlite3, sys',
       'db = sqlite3.connect(sys.argv[1])',
       'tables = ["transactions", "transaction_splits", "categories", "rules", "budgets", "set_asides", "ignored_bills", "settings"]',
       'print(json.dumps({t: db.execute(f"SELECT * FROM {t} ORDER BY 1").fetchall() for t in tables}, default=str))',
     ].join('\n')
-    return JSON.parse(execFileSync(python, ['-c', script, path.join(this.dir, 'finance.db')]).toString())
+    return JSON.parse(execFileSync(python, ['-c', dumpScript, path.join(this.dir, 'finance.db')]).toString())
   }
 
   /** Where the fake reads its steering files: the old app's work folder, or the new app's private home. */
@@ -301,7 +350,10 @@ export class App {
   sorterCalls(): { argv: string[]; prompt: string }[] {
     const file = path.join(this.fakeDir, 'calls.jsonl')
     if (!existsSync(file)) return []
-    return readFileSync(file, 'utf8').split('\n').filter(Boolean).map(line => JSON.parse(line))
+    return readFileSync(file, 'utf8')
+      .split('\n')
+      .filter(Boolean)
+      .map((line) => JSON.parse(line))
   }
 
   lastCall(): any {
@@ -315,29 +367,44 @@ export class App {
 
   /** Claude's steps in order, kept across runs: tool calls, with each run ending at an answer. Forgets earlier calls. */
   script(steps: { reply: unknown; delay?: number; repeat?: boolean }[]) {
-    this.fake({ mode: 'reply', delay: '0', script: JSON.stringify(steps), 'script-at': '0', 'calls.jsonl': '', 'tool-calls.jsonl': '' })
+    this.fake({
+      mode: 'reply',
+      delay: '0',
+      script: JSON.stringify(steps),
+      'script-at': '0',
+      'calls.jsonl': '',
+      'tool-calls.jsonl': '',
+    })
   }
 
   /** Every tool call the fake Claude has made since the last script(). */
   toolCalls(): { tool: string; args: any; isError: boolean; text: string }[] {
-    return readFileSync(path.join(this.home, 'work', 'tool-calls.jsonl'), 'utf8').split('\n').filter(Boolean).map(line => JSON.parse(line))
+    return readFileSync(path.join(this.home, 'work', 'tool-calls.jsonl'), 'utf8')
+      .split('\n')
+      .filter(Boolean)
+      .map((line) => JSON.parse(line))
   }
 
   /** Every result the query tool handed back, with its row labels taken off again. */
   queryResults(): any[] {
-    return this.toolCalls().filter(c => c.tool === 'run_query' && !c.isError).flatMap(c => JSON.parse(c.text).results)
-      .map(r => r.rows ? { ...r, columns: r.columns.slice(1), rows: r.rows.map((row: any[]) => row.slice(1)) } : r)
+    return this.toolCalls()
+      .filter((c) => c.tool === 'run_query' && !c.isError)
+      .flatMap((c) => JSON.parse(c.text).results)
+      .map((r) => (r.rows ? { ...r, columns: r.columns.slice(1), rows: r.rows.map((row: any[]) => row.slice(1)) } : r))
   }
 
   /** What the query tool last said about gaps in the data. */
   coverage(): any {
-    const last = this.toolCalls().filter(c => c.tool === 'run_query' && !c.isError).at(-1)!
+    const last = this.toolCalls().findLast((c) => c.tool === 'run_query' && !c.isError)!
     return JSON.parse(last.text).coverage
   }
 
   /** Every call the fake Claude has had since the last script(). */
   calls(): { argv: string[]; prompt: string }[] {
-    return readFileSync(path.join(this.home, 'work', 'calls.jsonl'), 'utf8').split('\n').filter(Boolean).map(line => JSON.parse(line))
+    return readFileSync(path.join(this.home, 'work', 'calls.jsonl'), 'utf8')
+      .split('\n')
+      .filter(Boolean)
+      .map((line) => JSON.parse(line))
   }
 
   async json<T = any>(pathname: string, init?: RequestInit): Promise<T> {
@@ -347,19 +414,25 @@ export class App {
   }
 
   post(pathname: string, body: unknown) {
-    return this.json(pathname, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) })
+    return this.json(pathname, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify(body),
+    })
   }
 
-  transactions(): Promise<any[]> { return this.json('/transactions') }
+  transactions(): Promise<any[]> {
+    return this.json('/transactions')
+  }
 
   async category(name: string): Promise<any> {
     const all = await this.json<any[]>('/categories')
-    return all.find(c => c.name === name)
+    return all.find((c) => c.name === name)
   }
 
   async budgetRow(month: string, categoryName: string) {
     const rows = await this.json<any[]>(`/budget?month=${month}`)
-    return rows.find(r => r.category_name === categoryName)
+    return rows.find((r) => r.category_name === categoryName)
   }
 
   async addRule(pattern: string, categoryName: string) {
@@ -368,12 +441,15 @@ export class App {
 
   async addManual(date: string, amountCents: number, description: string, categoryName: string, isRefund = false) {
     return this.post('/transactions', {
-      date, amount_cents: amountCents, description,
-      category_id: (await this.category(categoryName)).id, is_refund: isRefund,
+      date,
+      amount_cents: amountCents,
+      description,
+      category_id: (await this.category(categoryName)).id,
+      is_refund: isRefund,
     })
   }
 
-  async importCsv(csv: string) {
+  importCsv(csv: string) {
     const form = new FormData()
     form.append('file', new Blob([csv]), 'seed.csv')
     return this.json('/import/confirm', { method: 'POST', body: form })
@@ -387,10 +463,15 @@ export class App {
 
   /** Waits until nothing is queued or being worked on in a chat. */
   async settled(channel: 'bubble' | 'telegram' = 'bubble') {
-    await expect.poll(async () => {
-      const chat = await this.conversation(channel)
-      return chat.busy || chat.messages.some((m: any) => m.status !== 'done')
-    }, { timeout: 240_000, intervals: [400] }).toBe(false)
+    await expect
+      .poll(
+        async () => {
+          const chat = await this.conversation(channel)
+          return chat.busy || chat.messages.some((m: any) => m.status !== 'done')
+        },
+        { timeout: 240_000, intervals: [400] },
+      )
+      .toBe(false)
   }
 }
 
@@ -403,7 +484,15 @@ export const GROUP = -1004242420000
 export const TOKEN = '999:e2e-finance-bot-token'
 
 /** `text` is what a person reads; `html` is what the bot sent, layout and all. */
-type StubMessage = { message_id: number; chat_id: number; text: string; html: string; reply_markup?: any; edits: string[]; deleted?: boolean }
+type StubMessage = {
+  message_id: number
+  chat_id: number
+  text: string
+  html: string
+  reply_markup?: any
+  edits: string[]
+  deleted?: boolean
+}
 
 const TAG = /<(\/?)(b|i|pre|blockquote)( expandable)?>/g
 
@@ -414,8 +503,8 @@ export function shownText(html: string): string | null {
     if (!tag[1]) open.push(tag[2])
     else if (open.pop() !== tag[2]) return null
   }
-  const bare = html.replace(TAG, '')
-  if (open.length || /<|>/.test(bare) || /&(?!(amp|lt|gt|quot);)/.test(bare)) return null
+  const bare = html.replaceAll(TAG, '')
+  if (open.length > 0 || /<|>/.test(bare) || /&(?!(amp|lt|gt|quot);)/.test(bare)) return null
   return bare.replaceAll('&lt;', '<').replaceAll('&gt;', '>').replaceAll('&quot;', '"').replaceAll('&amp;', '&')
 }
 
@@ -437,17 +526,25 @@ export class TelegramStub {
   private nextMessage = 1000
   private server: http.Server
 
-  constructor(readonly port: number) {
-    this.base = `http://127.0.0.1:${port}`
+  readonly port: number
+
+  constructor(listenPort: number) {
+    this.port = listenPort
+    this.base = `http://127.0.0.1:${listenPort}`
     this.server = http.createServer((req, res) => this.handle(req, res))
   }
 
-  start() { return new Promise<void>(resolve => this.server.listen(this.port, '127.0.0.1', resolve)) }
-  stop() { this.server.closeAllConnections(); return new Promise(resolve => this.server.close(resolve)) }
+  start() {
+    return new Promise<void>((resolve) => this.server.listen(this.port, '127.0.0.1', resolve))
+  }
+  stop() {
+    this.server.closeAllConnections()
+    return new Promise((resolve) => this.server.close(resolve))
+  }
 
   private push(update: any) {
     this.updates.push({ update_id: this.nextUpdate++, ...update })
-    this.waiters.splice(0).forEach(wake => wake())
+    this.waiters.splice(0).forEach((wake) => wake())
   }
 
   private reply(res: http.ServerResponse, result: unknown) {
@@ -478,7 +575,11 @@ export class TelegramStub {
       return
     }
     const method = url.startsWith(`/bot${TOKEN}/`) ? url.split('/').pop()! : null
-    if (!method) { res.writeHead(404); res.end(); return }
+    if (!method) {
+      res.writeHead(404)
+      res.end()
+      return
+    }
     this.calls.push(method)
     if (method === 'sendPhoto') {
       if (this.failPhotos) {
@@ -491,15 +592,18 @@ export class TelegramStub {
       this.reply(res, { message_id: this.nextMessage++ })
       return
     }
-    const body = chunks.length ? JSON.parse(Buffer.concat(chunks).toString()) : {}
+    const body = chunks.length > 0 ? JSON.parse(Buffer.concat(chunks).toString()) : {}
     switch (method) {
       case 'getUpdates': {
         const offset = body.offset ?? 0
-        this.updates = this.updates.filter(u => u.update_id >= offset)
-        if (!this.updates.length) {
-          await new Promise<void>(resolve => {
+        this.updates = this.updates.filter((u) => u.update_id >= offset)
+        if (this.updates.length === 0) {
+          await new Promise<void>((resolve) => {
             const timer = setTimeout(resolve, 1000)
-            this.waiters.push(() => { clearTimeout(timer); resolve() })
+            this.waiters.push(() => {
+              clearTimeout(timer)
+              resolve()
+            })
           })
         }
         this.reply(res, this.updates)
@@ -514,7 +618,14 @@ export class TelegramStub {
         }
         const shown = this.shown(body, res)
         if (shown === null) return
-        const message: StubMessage = { message_id: this.nextMessage++, chat_id: body.chat_id, text: shown, html: body.text, reply_markup: body.reply_markup, edits: [] }
+        const message: StubMessage = {
+          message_id: this.nextMessage++,
+          chat_id: body.chat_id,
+          text: shown,
+          html: body.text,
+          reply_markup: body.reply_markup,
+          edits: [],
+        }
         this.sent.push(message)
         this.reply(res, { message_id: message.message_id, chat: { id: body.chat_id, type: 'private' }, text: shown })
         return
@@ -522,13 +633,18 @@ export class TelegramStub {
       case 'editMessageText': {
         const shown = this.shown(body, res)
         if (shown === null) return
-        const message = this.sent.find(m => m.message_id === body.message_id)
-        if (message) { message.edits.push(message.text); message.text = shown; message.html = body.text; message.reply_markup = body.reply_markup }
+        const message = this.sent.find((m) => m.message_id === body.message_id)
+        if (message) {
+          message.edits.push(message.text)
+          message.text = shown
+          message.html = body.text
+          message.reply_markup = body.reply_markup
+        }
         this.reply(res, true)
         return
       }
       case 'deleteMessage': {
-        const message = this.sent.find(m => m.message_id === body.message_id)
+        const message = this.sent.find((m) => m.message_id === body.message_id)
         if (message) message.deleted = true
         this.reply(res, true)
         return
@@ -541,7 +657,12 @@ export class TelegramStub {
         }
         if (this.lateButtonPresses) {
           res.writeHead(400, { 'content-type': 'application/json' })
-          res.end(JSON.stringify({ ok: false, description: 'Bad Request: query is too old and response timeout expired or query ID is invalid' }))
+          res.end(
+            JSON.stringify({
+              ok: false,
+              description: 'Bad Request: query is too old and response timeout expired or query ID is invalid',
+            }),
+          )
           return
         }
         this.reply(res, true)
@@ -556,7 +677,9 @@ export class TelegramStub {
 
   /** Someone writes in the household's group, unless another chat is named. */
   text(from: number, text: string, chatId = GROUP, chatType = 'supergroup') {
-    this.push({ message: { message_id: this.nextMessage++, from: { id: from }, chat: { id: chatId, type: chatType }, text } })
+    this.push({
+      message: { message_id: this.nextMessage++, from: { id: from }, chat: { id: chatId, type: chatType }, text },
+    })
   }
 
   /** A private message to the bot. */
@@ -567,13 +690,27 @@ export class TelegramStub {
   document(from: number, name: string, content: string | Buffer) {
     const fileId = `f${this.nextMessage}`
     this.files.set(fileId, Buffer.from(content))
-    this.push({ message: { message_id: this.nextMessage++, from: { id: from }, chat: { id: GROUP, type: 'supergroup' }, document: { file_id: fileId, file_name: name } } })
+    this.push({
+      message: {
+        message_id: this.nextMessage++,
+        from: { id: from },
+        chat: { id: GROUP, type: 'supergroup' },
+        document: { file_id: fileId, file_name: name },
+      },
+    })
   }
 
   voice(from: number, recording: Buffer) {
     const fileId = `v${this.nextMessage}`
     this.files.set(fileId, recording)
-    this.push({ message: { message_id: this.nextMessage++, from: { id: from }, chat: { id: GROUP, type: 'supergroup' }, voice: { file_id: fileId, duration: 4 } } })
+    this.push({
+      message: {
+        message_id: this.nextMessage++,
+        from: { id: from },
+        chat: { id: GROUP, type: 'supergroup' },
+        voice: { file_id: fileId, duration: 4 },
+      },
+    })
   }
 
   /** A photo, as Telegram sends it: several sizes of one picture, with whatever was written under it. */
@@ -581,44 +718,74 @@ export class TelegramStub {
     const fileId = `p${this.nextMessage}`
     this.files.set(fileId, picture)
     this.files.set(`${fileId}small`, Buffer.from('thumbnail'))
-    this.push({ message: {
-      message_id: this.nextMessage++, from: { id: from }, chat: { id: GROUP, type: 'supergroup' },
-      photo: [{ file_id: `${fileId}small`, width: 90, file_size: 9 }, { file_id: fileId, width: 1280, file_size: picture.length }],
-      ...(caption ? { caption } : {}),
-    } })
+    this.push({
+      message: {
+        message_id: this.nextMessage++,
+        from: { id: from },
+        chat: { id: GROUP, type: 'supergroup' },
+        photo: [
+          { file_id: `${fileId}small`, width: 90, file_size: 9 },
+          { file_id: fileId, width: 1280, file_size: picture.length },
+        ],
+        ...(caption ? { caption } : {}),
+      },
+    })
   }
 
   /** Something the bot cannot read, such as a sticker. */
   other(from: number, field: string) {
-    this.push({ message: { message_id: this.nextMessage++, from: { id: from }, chat: { id: GROUP, type: 'supergroup' }, [field]: { file_id: 'x' } } })
+    this.push({
+      message: {
+        message_id: this.nextMessage++,
+        from: { id: from },
+        chat: { id: GROUP, type: 'supergroup' },
+        [field]: { file_id: 'x' },
+      },
+    })
   }
 
   tap(from: number, message: StubMessage, data: string, chatId = GROUP, chatType = 'supergroup') {
-    this.push({ callback_query: { id: `cb${this.nextUpdate}`, from: { id: from }, data, message: { message_id: message.message_id, chat: { id: chatId, type: chatType }, text: message.text } } })
+    this.push({
+      callback_query: {
+        id: `cb${this.nextUpdate}`,
+        from: { id: from },
+        data,
+        message: { message_id: message.message_id, chat: { id: chatId, type: chatType }, text: message.text },
+      },
+    })
   }
 
   /** What the group shows right now: every message not deleted, as it currently reads. */
   showing() {
-    return this.sent.filter(m => !m.deleted && m.chat_id === GROUP)
+    return this.sent.filter((m) => !m.deleted && m.chat_id === GROUP)
   }
 
   async reply_after(count: number, match: (m: StubMessage) => boolean = () => true) {
     let found: StubMessage | undefined
-    await expect.poll(() => {
-      found = this.sent.slice(count).find(match)
-      return Boolean(found)
-    }, { timeout: 220_000, intervals: [300] }).toBe(true)
+    await expect
+      .poll(
+        () => {
+          found = this.sent.slice(count).find((m) => match(m))
+          return Boolean(found)
+        },
+        { timeout: 220_000, intervals: [300] },
+      )
+      .toBe(true)
     return found!
   }
 
   /** The next card the bot sent with this text: the live log also names a card it is preparing, but has no Apply. */
   card_after(count: number, text: string) {
-    return this.reply_after(count, m => m.text.includes(text) && (m.reply_markup?.inline_keyboard ?? []).flat().some((b: any) => b.text === 'Apply'))
+    return this.reply_after(
+      count,
+      (m) =>
+        m.text.includes(text) && (m.reply_markup?.inline_keyboard ?? []).flat().some((b: any) => b.text === 'Apply'),
+    )
   }
 
   button(message: StubMessage, label: string) {
     const buttons = (message.reply_markup?.inline_keyboard ?? []).flat() as { text: string; callback_data: string }[]
-    const button = buttons.find(b => b.text === label || b.text.includes(label))
+    const button = buttons.find((b) => b.text === label || b.text.includes(label))
     if (!button) throw new Error(`no button ${label} on: ${message.text}`)
     return button.callback_data
   }
@@ -628,7 +795,9 @@ export function startBot(stub: TelegramStub, apiUrl: string) {
   const proc = spawn(python, ['telegram_bot.py'], {
     cwd: backend,
     env: {
-      PATH: '/usr/bin:/bin', HOME: process.env.HOME, LANG: 'C.UTF-8',
+      PATH: '/usr/bin:/bin',
+      HOME: process.env.HOME,
+      LANG: 'C.UTF-8',
       TELEGRAM_BOT_TOKEN: TOKEN,
       TELEGRAM_ALLOWED_USER_IDS: `${DANIEL},${PARTNER}`,
       TELEGRAM_GROUP_ID: String(GROUP),
@@ -637,12 +806,15 @@ export function startBot(stub: TelegramStub, apiUrl: string) {
     },
     stdio: process.env.E2E_VERBOSE ? 'inherit' : 'ignore',
   })
-  return () => { proc.kill('SIGTERM') }
+  return () => {
+    proc.kill('SIGTERM')
+  }
 }
 
 // ---- Dates and ING files ------------------------------------------------------------------------
 
-const iso = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+const iso = (d: Date) =>
+  `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
 
 /** Dates around the financial month that starts on the 24th. */
 export function monthDates() {
@@ -653,11 +825,14 @@ export function monthDates() {
   const key = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`
   const add = (d: Date, days: number) => new Date(d.getFullYear(), d.getMonth(), d.getDate() + days)
   return {
-    today: iso(today), label: key(label), previous: key(previousLabel),
+    today: iso(today),
+    label: key(label),
+    previous: key(previousLabel),
     /** The label of the financial month this many months back. */
     back: (months: number) => key(new Date(label.getFullYear(), label.getMonth() - months, 1)),
     /** A day inside the financial month this many months back. */
-    backDay: (months: number, day: number) => iso(new Date(start.getFullYear(), start.getMonth() - months, start.getDate() + day)),
+    backDay: (months: number, day: number) =>
+      iso(new Date(start.getFullYear(), start.getMonth() - months, start.getDate() + day)),
     inMonth: (day: number) => iso(add(start, day)),
     beforeMonth: (days: number) => iso(add(start, -days)),
   }
@@ -669,7 +844,8 @@ export function ingRow(date: string, description: string, cents: number, note = 
   return `"${compact}";"${description}";"NL57INGB0000000000";"";"BA";"${cents < 0 ? 'Debit' : 'Credit'}";"${amount}";"Payment terminal";"${note}";"";""`
 }
 
-export const ING_HEADER = '"Date";"Name / Description";"Account";"Counterparty";"Code";"Debit/credit";"Amount (EUR)";"Transaction type";"Notifications";"Resulting balance";"Tag"'
+export const ING_HEADER =
+  '"Date";"Name / Description";"Account";"Counterparty";"Code";"Debit/credit";"Amount (EUR)";"Transaction type";"Notifications";"Resulting balance";"Tag"'
 export const ingCsv = (rows: string[]) => [ING_HEADER, ...rows].join('\n') + '\n'
 
 // ---- Driving the bubble --------------------------------------------------------------------------
@@ -684,11 +860,26 @@ export async function say(page: Page, text: string) {
   await page.getByRole('button', { name: 'Send' }).click()
 }
 
-const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December']
+const MONTHS = [
+  'January',
+  'February',
+  'March',
+  'April',
+  'May',
+  'June',
+  'July',
+  'August',
+  'September',
+  'October',
+  'November',
+  'December',
+]
 export const monthName = (label: string) => `${MONTHS[Number(label.slice(5)) - 1]} ${label.slice(0, 4)}`
 
 export const euro = (cents: number) =>
-  `€${Math.floor(Math.abs(cents) / 100).toString().replace(/\B(?=(\d{3})+$)/g, '.')},${String(Math.abs(cents) % 100).padStart(2, '0')}`
+  `€${Math.floor(Math.abs(cents) / 100)
+    .toString()
+    .replaceAll(/\B(?=(\d{3})+$)/g, '.')},${String(Math.abs(cents) % 100).padStart(2, '0')}`
 
 /** Nine months of synthetic bank rows, with a hole seven months back and a price change. */
 export async function seedHistory(app: App, d: ReturnType<typeof monthDates>) {
@@ -700,14 +891,18 @@ export async function seedHistory(app: App, d: ReturnType<typeof monthDates>) {
   await app.addRule('sample transfer', 'Internal Transfer')
   const rows: string[] = []
   for (const back of [0, 1, 2, 3, 4, 5, 6, 8]) {
-    rows.push(ingRow(d.backDay(back, 0), 'Salaris Voorbeeld BV', 300000, `salary ${back}`))
-    rows.push(ingRow(d.backDay(back, 1), 'Albert Heijn 1234', -(10000 + (8 - back) * 500), `ah ${back}`))
-    rows.push(ingRow(d.backDay(back, 3), 'Sample Streaming', back >= 3 ? -1299 : -1599, `stream ${back}`))
-    rows.push(ingRow(d.backDay(back, 5), 'Sample Gym', -3500, `gym ${back}`))
+    rows.push(
+      ingRow(d.backDay(back, 0), 'Salaris Voorbeeld BV', 300000, `salary ${back}`),
+      ingRow(d.backDay(back, 1), 'Albert Heijn 1234', -(10000 + (8 - back) * 500), `ah ${back}`),
+      ingRow(d.backDay(back, 3), 'Sample Streaming', back >= 3 ? -1299 : -1599, `stream ${back}`),
+      ingRow(d.backDay(back, 5), 'Sample Gym', -3500, `gym ${back}`),
+    )
     if (back > 0) {
-      rows.push(ingRow(d.backDay(back, 12), 'Sample Bakery', -450, `bakery ${back}`))
-      rows.push(ingRow(d.backDay(back, 20), 'Sample Bakery', -550, `bakery two ${back}`))
-      rows.push(ingRow(d.backDay(back, 27), 'Albert Heijn 1234', -2000, `ah late ${back}`))
+      rows.push(
+        ingRow(d.backDay(back, 12), 'Sample Bakery', -450, `bakery ${back}`),
+        ingRow(d.backDay(back, 20), 'Sample Bakery', -550, `bakery two ${back}`),
+        ingRow(d.backDay(back, 27), 'Albert Heijn 1234', -2000, `ah late ${back}`),
+      )
     }
   }
   rows.push(ingRow(d.today, 'Albert Heijn 1234', -1100, 'today'))
@@ -719,12 +914,15 @@ export const lastPending = (page: Page): Locator => page.locator('.bk-card[data-
 
 /** The waiting card for a change, found by Claude's one-sentence summary of it or by words the card shows. */
 export const pendingCard = (page: Page, text: string): Locator =>
-  page.locator(`.bk-card[data-state="open"][data-summary*="${text.replaceAll('"', '\\"')}"]`)
+  page
+    .locator(`.bk-card[data-state="open"][data-summary*="${text.replaceAll('"', '\\"')}"]`)
     .or(page.locator('.bk-card[data-state="open"]', { hasText: text }))
 
 /** A script for botkit's test runner: each tool call as `SCRIPT-TOOL name {json}`, then what it says. */
 export function script(...lines: (string | [string, object])[]) {
-  return lines.map(line => typeof line === 'string' ? line : `SCRIPT-TOOL ${line[0]} ${JSON.stringify(line[1])}`).join('\n')
+  return lines
+    .map((line) => (typeof line === 'string' ? line : `SCRIPT-TOOL ${line[0]} ${JSON.stringify(line[1])}`))
+    .join('\n')
 }
 
 /** Presses a card's button and waits for that card, not an earlier one, to reach its result. */

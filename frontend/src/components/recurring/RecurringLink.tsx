@@ -24,14 +24,17 @@ export default function RecurringLink({ month }: { month: string }) {
 
   if (!data || data.status !== 'ok' || data.end_date < data.today) return null
 
-  const due = data.items.filter(i => i.state === 'due')
-  const expected = data.items.filter(i => i.state === 'expected')
-  const paid = data.items.filter(i => i.state === 'paid').length
+  const due = data.items.filter((i) => i.state === 'due')
+  const expected = data.items.filter((i) => i.state === 'expected')
+  const paid = data.items.filter((i) => i.state === 'paid').length
   let title: string
   let small: string
   if (due.length > 0) {
     title = `${formatEuros(data.due_cents)} still to pay`
-    small = due.slice(0, 2).map(i => `${i.name.split(' ')[0]} ${dayLabel(i.next_date!)}`).join(', ')
+    small = due
+      .slice(0, 2)
+      .map((i) => `${i.name.split(' ')[0]} ${dayLabel(i.next_date!)}`)
+      .join(', ')
   } else if (expected.length > 0) {
     title = 'Recurring payments'
     small = `${expected.length} expected, not confirmed`
@@ -42,7 +45,13 @@ export default function RecurringLink({ month }: { month: string }) {
 
   return (
     <>
-      <button ref={button} type="button" className="link-row rc-entry" aria-haspopup="dialog" onClick={() => setOpen(true)}>
+      <button
+        ref={button}
+        type="button"
+        className="link-row rc-entry"
+        aria-haspopup="dialog"
+        onClick={() => setOpen(true)}
+      >
         <span className="rc-entry-t">
           {title}
           <small>{small}</small>

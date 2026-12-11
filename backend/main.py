@@ -1,28 +1,32 @@
 from dotenv import load_dotenv
+
 load_dotenv()
 
 import logging
+
 logging.basicConfig(level=logging.INFO)
 
+from botkit.fastapi import bot_router
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
-from db import SessionLocal, run_migrations
+
 import models  # noqa: F401
-from seed import run_seed
-from routers.imports import router as imports_router
-from routers.transactions import router as transactions_router
-from routers.budget import router as budget_router
-from routers.rules import router as rules_router
-from routers.dashboard import router as dashboard_router
-from routers.categories import router as categories_router
-from routers.settings import router as settings_router
-from routers.set_asides import router as set_asides_router
-from routers.recurring import router as recurring_router
-from routers.goals import router as goals_router
-from routers.exports import router as exports_router
-from assistant import bot as chat_bot, questions
-from botkit.fastapi import bot_router
 import nudges
+from assistant import bot as chat_bot
+from assistant import questions
+from db import SessionLocal, run_migrations
+from routers.budget import router as budget_router
+from routers.categories import router as categories_router
+from routers.dashboard import router as dashboard_router
+from routers.exports import router as exports_router
+from routers.goals import router as goals_router
+from routers.imports import router as imports_router
+from routers.recurring import router as recurring_router
+from routers.rules import router as rules_router
+from routers.set_asides import router as set_asides_router
+from routers.settings import router as settings_router
+from routers.transactions import router as transactions_router
+from seed import run_seed
 
 app = FastAPI(title="Household Finance")
 
@@ -54,6 +58,7 @@ with SessionLocal() as session:
 app.include_router(bot_router(chat_bot.bot()), prefix="/chat", tags=["chat"])
 questions.resume()
 nudges.start()  # each round asks the nudges setting (NUDGES is its default) before it writes
+
 
 @app.get("/health")
 def health():

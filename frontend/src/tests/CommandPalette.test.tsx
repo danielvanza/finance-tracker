@@ -24,7 +24,10 @@ function show() {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   render(
     <QueryClientProvider client={qc}>
-      <MemoryRouter><CommandPalette onClose={() => {}} onAdd={() => {}} /><Where /></MemoryRouter>
+      <MemoryRouter>
+        <CommandPalette onClose={() => {}} onAdd={() => {}} />
+        <Where />
+      </MemoryRouter>
     </QueryClientProvider>,
   )
   return screen.getByRole('combobox')
@@ -61,8 +64,8 @@ describe('Find places', () => {
   })
 
   it('only links to Setup sections that exist there', () => {
-    const ids = new Set(SETUP_SECTIONS.map(s => s.id))
-    for (const place of PLACES.filter(p => p.to.startsWith('/setup#'))) {
+    const ids = new Set(SETUP_SECTIONS.map((s) => s.id))
+    for (const place of PLACES.filter((p) => p.to.startsWith('/setup#'))) {
       expect(ids.has(place.to.split('#')[1])).toBe(true)
     }
   })

@@ -2,10 +2,12 @@ import pytest
 from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool
-from db import Base
-import models  # noqa: F401 — ensures all models are registered before create_all
 
-@pytest.fixture(scope="function")
+import models  # noqa: F401 — ensures all models are registered before create_all
+from db import Base
+
+
+@pytest.fixture
 def db():
     engine = create_engine(
         "sqlite:///:memory:",
@@ -13,8 +15,8 @@ def db():
         poolclass=StaticPool,
     )
     Base.metadata.create_all(engine)
-    Session = sessionmaker(bind=engine)
-    session = Session()
+    session_factory = sessionmaker(bind=engine)
+    session = session_factory()
     yield session
     session.close()
     Base.metadata.drop_all(engine)

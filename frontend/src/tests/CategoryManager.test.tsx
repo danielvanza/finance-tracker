@@ -31,7 +31,9 @@ function renderWithClient(ui: React.ReactElement) {
 }
 
 describe('CategoryManager', () => {
-  beforeEach(() => { vi.clearAllMocks() })
+  beforeEach(() => {
+    vi.clearAllMocks()
+  })
 
   it('renders categories grouped by type with correct labels', async () => {
     renderWithClient(<CategoryManager />)
@@ -85,7 +87,9 @@ describe('CategoryManager', () => {
 
   it('shows the server duplicate-name error inline when patchCategory rejects', async () => {
     const { api } = await import('../api')
-    vi.mocked(api.patchCategory).mockRejectedValueOnce(new ApiError(409, "'Utilities' already exists", "'Utilities' already exists"))
+    vi.mocked(api.patchCategory).mockRejectedValueOnce(
+      new ApiError(409, "'Utilities' already exists", "'Utilities' already exists"),
+    )
     renderWithClient(<CategoryManager />)
     const input = await screen.findByDisplayValue('Food - Essential')
     fireEvent.change(input, { target: { value: 'Utilities' } })
@@ -96,7 +100,9 @@ describe('CategoryManager', () => {
 
   it('shows the server duplicate-name error inline when createCategory rejects', async () => {
     const { api } = await import('../api')
-    vi.mocked(api.createCategory).mockRejectedValueOnce(new ApiError(409, "'Utilities' already exists", "'Utilities' already exists"))
+    vi.mocked(api.createCategory).mockRejectedValueOnce(
+      new ApiError(409, "'Utilities' already exists", "'Utilities' already exists"),
+    )
     renderWithClient(<CategoryManager />)
     await screen.findByRole('heading', { name: 'Needs' })
 
@@ -134,7 +140,13 @@ describe('CategoryManager', () => {
   it('shows the server in-use error inline when deleteCategory rejects', async () => {
     const { api } = await import('../api')
     vi.spyOn(window, 'confirm').mockReturnValue(true)
-    vi.mocked(api.deleteCategory).mockRejectedValueOnce(new ApiError(422, "Cannot delete 'Food - Essential': in use by 3 transaction(s).", "Cannot delete 'Food - Essential': in use by 3 transaction(s)."))
+    vi.mocked(api.deleteCategory).mockRejectedValueOnce(
+      new ApiError(
+        422,
+        "Cannot delete 'Food - Essential': in use by 3 transaction(s).",
+        "Cannot delete 'Food - Essential': in use by 3 transaction(s).",
+      ),
+    )
     renderWithClient(<CategoryManager />)
     await screen.findByDisplayValue('Food - Essential')
 

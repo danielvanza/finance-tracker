@@ -4,7 +4,15 @@ import { Buttons, Options, Rich, useTheme, type Renderer, type RendererProps } f
 import type { Card, ChoiceOption, Message } from 'bot-kit/client'
 import { exportUrl } from '../api'
 import { formatCents } from '../money'
-import type { ChatCardData, ChatCardResult, ChatChange, ChatExport, ChatImportCounts, ChatQuestion, ChatRowGroup } from '../types'
+import type {
+  ChatCardData,
+  ChatCardResult,
+  ChatChange,
+  ChatExport,
+  ChatImportCounts,
+  ChatQuestion,
+  ChatRowGroup,
+} from '../types'
 
 /** Finance's own message kinds in the bubble (docs/bot.md), and its card extras; Chat.tsx hands them to the bubble.
  *  The kit draws text, answers, cards and errors itself. */
@@ -34,7 +42,10 @@ export const ImportDone: Renderer = ({ message }) => {
       <p className="lab">ING import</p>
       <dl>
         {rows.map(([label, value]) => (
-          <div className="hf-row" key={label}><dt>{label}</dt><dd>{value}</dd></div>
+          <div className="hf-row" key={label}>
+            <dt>{label}</dt>
+            <dd>{value}</dd>
+          </div>
         ))}
       </dl>
     </div>
@@ -49,7 +60,9 @@ export const Question: Renderer = ({ message, bot }) => {
   if (question.status !== 'open') {
     return (
       <div className="bk-reply" data-state="answered">
-        <p className="hf-pre"><strong>{question.name}</strong>: {question.result || 'Sorted.'}</p>
+        <p className="hf-pre">
+          <strong>{question.name}</strong>: {question.result || 'Sorted.'}
+        </p>
         <Buttons message={message} buttons={buttons} bot={bot} />
       </div>
     )
@@ -64,11 +77,15 @@ export const Question: Renderer = ({ message, bot }) => {
       <ul className="hf-examples">
         {question.examples.map((example, i) => (
           <li key={i}>
-            <span className="hf-when">{example.date_label} · {example.amount_label}</span>
+            <span className="hf-when">
+              {example.date_label} · {example.amount_label}
+            </span>
             {example.note && <span className="hf-note"> · “{example.note}”</span>}
           </li>
         ))}
-        {question.count > question.examples.length && <li className="bk-quiet">and {question.count - question.examples.length} more</li>}
+        {question.count > question.examples.length && (
+          <li className="bk-quiet">and {question.count - question.examples.length} more</li>
+        )}
       </ul>
       <p className="hf-ask">{question.incoming ? 'What was this money for?' : 'Where does it belong?'}</p>
       <Buttons message={message} buttons={buttons} bot={bot} />
@@ -85,17 +102,31 @@ export const Reminder: Renderer = ({ message }) => <div className="bk-reply hf-p
 /** Every row of a card, grouped by what changes, one short line per payment. */
 export const AllRows: Renderer = ({ message }) => {
   const groups = payloadOf<{ groups?: ChatRowGroup[] }>(message).groups ?? []
-  if (!groups.length) return <div className="bk-reply"><Rich text={message.text} /></div>
+  if (groups.length === 0)
+    return (
+      <div className="bk-reply">
+        <Rich text={message.text} />
+      </div>
+    )
   return (
     <div className="bk-reply hf-all-rows">
-      {groups.map(group => (
+      {groups.map((group) => (
         <section key={group.heading}>
-          <p className="lab">{group.heading} ({(group.rows ?? group.lines ?? []).length})</p>
+          <p className="lab">
+            {group.heading} ({(group.rows ?? group.lines ?? []).length})
+          </p>
           <ul>
             {group.rows?.map((row, i) => (
-              <li key={i} className="hf-rowline"><span>{row.name}</span><span className="hf-when">{row.when} · {row.amount}</span></li>
+              <li key={i} className="hf-rowline">
+                <span>{row.name}</span>
+                <span className="hf-when">
+                  {row.when} · {row.amount}
+                </span>
+              </li>
             ))}
-            {group.lines?.map((line, i) => <li key={i}>{line}</li>)}
+            {group.lines?.map((line, i) => (
+              <li key={i}>{line}</li>
+            ))}
           </ul>
         </section>
       ))}
@@ -111,7 +142,10 @@ export function FileLink({ file }: { file: ChatExport }) {
   return (
     <div className="bk-options">
       <a className="bk-btn bk-option hf-download" href={exportUrl(file.id)} download={file.filename}>
-        <span className="bk-option-label"><Download size={16} aria-hidden="true" />{file.filename}</span>
+        <span className="bk-option-label">
+          <Download size={16} aria-hidden="true" />
+          {file.filename}
+        </span>
         <span className="bk-option-detail">{file.cut_off ? `first ${rows}` : rows}</span>
       </a>
     </div>
@@ -122,7 +156,7 @@ export function FileLink({ file }: { file: ChatExport }) {
 function AnswerImage({ message, client }: Pick<RendererProps, 'message' | 'client'>) {
   const theme = useTheme()
   const src = client.imageUrl(message.id, theme)
-  const [failed, setFailed] = useState<string | null>(null)  // the picture that would not load; another theme tries again
+  const [failed, setFailed] = useState<string | null>(null) // the picture that would not load; another theme tries again
   const image = message.payload?.image as { alt?: unknown } | undefined
   if (failed === src) return <p className="bk-reply bk-error">The picture could not be shown.</p>
   const alt = (typeof image?.alt === 'string' && image.alt) || 'A picture. The figures are in the answer above.'
@@ -134,7 +168,7 @@ function AnswerView({ message, bot, client }: RendererProps) {
   const options = Array.isArray(payload.options) ? payload.options : []
   const buttons = message.buttons ?? []
   const file = payload.export
-  const last = bot.messages[bot.messages.length - 1]?.id === message.id
+  const last = bot.messages.at(-1)?.id === message.id
   const hasWords = !!message.text || options.length > 0 || buttons.length > 0 || !!file
   return (
     <div className="hf-answer">
@@ -142,7 +176,11 @@ function AnswerView({ message, bot, client }: RendererProps) {
         <div className="bk-reply">
           {message.text && <Rich text={message.text} />}
           {file && <FileLink file={file} />}
-          <Options options={options} disabled={!last || bot.sending || bot.inFlight} onChoose={id => void bot.choose(id)} />
+          <Options
+            options={options}
+            disabled={!last || bot.sending || bot.inFlight}
+            onChoose={(id) => void bot.choose(id)}
+          />
           <Buttons message={message} buttons={buttons} bot={bot} />
         </div>
       )}
@@ -153,7 +191,7 @@ function AnswerView({ message, bot, client }: RendererProps) {
 
 /** Claude's answer, drawn as the kit draws it (words, "which one?" choices, buttons, a chart), plus the file it
  *  made, if any, as a download under the words. */
-export const Answer: Renderer = props => <AnswerView {...props} />
+export const Answer: Renderer = (props) => <AnswerView {...props} />
 
 /** Every row of a card that was summed up, for when someone wants to see them. */
 function EveryRow({ changes }: { changes: ChatChange[] }) {
@@ -165,7 +203,11 @@ function EveryRow({ changes }: { changes: ChatChange[] }) {
           <li key={i}>
             <span>{change.title}</span>
             <span className="hf-batch-fields">
-              {change.fields.map(field => <span key={field.label}>{field.label}: <s>{field.before}</s> → {field.after}</span>)}
+              {change.fields.map((field) => (
+                <span key={field.label}>
+                  {field.label}: <s>{field.before}</s> → {field.after}
+                </span>
+              ))}
             </span>
           </li>
         ))}
@@ -175,7 +217,13 @@ function EveryRow({ changes }: { changes: ChatChange[] }) {
 }
 
 const lines = (items: string[] | undefined, className: string): ReactNode =>
-  items && items.length > 0 ? <ul className={className}>{items.map((line, i) => <li key={i}>{line}</li>)}</ul> : null
+  items && items.length > 0 ? (
+    <ul className={className}>
+      {items.map((line, i) => (
+        <li key={i}>{line}</li>
+      ))}
+    </ul>
+  ) : null
 
 /** Finance's extras inside a card: the refunded purchase, the budget effect, and every row of a long card;
  *  once applied, the budget lines as they stand and what was remembered. */
@@ -186,14 +234,20 @@ export function CardExtras({ card, message }: { card: Card; message: Message }) 
     const remembered = payloadOf<{ remembered?: string }>(message).remembered
     return (
       <>
-        {(result.effect_lines ?? []).map((line, i) => <p key={`e${i}`}>{line}</p>)}
+        {(result.effect_lines ?? []).map((line, i) => (
+          <p key={`e${i}`}>{line}</p>
+        ))}
         {remembered && <p>{remembered}</p>}
       </>
     )
   }
   return (
     <>
-      {data.purchase && <p className="bk-note">Refund for: {data.purchase.description}, {data.purchase.date_label}</p>}
+      {data.purchase && (
+        <p className="bk-note">
+          Refund for: {data.purchase.description}, {data.purchase.date_label}
+        </p>
+      )}
       {lines(data.effect_lines, 'bk-lines hf-effect')}
       {data.summed_up && data.changes && <EveryRow changes={data.changes} />}
     </>

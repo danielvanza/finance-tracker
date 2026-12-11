@@ -1,4 +1,5 @@
 """A shop that sells a bit of everything is always asked about: never sorted by itself, never a rule."""
+
 from datetime import date
 from decimal import Decimal
 
@@ -25,8 +26,14 @@ def client(db):
 
 def payment(db, day: int, confirmed=False, category=None) -> Transaction:
     tx = Transaction(
-        date=date(2026, 11, day), amount=Decimal("-12.50"), description=SHOP, source="ing",
-        import_hash=f"{SHOP}-{day}", confirmed=confirmed, categorised_by="ai", ai_options=[] if confirmed else None,
+        date=date(2026, 11, day),
+        amount=Decimal("-12.50"),
+        description=SHOP,
+        source="ing",
+        import_hash=f"{SHOP}-{day}",
+        confirmed=confirmed,
+        categorised_by="ai",
+        ai_options=[] if confirmed else None,
         category_id=category.id if category else None,
     )
     db.add(tx)
@@ -80,8 +87,14 @@ def test_a_sure_guess_waits_and_each_payment_is_asked_alone(client, db):
 
 
 def test_a_payment_service_is_no_shop_to_mark(client, db):
-    tx = Transaction(date=date(2026, 11, 1), amount=Decimal("-5"), description="Tikkie", source="ing",
-                     import_hash="tikkie", confirmed=False)
+    tx = Transaction(
+        date=date(2026, 11, 1),
+        amount=Decimal(-5),
+        description="Tikkie",
+        source="ing",
+        import_hash="tikkie",
+        confirmed=False,
+    )
     db.add(tx)
     db.commit()
     assert client.post("/rules/ask-shops", json={"transaction_id": tx.id}).status_code == 422

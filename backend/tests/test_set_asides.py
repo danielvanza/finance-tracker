@@ -1,4 +1,5 @@
 """A set-aside's bill comes back every so many months: the shares, the due month, what a payment settles."""
+
 from datetime import date
 from decimal import Decimal
 
@@ -9,8 +10,13 @@ START_DAY = 1
 
 
 def _bill(db, every_months, amount="300.00"):
-    bill = SetAside(name="Car tax", amount=Decimal(amount), start_month=date(2026, 11, 1),
-                    due_month=date(2027, 1, 1), every_months=every_months)
+    bill = SetAside(
+        name="Car tax",
+        amount=Decimal(amount),
+        start_month=date(2026, 11, 1),
+        due_month=date(2027, 1, 1),
+        every_months=every_months,
+    )
     db.add(bill)
     db.commit()
     return bill
@@ -21,8 +27,15 @@ def _month(db, bill, label):
 
 
 def _pay(db, bill, day, amount="-300.00"):
-    tx = Transaction(date=day, amount=Decimal(amount), description="Belastingdienst", source=TransactionSource.ing,
-                     confirmed=True, import_hash=f"h{day}", set_aside_id=bill.id)
+    tx = Transaction(
+        date=day,
+        amount=Decimal(amount),
+        description="Belastingdienst",
+        source=TransactionSource.ing,
+        confirmed=True,
+        import_hash=f"h{day}",
+        set_aside_id=bill.id,
+    )
     db.add(tx)
     db.commit()
     db.refresh(bill)

@@ -252,12 +252,16 @@
   height: 0.95rem;
   margin: -0.475rem 0 0 -0.475rem;
   background: var(--watch);
-  box-shadow: 0 0 0 3px var(--bg), 0 2px 6px var(--shade-lg);
+  box-shadow:
+    0 0 0 3px var(--bg),
+    0 2px 6px var(--shade-lg);
   animation: pace-pop 0.5s var(--ease-out) 0.9s backwards;
 }
 
 [data-theme='night'] .pace-now {
-  box-shadow: 0 0 0 3px var(--bg), 0 0 12px color-mix(in srgb, var(--watch) 55%, transparent);
+  box-shadow:
+    0 0 0 3px var(--bg),
+    0 0 12px color-mix(in srgb, var(--watch) 55%, transparent);
 }
 
 .pace-now.is-last,
@@ -518,7 +522,11 @@ a.ov-row:hover {
 }
 
 .ov-meter.is-over i {
-  background: repeating-linear-gradient(-45deg, var(--over) 0 6px, color-mix(in srgb, var(--over) 78%, var(--card)) 6px 9px);
+  background: repeating-linear-gradient(
+    -45deg,
+    var(--over) 0 6px,
+    color-mix(in srgb, var(--over) 78%, var(--card)) 6px 9px
+  );
 }
 
 .ov-meter b {

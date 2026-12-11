@@ -15,8 +15,12 @@ def _categories(db):
 
 def _tx(db, amount, is_refund=False, import_hash="hash-mixed"):
     tx = Transaction(
-        date=date(2026, 8, 1), amount=Decimal(amount), description="mixed basket",
-        source="manual", confirmed=True, is_refund=is_refund,
+        date=date(2026, 8, 1),
+        amount=Decimal(amount),
+        description="mixed basket",
+        source="manual",
+        confirmed=True,
+        is_refund=is_refund,
         import_hash=import_hash,
     )
     db.add(tx)
@@ -27,15 +31,16 @@ def _tx(db, amount, is_refund=False, import_hash="hash-mixed"):
 def test_mixed_refund_split_aggregation(db):
     """Acceptance-critical case: parent -250 expense split into an ordinary
     part (NULL flag -> inherits parent False) and a refund part (explicit
-    True); the refund part nets against spend instead of adding to it."""
+    True); the refund part nets against spend instead of adding to it.
+    """
     cat_a, cat_b = _categories(db)
     tx = _tx(db, "-250.00", is_refund=False, import_hash="hash-mixed-refund")
-    db.add_all([
-        TransactionSplit(transaction_id=tx.id, category_id=cat_a.id,
-                         amount=Decimal("-125.00")),  # NULL is_refund
-        TransactionSplit(transaction_id=tx.id, category_id=cat_b.id,
-                         amount=Decimal("-125.00"), is_refund=True),
-    ])
+    db.add_all(
+        [
+            TransactionSplit(transaction_id=tx.id, category_id=cat_a.id, amount=Decimal("-125.00")),  # NULL is_refund
+            TransactionSplit(transaction_id=tx.id, category_id=cat_b.id, amount=Decimal("-125.00"), is_refund=True),
+        ]
+    )
     db.commit()
 
     parts = effective_parts(tx)
@@ -66,12 +71,16 @@ def test_unsplit_transaction_parts_unchanged(db):
 def test_null_part_flag_inherits_parent_true(db):
     cat_a, cat_b = _categories(db)
     tx = _tx(db, "90.00", is_refund=True, import_hash="hash-null-inherits")
-    db.add_all([
-        TransactionSplit(transaction_id=tx.id, category_id=cat_a.id,
-                         amount=Decimal("60.00")),  # NULL -> inherit True
-        TransactionSplit(transaction_id=tx.id, category_id=cat_b.id,
-                         amount=Decimal("30.00")),  # NULL -> inherit True
-    ])
+    db.add_all(
+        [
+            TransactionSplit(
+                transaction_id=tx.id, category_id=cat_a.id, amount=Decimal("60.00")
+            ),  # NULL -> inherit True
+            TransactionSplit(
+                transaction_id=tx.id, category_id=cat_b.id, amount=Decimal("30.00")
+            ),  # NULL -> inherit True
+        ]
+    )
     db.commit()
 
     assert effective_parts(tx) == [

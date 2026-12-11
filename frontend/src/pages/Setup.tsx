@@ -13,7 +13,11 @@ import { SETUP_SECTIONS } from './setup/sections'
 const calm = () => !window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
 const SETTLE_MS = 3000
 const idOf = (hash: string) => {
-  try { return decodeURIComponent(hash.slice(1)) } catch { return hash.slice(1) }
+  try {
+    return decodeURIComponent(hash.slice(1))
+  } catch {
+    return hash.slice(1)
+  }
 }
 
 export default function Setup() {
@@ -26,7 +30,10 @@ export default function Setup() {
   useLayoutEffect(() => {
     const el = grid.current
     if (!el) return
-    const place = () => SETUP_SECTIONS.forEach((s, i) => { if (el.children[i]) el.children[i].id = s.id })
+    const place = () =>
+      SETUP_SECTIONS.forEach((s, i) => {
+        if (el.children[i]) el.children[i].id = s.id
+      })
     place()
     const watch = new MutationObserver(place)
     watch.observe(el, { childList: true })
@@ -41,19 +48,19 @@ export default function Setup() {
     const id = idOf(hash)
     if (!id) return
     const go = (behavior: ScrollBehavior) =>
-      document.getElementById(id)?.scrollIntoView?.({ block: 'start', behavior })
+      document.querySelector(`#${id}`)?.scrollIntoView?.({ block: 'start', behavior })
     go(!arriving && calm() ? 'smooth' : 'auto')
     if (!arriving || !grid.current || typeof ResizeObserver === 'undefined') return
     const stay = new ResizeObserver(() => go('auto'))
     stay.observe(grid.current)
     const stop = () => stay.disconnect()
     const events = ['wheel', 'touchstart', 'keydown', 'pointerdown'] as const
-    events.forEach(e => window.addEventListener(e, stop, { once: true, passive: true }))
+    events.forEach((e) => window.addEventListener(e, stop, { once: true, passive: true }))
     const timer = window.setTimeout(stop, SETTLE_MS)
     return () => {
       stop()
       window.clearTimeout(timer)
-      events.forEach(e => window.removeEventListener(e, stop))
+      events.forEach((e) => window.removeEventListener(e, stop))
     }
   }, [hash, key])
 
@@ -68,8 +75,10 @@ export default function Setup() {
         <h1>Plan</h1>
       </div>
       <nav className="setup-jump" aria-label="Jump to a section">
-        {SETUP_SECTIONS.map(s => (
-          <a key={s.id} className="btn" href={`#${s.id}`} onClick={e => jump(e, s.id)}>{s.label}</a>
+        {SETUP_SECTIONS.map((s) => (
+          <a key={s.id} className="btn" href={`#${s.id}`} onClick={(e) => jump(e, s.id)}>
+            {s.label}
+          </a>
         ))}
       </nav>
       <div className="setup-sections" ref={grid}>

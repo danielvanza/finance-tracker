@@ -1,11 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import {
-  formatCents,
-  parseToCents,
-  centsToInputString,
-  sumCents,
-  splitRemainingCents,
-} from '../money'
+import { formatCents, parseToCents, centsToInputString, sumCents, splitRemainingCents } from '../money'
 
 describe('formatCents', () => {
   it('formats zero', () => {
@@ -96,18 +90,14 @@ describe('round-trip', () => {
   it('input string -> cents -> input string is stable', () => {
     for (const s of ['12.34', '-34.99', '0.00', '1234.56']) {
       expect(centsToInputString(parseToCents(s)!)).toBe(s)
-      expect(parseToCents(centsToInputString(parseToCents(s)!))).toBe(
-        parseToCents(s),
-      )
+      expect(parseToCents(centsToInputString(parseToCents(s)!))).toBe(parseToCents(s))
     }
   })
 })
 
 describe('splitRemainingCents', () => {
   it('returns zero when parts exactly cover the total', () => {
-    expect(
-      splitRemainingCents(1000, [{ amount_cents: 400 }, { amount_cents: 600 }]),
-    ).toBe(0)
+    expect(splitRemainingCents(1000, [{ amount_cents: 400 }, { amount_cents: 600 }])).toBe(0)
   })
 
   it('handles negative totals and partial coverage', () => {

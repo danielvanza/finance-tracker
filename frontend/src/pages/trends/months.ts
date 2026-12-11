@@ -3,6 +3,6 @@ export const monthName = (label: string, month: 'short' | 'long') =>
 
 /** "August", "August and September", "June, July and August". */
 export function nameList(labels: string[]) {
-  const names = labels.map(l => monthName(l, 'long'))
-  return names.length < 2 ? names.join('') : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`
+  const names = labels.map((l) => monthName(l, 'long'))
+  return names.length < 2 ? names.join('') : `${names.slice(0, -1).join(', ')} and ${names.at(-1)}`
 }

@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
 
 const still = () =>
-  typeof requestAnimationFrame !== 'function'
-  || (typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches)
+  typeof requestAnimationFrame !== 'function' ||
+  (typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches)
 
 /** Counts a figure up to its value (from 0 the first time, then from the last value), easing out. */
 export function useCountUp(target: number, ms = 700): number {

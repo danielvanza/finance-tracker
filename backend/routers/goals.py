@@ -6,6 +6,7 @@ spend in the goal's own category since then (refunds net, so a withdrawal marked
 The pace is the average of the last three finished financial months and needs two of them to have bank
 data; with fewer it says nothing (the No Guessing Rule). Money is integer cents.
 """
+
 import json
 import re
 from datetime import date
@@ -62,7 +63,7 @@ def _label(index: int) -> str:
     return f"{index // 12}-{index % 12 + 1:02d}"
 
 
-def _stored(db: Session) -> list[dict]:
+def stored(db: Session) -> list[dict]:
     row = db.get(Setting, KEY)
     if row is None:
         return []
@@ -74,17 +75,27 @@ def _stored(db: Session) -> list[dict]:
 
 
 def _savings_categories(db: Session) -> dict[int, str]:
-    rows = db.query(Category).filter(Category.type == CategoryType.savings).order_by(
-        Category.sort_order, Category.name).all()
+    rows = (
+        db.query(Category)
+        .filter(Category.type == CategoryType.savings)
+        .order_by(Category.sort_order, Category.name)
+        .all()
+    )
     return {c.id: c.name for c in rows}
 
 
 def _has_bank_data(db: Session, start: date, end: date) -> bool:
-    return db.query(func.count(Transaction.id)).filter(
-        Transaction.source.in_(BANK_SOURCES),
-        Transaction.confirmed == True,  # noqa: E712 - historic form
-        Transaction.date >= start, Transaction.date <= end,
-    ).scalar() > 0
+    return (
+        db.query(func.count(Transaction.id))
+        .filter(
+            Transaction.source.in_(BANK_SOURCES),
+            Transaction.confirmed == True,  # noqa: E712 - historic form
+            Transaction.date >= start,
+            Transaction.date <= end,
+        )
+        .scalar()
+        > 0
+    )
 
 
 def _saving_by_month(db: Session, current: int) -> dict[int, dict[int, int]]:
@@ -100,8 +111,7 @@ def _saving_by_month(db: Session, current: int) -> dict[int, dict[int, int]]:
         if not _has_bank_data(db, start, end):
             continue
         parts = spend_service.confirmed_parts_in_range(db, start, end)
-        out[index] = {cid: money.to_cents(v)
-                      for cid, v in spend_service.spend_totals_by_category(parts).items()}
+        out[index] = {cid: money.to_cents(v) for cid, v in spend_service.spend_totals_by_category(parts).items()}
     return out
 
 
@@ -156,23 +166,34 @@ def _derive(db: Session, stored: list[dict], names: dict[int, str], today: date)
             short = needed - pace
             status = "short" if short > 0 else "on_track"
 
-        goals.append({
-            "name": g["n"], "category_id": cid, "category_name": names[cid],
-            "target_cents": target, "start_cents": start_cents, "started": started.isoformat(),
-            "by": by, "saved_cents": saved, "status": status, "needed_cents": needed,
-            "pace_cents": pace, "short_cents": short if short and short > 0 else None,
-            "reach": reach, "tick_pct": tick,
-        })
+        goals.append(
+            {
+                "name": g["n"],
+                "category_id": cid,
+                "category_name": names[cid],
+                "target_cents": target,
+                "start_cents": start_cents,
+                "started": started.isoformat(),
+                "by": by,
+                "saved_cents": saved,
+                "status": status,
+                "needed_cents": needed,
+                "pace_cents": pace,
+                "short_cents": short if short and short > 0 else None,
+                "reach": reach,
+                "tick_pct": tick,
+            }
+        )
     return goals
 
 
-def _view(db: Session) -> dict:
+def view(db: Session) -> dict:
     today = _today()
     names = _savings_categories(db)
     start_day = spend_service.get_start_day(db)
     y, m = label_month_for_date(today, start_day)
     return {
-        "goals": _derive(db, _stored(db), names, today),
+        "goals": _derive(db, stored(db), names, today),
         "savings_categories": [{"id": i, "name": n} for i, n in names.items()],
         "max_goals": MAX_GOALS,
         "current_month": f"{y}-{m:02d}",
@@ -182,7 +203,7 @@ def _view(db: Session) -> dict:
 
 @router.get("")
 def get_goals(db: Session = Depends(get_db)):
-    return _view(db)
+    return view(db)
 
 
 @router.put("")
@@ -203,8 +224,13 @@ def put_goals(body: GoalsIn, db: Session = Depends(get_db)):
         seen.add(g.category_id)
         if g.by is not None and not MONTH_RE.match(g.by):
             raise HTTPException(status_code=422, detail="The month needs the form YYYY-MM")
-        item = {"n": name, "c": g.category_id, "t": g.target_cents, "s": g.start_cents,
-                "d": (g.started or today).isoformat()}
+        item = {
+            "n": name,
+            "c": g.category_id,
+            "t": g.target_cents,
+            "s": g.start_cents,
+            "d": (g.started or today).isoformat(),
+        }
         if g.by:
             item["b"] = g.by
         packed.append(item)
@@ -218,4 +244,4 @@ def put_goals(body: GoalsIn, db: Session = Depends(get_db)):
     else:
         row.value = value
     db.commit()
-    return _view(db)
+    return view(db)

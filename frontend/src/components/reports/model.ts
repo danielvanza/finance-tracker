@@ -38,12 +38,16 @@ function headline(p: Pace): { headline: string; sentence: string } {
     return { headline: "Can't tell yet", sentence: 'No bank files reach this month.' }
   }
   if (p.spendable_plan_cents === 0) {
-    return { headline: `${formatEuros(p.spendable_actual_cents)} spent`, sentence: 'No budget is set for this month yet.' }
+    return {
+      headline: `${formatEuros(p.spendable_actual_cents)} spent`,
+      sentence: 'No budget is set for this month yet.',
+    }
   }
   const left = p.spendable_plan_cents - p.spendable_actual_cents
-  const saved = p.plan_cents.savings > 0
-    ? ` Saved ${formatEuros(p.actual_cents.savings)} of ${formatEuros(p.plan_cents.savings)}.`
-    : ''
+  const saved =
+    p.plan_cents.savings > 0
+      ? ` Saved ${formatEuros(p.actual_cents.savings)} of ${formatEuros(p.plan_cents.savings)}.`
+      : ''
   return {
     headline: left >= 0 ? `${formatEuros(left)} left` : `${formatEuros(-left)} over`,
     sentence: `${formatEuros(p.spendable_actual_cents)} spent of ${formatEuros(p.spendable_plan_cents)} planned.${saved}`,
@@ -61,11 +65,19 @@ function rowsFor(input: ReportInput, comparing: boolean) {
 
   const rows = new Map<number, ReportRow>()
   const make = (id: number, name: string, kind: ReportKind, spent: number, plan: number): ReportRow => ({
-    id, name, kind, spent, plan, before: comparing ? (prevSpent.get(id) ?? 0) : null,
+    id,
+    name,
+    kind,
+    spent,
+    plan,
+    before: comparing ? (prevSpent.get(id) ?? 0) : null,
   })
   for (const b of input.budget) {
     if (isKind(b.category_type)) {
-      rows.set(b.category_id, make(b.category_id, b.category_name, b.category_type, b.actual_amount_cents ?? 0, b.planned_amount_cents))
+      rows.set(
+        b.category_id,
+        make(b.category_id, b.category_name, b.category_type, b.actual_amount_cents ?? 0, b.planned_amount_cents),
+      )
     }
   }
   for (const c of input.summary?.category_breakdown ?? []) {
@@ -85,9 +97,9 @@ function rowsFor(input: ReportInput, comparing: boolean) {
 
 const moves = (rows: ReportRow[], sign: 1 | -1): ReportMove[] =>
   rows
-    .filter(r => r.before !== null)
-    .map(r => ({ name: r.name, diff: r.spent - (r.before ?? 0), before: r.before ?? 0, spent: r.spent }))
-    .filter(m => m.diff * sign >= NEGLIGIBLE)
+    .filter((r) => r.before !== null)
+    .map((r) => ({ name: r.name, diff: r.spent - (r.before ?? 0), before: r.before ?? 0, spent: r.spent }))
+    .filter((m) => m.diff * sign >= NEGLIGIBLE)
     .sort((a, b) => (b.diff - a.diff) * sign)
     .slice(0, 3)
 
@@ -97,13 +109,16 @@ export function buildReport(input: ReportInput): Report {
   const comparing = known && input.previous?.pace.status === 'ok'
   const { rows, gone } = rowsFor(input, comparing)
 
-  const groups: ReportGroup[] = KINDS.map(kind => {
-    const mine = rows.filter(r => r.kind === kind && (r.plan > 0 || r.spent !== 0)).sort((a, b) => b.spent - a.spent)
+  const groups: ReportGroup[] = KINDS.map((kind) => {
+    const mine = rows.filter((r) => r.kind === kind && (r.plan > 0 || r.spent !== 0)).sort((a, b) => b.spent - a.spent)
     return {
-      kind, label: LABELS[kind], rows: mine,
-      spent: mine.reduce((n, r) => n + r.spent, 0), plan: mine.reduce((n, r) => n + r.plan, 0),
+      kind,
+      label: LABELS[kind],
+      rows: mine,
+      spent: mine.reduce((n, r) => n + r.spent, 0),
+      plan: mine.reduce((n, r) => n + r.plan, 0),
     }
-  }).filter(g => g.rows.length > 0)
+  }).filter((g) => g.rows.length > 0)
 
   const prevLabel = shiftMonth(p.month, -1)
   const all = [...rows, ...gone]
@@ -112,24 +127,32 @@ export function buildReport(input: ReportInput): Report {
   return {
     month: p.month,
     period: `${dayLabel(p.start_date)} – ${dayLabel(p.end_date)} ${p.end_date.slice(0, 4)}`,
-    dayNote: p.day_number !== null ? `day ${p.day_number} of ${p.days_total}` : null,
+    dayNote: p.day_number === null ? null : `day ${p.day_number} of ${p.days_total}`,
     status: p.status,
     headline: h,
     sentence,
-    kinds: known ? KINDS.map(kind => ({ kind, label: LABELS[kind], spent: p.actual_cents[kind], plan: p.plan_cents[kind] })) : [],
+    kinds: known
+      ? KINDS.map((kind) => ({ kind, label: LABELS[kind], spent: p.actual_cents[kind], plan: p.plan_cents[kind] }))
+      : [],
     groups: known ? groups : [],
     compare: comparing ? { short: MONTHS(prevLabel, 'short'), long: MONTHS(prevLabel, 'long') } : null,
     more: comparing ? moves(all, 1) : [],
     less: comparing ? moves(all, -1) : [],
-    whole: known && summary ? {
-      income: summary.total_income_cents,
-      incomeLines: summary.income_breakdown.map(i => ({ name: i.category_name, cents: i.amount_cents })),
-      spent: summary.total_expenses_cents,
-      saved: summary.total_savings_cents,
-      net: summary.left_over_cents,
-    } : null,
+    whole:
+      known && summary
+        ? {
+            income: summary.total_income_cents,
+            incomeLines: summary.income_breakdown.map((i) => ({ name: i.category_name, cents: i.amount_cents })),
+            spent: summary.total_expenses_cents,
+            saved: summary.total_savings_cents,
+            net: summary.left_over_cents,
+          }
+        : null,
     counts: input.transactions
-      ? { confirmed: input.transactions.filter(t => t.confirmed).length, toReview: input.transactions.filter(t => !t.confirmed).length }
+      ? {
+          confirmed: input.transactions.filter((t) => t.confirmed).length,
+          toReview: input.transactions.filter((t) => !t.confirmed).length,
+        }
       : null,
   }
 }
@@ -159,7 +182,8 @@ export const moveText = (m: ReportMove) => `${formatEuros(Math.abs(m.diff))} ${m
 
 export const moveRange = (m: ReportMove) => `${formatEuros(m.before)} to ${formatEuros(m.spent)}`
 
-export const meterPct = (spent: number, plan: number) => (plan > 0 ? Math.max(0, Math.min(100, (spent / plan) * 100)) : 0)
+export const meterPct = (spent: number, plan: number) =>
+  plan > 0 ? Math.max(0, Math.min(100, (spent / plan) * 100)) : 0
 
 export const longDate = (d: Date) => d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })
 
@@ -188,12 +212,16 @@ export function reportText(r: Report, today: Date): string {
   }
   if (r.compare && (r.more.length > 0 || r.less.length > 0)) {
     out.push('')
-    if (r.more.length > 0) out.push(`More than ${r.compare.long}: ${r.more.map(m => `${m.name} ${moveText(m)}`).join(', ')}`)
-    if (r.less.length > 0) out.push(`Less than ${r.compare.long}: ${r.less.map(m => `${m.name} ${moveText(m)}`).join(', ')}`)
+    if (r.more.length > 0)
+      out.push(`More than ${r.compare.long}: ${r.more.map((m) => `${m.name} ${moveText(m)}`).join(', ')}`)
+    if (r.less.length > 0)
+      out.push(`Less than ${r.compare.long}: ${r.less.map((m) => `${m.name} ${moveText(m)}`).join(', ')}`)
   }
   if (r.whole) {
-    out.push('')
-    out.push(`Income ${formatCents(r.whole.income)}, spent ${formatCents(r.whole.spent)}, saved ${formatCents(r.whole.saved)}, net ${formatCents(r.whole.net)}`)
+    out.push(
+      '',
+      `Income ${formatCents(r.whole.income)}, spent ${formatCents(r.whole.spent)}, saved ${formatCents(r.whole.saved)}, net ${formatCents(r.whole.net)}`,
+    )
   }
   out.push('', footerText(r, today))
   return out.join('\n')

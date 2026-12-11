@@ -28,11 +28,18 @@ def _cat(db, name):
 
 
 def _tx(db, when, euros, category, *, source="ing", confirmed=True, is_refund=False):
-    db.add(Transaction(
-        date=when, amount=Decimal(euros), description="x", source=source,
-        category_id=_cat(db, category).id, confirmed=confirmed, is_refund=is_refund,
-        import_hash=f"{when}-{euros}-{category}-{source}-{confirmed}-{is_refund}",
-    ))
+    db.add(
+        Transaction(
+            date=when,
+            amount=Decimal(euros),
+            description="x",
+            source=source,
+            category_id=_cat(db, category).id,
+            confirmed=confirmed,
+            is_refund=is_refund,
+            import_hash=f"{when}-{euros}-{category}-{source}-{confirmed}-{is_refund}",
+        )
+    )
     db.commit()
 
 
@@ -49,8 +56,14 @@ def _saving_each_month(db, euros="-250", category="Fun Account", months=((2026, 
 
 
 def _goal(db, **over):
-    body = {"name": "Holiday, Portugal", "category_id": _cat(db, "Fun Account").id,
-            "target_cents": 300_000, "start_cents": 40_000, "by": "2027-07", "started": "2026-08-01"}
+    body = {
+        "name": "Holiday, Portugal",
+        "category_id": _cat(db, "Fun Account").id,
+        "target_cents": 300_000,
+        "start_cents": 40_000,
+        "by": "2027-07",
+        "started": "2026-08-01",
+    }
     return {**body, **over}
 
 
@@ -90,21 +103,26 @@ def test_value_stays_small_enough_for_the_settings_column(db, client):
         db.add(Category(name=f"Pot {i}", type=CategoryType.savings, sort_order=50 + i))
     db.commit()
     cats = [c.id for c in db.query(Category).filter_by(type=CategoryType.savings).limit(5)]
-    goals = [_goal(db, name=n, category_id=c, target_cents=99_999_999, start_cents=99_999_999)
-             for n, c in zip(names, cats)]
+    goals = [
+        _goal(db, name=n, category_id=c, target_cents=99_999_999, start_cents=99_999_999)
+        for n, c in zip(names, cats, strict=False)
+    ]
     _put(client, *goals)
     assert len(db.get(Setting, "savings_goals").value) <= 500
 
 
-@pytest.mark.parametrize("over", [
-    {"name": "  "},
-    {"name": "x" * 25},
-    {"by": "2027-13"},
-    {"by": "July"},
-    {"target_cents": 0},
-    {"target_cents": 100_000_000},
-    {"start_cents": -1},
-])
+@pytest.mark.parametrize(
+    "over",
+    [
+        {"name": "  "},
+        {"name": "x" * 25},
+        {"by": "2027-13"},
+        {"by": "July"},
+        {"target_cents": 0},
+        {"target_cents": 100_000_000},
+        {"start_cents": -1},
+    ],
+)
 def test_put_rejects_bad_goals(db, client, over):
     assert client.put("/goals", json={"goals": [_goal(db, **over)]}).status_code == 422
 

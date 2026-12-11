@@ -1,4 +1,4 @@
-"""baseline — schema matching backend/models.py exactly
+"""baseline — schema matching backend/models.py exactly.
 
 Revision ID: afe0635828ba
 Revises:
@@ -13,17 +13,17 @@ Existing databases whose schema already equals this baseline (i.e. anything
 migrated by the retired hand-rolled run_migrations in db.py) are registered
 with `alembic stamp head`; fresh databases are created by `upgrade head`.
 """
-from typing import Sequence, Union
 
-from alembic import op
+from collections.abc import Sequence
+
 import sqlalchemy as sa
-
+from alembic import op
 
 # revision identifiers, used by Alembic.
 revision: str = "afe0635828ba"
-down_revision: Union[str, None] = None
-branch_labels: Union[str, Sequence[str], None] = None
-depends_on: Union[str, Sequence[str], None] = None
+down_revision: str | None = None
+branch_labels: str | Sequence[str] | None = None
+depends_on: str | Sequence[str] | None = None
 
 
 def upgrade() -> None:
@@ -50,12 +50,8 @@ def upgrade() -> None:
         sa.Column("expense_category_id", sa.Integer(), nullable=False),
         sa.Column("active", sa.Boolean(), nullable=False, server_default="1"),
         sa.Column("start_month", sa.Date(), nullable=False),
-        sa.ForeignKeyConstraint(
-            ["income_category_id"], ["categories.id"], ondelete="CASCADE"
-        ),
-        sa.ForeignKeyConstraint(
-            ["expense_category_id"], ["categories.id"], ondelete="CASCADE"
-        ),
+        sa.ForeignKeyConstraint(["income_category_id"], ["categories.id"], ondelete="CASCADE"),
+        sa.ForeignKeyConstraint(["expense_category_id"], ["categories.id"], ondelete="CASCADE"),
     )
 
     op.create_table(
@@ -81,9 +77,7 @@ def upgrade() -> None:
         # R7 columns.
         sa.Column("is_refund", sa.Boolean(), nullable=False, server_default="0"),
         sa.Column("standing_adjustment_id", sa.Integer(), nullable=True),
-        sa.ForeignKeyConstraint(
-            ["category_id"], ["categories.id"], ondelete="SET NULL"
-        ),
+        sa.ForeignKeyConstraint(["category_id"], ["categories.id"], ondelete="SET NULL"),
         sa.ForeignKeyConstraint(
             ["standing_adjustment_id"],
             ["standing_adjustments.id"],
@@ -99,12 +93,8 @@ def upgrade() -> None:
         sa.Column("amount", sa.Numeric(12, 2), nullable=False),
         # BOOLEAN NULL — NULL inherits the parent transaction's is_refund.
         sa.Column("is_refund", sa.Boolean(), nullable=True),
-        sa.ForeignKeyConstraint(
-            ["transaction_id"], ["transactions.id"], ondelete="CASCADE"
-        ),
-        sa.ForeignKeyConstraint(
-            ["category_id"], ["categories.id"], ondelete="SET NULL"
-        ),
+        sa.ForeignKeyConstraint(["transaction_id"], ["transactions.id"], ondelete="CASCADE"),
+        sa.ForeignKeyConstraint(["category_id"], ["categories.id"], ondelete="SET NULL"),
     )
 
     op.create_table(

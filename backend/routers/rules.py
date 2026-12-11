@@ -13,15 +13,21 @@ MIN_PATTERN = 2
 
 
 def _to_out(rule: Rule) -> dict:
-    return {"id": rule.id, "pattern": rule.pattern, "category_id": rule.category_id,
-            "category_name": rule.category.name}
+    return {
+        "id": rule.id,
+        "pattern": rule.pattern,
+        "category_id": rule.category_id,
+        "category_name": rule.category.name,
+    }
 
 
 def _pattern(raw: str) -> str:
     pattern = " ".join(raw.split())
     if len(pattern) < MIN_PATTERN:
-        raise HTTPException(status_code=422, detail=(
-            f"A rule's text needs at least {MIN_PATTERN} characters, or it would match almost every payment"))
+        raise HTTPException(
+            status_code=422,
+            detail=(f"A rule's text needs at least {MIN_PATTERN} characters, or it would match almost every payment"),
+        )
     return pattern
 
 

@@ -5,7 +5,8 @@ Decision: monetary values cross the API boundary as integer cents
 The database stays Numeric(12, 2) (Decimal euros); conversions happen at
 the schema boundary via to_cents()/to_decimal().
 """
-from decimal import Decimal, ROUND_HALF_UP
+
+from decimal import ROUND_HALF_UP, Decimal
 
 _CENT = Decimal("0.01")
 
@@ -24,7 +25,7 @@ def to_cents(value) -> int:
 
 
 def to_decimal(cents: int) -> Decimal:
-    """integer cents -> Decimal euros quantized to 0.01."""
+    """Integer cents -> Decimal euros quantized to 0.01."""
     if isinstance(cents, bool) or not isinstance(cents, int):
         raise TypeError("cents must be an int")
     return (Decimal(cents) / 100).quantize(_CENT)

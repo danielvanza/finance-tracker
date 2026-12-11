@@ -13,8 +13,13 @@ const categories: Category[] = [
   { id: 5, name: 'Salary', type: 'income', sort_order: 5 },
 ]
 const row = (id: number, category_id: number, planned: number, actual: number, month = '2026-11-01'): BudgetRow => ({
-  id, category_id, category_name: categories[category_id - 1].name, category_type: categories[category_id - 1].type,
-  month, planned_amount_cents: planned, actual_amount_cents: actual,
+  id,
+  category_id,
+  category_name: categories[category_id - 1].name,
+  category_type: categories[category_id - 1].type,
+  month,
+  planned_amount_cents: planned,
+  actual_amount_cents: actual,
 })
 const month = (base: number, planned: number[], actual: number[]) =>
   [1, 2, 3, 4].map((c, i) => row(base + i, c, planned[i], actual[i]))
@@ -27,15 +32,33 @@ const budgets: Record<string, BudgetRow[]> = {
   '2026-12': month(50, [210000, 40000, 20000, 60000], [0, 0, 0, 0]),
 }
 
-vi.mock('../api', async importOriginal => {
+vi.mock('../api', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../api')>()
   return {
     ...actual,
     api: {
       ...actual.api,
-      getPace: vi.fn((m?: string) => Promise.resolve(m === '2026-12'
-        ? { month: '2026-12', current_month: '2026-11', status: 'gap', start_date: '2026-11-24', end_date: '2026-12-23', behind_months: ['2026-11'] }
-        : { month: '2026-11', current_month: '2026-11', status: 'ok', start_date: '2026-10-24', end_date: '2026-11-23', behind_months: ['2026-11'] })),
+      getPace: vi.fn((m?: string) =>
+        Promise.resolve(
+          m === '2026-12'
+            ? {
+                month: '2026-12',
+                current_month: '2026-11',
+                status: 'gap',
+                start_date: '2026-11-24',
+                end_date: '2026-12-23',
+                behind_months: ['2026-11'],
+              }
+            : {
+                month: '2026-11',
+                current_month: '2026-11',
+                status: 'ok',
+                start_date: '2026-10-24',
+                end_date: '2026-11-23',
+                behind_months: ['2026-11'],
+              },
+        ),
+      ),
       getCategories: vi.fn(() => Promise.resolve(categories)),
       getBudget: vi.fn((m: string) => Promise.resolve(budgets[m])),
       getDashboard: vi.fn(() => Promise.resolve({ total_income_cents: 400000 })),
@@ -46,7 +69,11 @@ vi.mock('../api', async importOriginal => {
 
 function renderPlanner() {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })
-  return render(<QueryClientProvider client={qc}><BudgetPlanner /></QueryClientProvider>)
+  return render(
+    <QueryClientProvider client={qc}>
+      <BudgetPlanner />
+    </QueryClientProvider>,
+  )
 }
 
 describe('plan helpers', () => {
@@ -57,7 +84,7 @@ describe('plan helpers', () => {
 
   it('keeps only planned kinds', () => {
     const rows = planRows([...budgets['2026-11'], row(99, 5, 0, 0)], categories)
-    expect(rows.map(r => r.name)).toEqual(['Rent', 'Food', 'Fun', 'Allowance'])
+    expect(rows.map((r) => r.name)).toEqual(['Rent', 'Food', 'Fun', 'Allowance'])
   })
 
   it('averages only months with spending', () => {
@@ -76,12 +103,17 @@ describe('plan helpers', () => {
   it('fills from last month only for categories it plans', () => {
     const rows = planRows(budgets['2026-11'], categories)
     const fill = lastMonthFill(rows, budgets['2026-10'].slice(0, 2))
-    expect([...fill]).toEqual([[10, 190000], [11, 35000]])
+    expect([...fill]).toEqual([
+      [10, 190000],
+      [11, 35000],
+    ])
   })
 })
 
 describe('BudgetPlanner', () => {
-  beforeEach(() => { vi.clearAllMocks() })
+  beforeEach(() => {
+    vi.clearAllMocks()
+  })
 
   it('shows the balance against last month income and saves nothing until Save plan', async () => {
     const { api } = await import('../api')
@@ -146,7 +178,9 @@ describe('BudgetPlanner', () => {
     expect(screen.getByRole('button', { name: 'November', pressed: true })).toBeTruthy()
     fireEvent.click(screen.getByRole('button', { name: 'December' }))
     expect(await screen.findByText(/December plan, 24 Nov to 23 Dec, not started yet/)).toBeInTheDocument()
-    expect(await screen.findByText(/November isn't finished yet, so there's no income to compare the plan with/)).toBeInTheDocument()
+    expect(
+      await screen.findByText(/November isn't finished yet, so there's no income to compare the plan with/),
+    ).toBeInTheDocument()
     expect(screen.queryByText(/income last month/)).toBeNull()
     expect(api.getBudget).toHaveBeenCalledWith('2026-12')
     expect(api.getDashboard).not.toHaveBeenCalledWith('2026-11')

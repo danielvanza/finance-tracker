@@ -13,9 +13,14 @@ const d = monthDates()
 const assets = path.join(repo, 'frontend', 'e2e', 'assets')
 let page: Page
 
-const cards = () => app.botValue('SELECT id, kind, status, args FROM bot_cards ORDER BY id')
-  .map(([id, kind, status, args]) => ({ id, kind, status, args: JSON.parse(args) }))
-const manual = (like: string) => app.value(`SELECT id, amount, category_id, confirmed FROM transactions WHERE source = 'manual' AND lower(description) LIKE '%${like}%'`) as any[]
+const cards = () =>
+  app
+    .botValue('SELECT id, kind, status, args FROM bot_cards ORDER BY id')
+    .map(([id, kind, status, args]) => ({ id, kind, status, args: JSON.parse(args) }))
+const manual = (like: string) =>
+  app.value(
+    `SELECT id, amount, category_id, confirmed FROM transactions WHERE source = 'manual' AND lower(description) LIKE '%${like}%'`,
+  ) as any[]
 const reply = () => page.locator('.bk-thread > li').last()
 
 async function openOn(route = '/') {
@@ -36,7 +41,9 @@ test.describe.serial('the chat on bot-kit, with the real Claude login', () => {
     await app.start()
     await seedHistory(app, d)
     page = await browser.newPage({ viewport: { width: 1280, height: 900 } })
-    await page.addInitScript(() => localStorage.setItem('life.theme-override', JSON.stringify({ theme: 'day', until: Date.now() + 86_400_000 })))
+    await page.addInitScript(() =>
+      localStorage.setItem('life.theme-override', JSON.stringify({ theme: 'day', until: Date.now() + 86_400_000 })),
+    )
   })
 
   test.afterAll(async () => {
@@ -48,7 +55,9 @@ test.describe.serial('the chat on bot-kit, with the real Claude login', () => {
   test('a question that needs a lookup is answered correctly, in the live log, and changes nothing', async () => {
     await openOn('/')
     const before = app.dump()
-    await sayAndWait('How much did we spend at Sample Bakery in total, over all the months in the data? Please look it up.')
+    await sayAndWait(
+      'How much did we spend at Sample Bakery in total, over all the months in the data? Please look it up.',
+    )
     // Seven months with two bakery payments each, €4,50 and €5,50: €70,00 in all.
     await expect(reply()).toContainText(/€\s?70(,00)?\b/)
     await expect(page.locator('.bk-log-done summary').last()).toContainText(/Worked through · \d+ steps?/)
@@ -77,7 +86,7 @@ test.describe.serial('the chat on bot-kit, with the real Claude login', () => {
     await app.post(`/chat/cards/${held.id}/apply`, { version })
     expect(manual('market')).toHaveLength(1)
     expect(manual('market')[0][1]).toBe(-7.5)
-    expect(cards().find(c => c.id === held.id)!.status).toBe('applied')
+    expect(cards().find((c) => c.id === held.id)!.status).toBe('applied')
     await shot(page, 'real-card-applied')
   })
 
@@ -85,14 +94,31 @@ test.describe.serial('the chat on bot-kit, with the real Claude login', () => {
     await app.useRunner('script', 'script')
     const [[txId]] = manual('market')
     const [clothing, recreation] = [await app.category('Clothing'), await app.category('Recreation & Entertainment')]
-    await sayAndWait(script(['make_change', { kind: 'transaction.update', summary: 'Move the market payment to Recreation.', args: { id: txId, category_id: recreation.id } }],
-      'SCRIPT-SAY Here it is.'))
+    await sayAndWait(
+      script(
+        [
+          'make_change',
+          {
+            kind: 'transaction.update',
+            summary: 'Move the market payment to Recreation.',
+            args: { id: txId, category_id: recreation.id },
+          },
+        ],
+        'SCRIPT-SAY Here it is.',
+      ),
+    )
     const card = page.locator('.bk-card[data-state="open"]').last()
     await expect(card).toContainText('→ Recreation & Entertainment')
     // Someone moves the payment on the Transactions page meanwhile.
-    await app.json(`/transactions/${txId}`, { method: 'PATCH', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ category_id: clothing.id }) })
+    await app.json(`/transactions/${txId}`, {
+      method: 'PATCH',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ category_id: clothing.id }),
+    })
     await card.getByRole('button', { name: 'Apply' }).click()
-    await expect(card.locator('.bk-stale')).toContainText('Something changed since this was shown, so nothing was applied.')
+    await expect(card.locator('.bk-stale')).toContainText(
+      'Something changed since this was shown, so nothing was applied.',
+    )
     await expect(card).toContainText('Clothing → Recreation & Entertainment')
     expect(manual('market')[0][2], 'nothing was applied').toBe(clothing.id)
     expect(cards().at(-1)!.status).toBe('open')
@@ -110,23 +136,36 @@ test.describe.serial('the chat on bot-kit, with the real Claude login', () => {
       ingRow(d.today, 'Jan de Vries', -2500, ''),
       ingRow(d.today, 'Pizzeria Napoli Utrecht', -3200, ''),
     ])
-    await page.getByTestId('bk-attach-input').setInputFiles({ name: 'ing-november.csv', mimeType: 'text/csv', buffer: Buffer.from(file) })
+    await page
+      .getByTestId('bk-attach-input')
+      .setInputFiles({ name: 'ing-november.csv', mimeType: 'text/csv', buffer: Buffer.from(file) })
     await expect(page.locator('.bk-me .hf-file').last()).toContainText('ing-november.csv')
     await app.settled()
     const imported = page.locator('.hf-import').last()
     await expect(imported).toContainText('New3')
     expect((app.value('SELECT COUNT(*) FROM transactions') as any[])[0][0]).toBe(before + 3)
-    expect(app.botValue("SELECT kind FROM bot_messages WHERE kind IN ('file', 'import') ORDER BY id").map(r => r[0])).toEqual(['file', 'import'])
+    expect(
+      app.botValue("SELECT kind FROM bot_messages WHERE kind IN ('file', 'import') ORDER BY id").map((r) => r[0]),
+    ).toEqual(['file', 'import'])
     await shot(page, 'real-import')
 
     // Jan de Vries is a person: Claude is not sure, so it waits, uncounted, and is asked about in the group.
-    const [[janId, janConfirmed]] = app.value("SELECT id, confirmed FROM transactions WHERE description = 'Jan de Vries'") as any[]
+    const [[janId, janConfirmed]] = app.value(
+      "SELECT id, confirmed FROM transactions WHERE description = 'Jan de Vries'",
+    ) as any[]
     expect(janConfirmed).toBe(0)
     let question: any
-    await expect.poll(async () => {
-      question = (await app.conversation('telegram')).messages.find((m: any) => m.kind === 'question' && m.payload.transaction_ids.includes(janId))
-      return Boolean(question)
-    }, { timeout: 60_000 }).toBe(true)
+    await expect
+      .poll(
+        async () => {
+          question = (await app.conversation('telegram')).messages.find(
+            (m: any) => m.kind === 'question' && m.payload.transaction_ids.includes(janId),
+          )
+          return Boolean(question)
+        },
+        { timeout: 60_000 },
+      )
+      .toBe(true)
     expect(question.payload.status).toBe('open')
     const labels = question.buttons.map((b: any) => b.label)
     expect(labels.at(-1)).toBe('Something else')
@@ -136,14 +175,20 @@ test.describe.serial('the chat on bot-kit, with the real Claude login', () => {
     const answered = await app.post(`/chat/messages/${question.id}/actions/answer`, { value: 0 })
     expect(answered.payload.status).toBe('answered')
     expect(answered.payload.result).toContain('1 payment sorted')
-    expect(app.value(`SELECT category_id, confirmed FROM transactions WHERE id = ${janId}`)).toEqual([[chosen.category_id, 1]])
-    expect(answered.buttons).toEqual([{ action: 'remember', label: expect.stringMatching(/^Remember Jan de Vries for next time$/i) }])
+    expect(app.value(`SELECT category_id, confirmed FROM transactions WHERE id = ${janId}`)).toEqual([
+      [chosen.category_id, 1],
+    ])
+    expect(answered.buttons).toEqual([
+      { action: 'remember', label: expect.stringMatching(/^Remember Jan de Vries for next time$/i) },
+    ])
     expect(app.value("SELECT COUNT(*) FROM rules WHERE pattern LIKE '%vries%'")).toEqual([[0]])
 
     const remembered = await app.post(`/chat/messages/${question.id}/actions/remember`, {})
     expect(remembered.buttons).toEqual([])
     expect(remembered.payload.result).toMatch(/Remembered: “jan de vries” →/)
-    expect(app.value("SELECT pattern, category_id FROM rules WHERE pattern LIKE '%vries%'")).toEqual([['jan de vries', chosen.category_id]])
+    expect(app.value("SELECT pattern, category_id FROM rules WHERE pattern LIKE '%vries%'")).toEqual([
+      ['jan de vries', chosen.category_id],
+    ])
     // A second tap remembers nothing more.
     await app.post(`/chat/messages/${question.id}/actions/remember`, {})
     expect(app.value("SELECT COUNT(*) FROM rules WHERE pattern LIKE '%vries%'")).toEqual([[1]])
@@ -151,7 +196,13 @@ test.describe.serial('the chat on bot-kit, with the real Claude login', () => {
 
   test('Stop ends a reply and a partial answer follows, with nothing changed', async () => {
     const before = app.dump()
-    const lookup = ['run_query', { doing: 'Checking the bakery', queries: ["SELECT SUM(spend_cents) AS spent_cents FROM spending WHERE merchant LIKE '%bakery%'"] }] as [string, object]
+    const lookup = [
+      'run_query',
+      {
+        doing: 'Checking the bakery',
+        queries: ["SELECT SUM(spend_cents) AS spent_cents FROM spending WHERE merchant LIKE '%bakery%'"],
+      },
+    ] as [string, object]
     await say(page, script('SCRIPT-SLOW 3', lookup, lookup, lookup, lookup, 'SCRIPT-SAY Never said.'))
     const working = page.locator('[data-testid="bk-pending"]')
     await expect(working.locator('[data-testid="bk-steps"] li').first()).toContainText('Checking the bakery')
@@ -161,7 +212,10 @@ test.describe.serial('the chat on bot-kit, with the real Claude login', () => {
     await expect(page.locator('.bk-log-done summary').last()).toContainText('Stopped')
     const [[payload]] = app.botValue("SELECT payload FROM bot_messages WHERE role = 'user' ORDER BY id DESC LIMIT 1")
     expect(JSON.parse(payload).ended).toBe('stopped')
-    await expect(page.locator('.bk-reply', { hasText: 'Never said.' }), 'the words it would have ended with never came').toHaveCount(0)
+    await expect(
+      page.locator('.bk-reply', { hasText: 'Never said.' }),
+      'the words it would have ended with never came',
+    ).toHaveCount(0)
     expect(app.dump()).toEqual(before)
     await shot(page, 'script-stopped')
   })
@@ -176,7 +230,9 @@ test.describe.serial('the chat on bot-kit, with the real Claude login', () => {
     await expect(page.locator('.bk-picker-trigger')).toContainText('Claude Code · Haiku')
     expect((await app.json('/chat/runners?channel=bubble')).selected).toEqual({ runner: 'claude-cli', model: 'haiku' })
     const conversation = (await app.conversation()).conversation.id
-    expect(app.botValue(`SELECT runner, model FROM bot_conversations WHERE id = ${conversation}`)).toEqual([['claude-cli', 'haiku']])
+    expect(app.botValue(`SELECT runner, model FROM bot_conversations WHERE id = ${conversation}`)).toEqual([
+      ['claude-cli', 'haiku'],
+    ])
   })
 
   test('a runner that cannot run fails with its plain reason, and nothing changes', async () => {
@@ -194,7 +250,9 @@ test.describe.serial('the chat on bot-kit, with the real Claude login', () => {
     const before = app.dump()
     const cardsBefore = cards().length
     await sayAndWait('Add a €3 coffee from today, please.')
-    await expect(page.locator('.bk-reply.bk-error').last()).toHaveText('Claude API has no API key set up, so it cannot answer. Nothing changed.')
+    await expect(page.locator('.bk-reply.bk-error').last()).toHaveText(
+      'Claude API has no API key set up, so it cannot answer. Nothing changed.',
+    )
     expect(app.dump()).toEqual(before)
     expect(cards()).toHaveLength(cardsBefore)
     await shot(page, 'runner-no-key')
@@ -206,7 +264,12 @@ test.describe.serial('the chat on bot-kit, with the real Claude login', () => {
     await page.reload()
     await openChat(page)
     const [[txId]] = manual('market')
-    await sayAndWait(script(['make_change', { kind: 'transaction.delete', summary: 'Delete the market payment.', args: { id: txId } }], 'SCRIPT-SAY Shall I?'))
+    await sayAndWait(
+      script(
+        ['make_change', { kind: 'transaction.delete', summary: 'Delete the market payment.', args: { id: txId } }],
+        'SCRIPT-SAY Shall I?',
+      ),
+    )
     const open = cards().at(-1)!
     expect(open.status).toBe('open')
     const old = (await app.conversation()).conversation.id
@@ -217,12 +280,14 @@ test.describe.serial('the chat on bot-kit, with the real Claude login', () => {
     const fresh = (await app.conversation()).conversation
     expect(fresh.id).toBeGreaterThan(old)
     expect([fresh.runner, fresh.model]).toEqual(['script', 'script'])
-    expect(cards().find(c => c.id === open.id)!.status).toBe('superseded')
+    expect(cards().find((c) => c.id === open.id)!.status).toBe('superseded')
     expect(manual('market'), 'a withdrawn card changes nothing').toHaveLength(1)
-    expect(app.botValue(`SELECT kind FROM bot_messages WHERE conversation_id = ${old} ORDER BY id DESC LIMIT 1`)).toEqual([['new_chat']])
+    expect(
+      app.botValue(`SELECT kind FROM bot_messages WHERE conversation_id = ${old} ORDER BY id DESC LIMIT 1`),
+    ).toEqual([['new_chat']])
   })
 
-  test('the starters differ per page, and one tapped is sent as the person\'s message', async () => {
+  test("the starters differ per page, and one tapped is sent as the person's message", async () => {
     const shown: Record<string, string[]> = {}
     for (const route of ['/', '/transactions', '/import', '/trends']) {
       await openOn(route)
@@ -232,12 +297,14 @@ test.describe.serial('the chat on bot-kit, with the real Claude login', () => {
     }
     expect(shown['/']).toContain('How are we doing this month?')
     expect(shown['/trends']).toContain('How did the last six months go?')
-    expect(new Set(Object.values(shown).map(s => s.join('|'))).size, JSON.stringify(shown)).toBe(4)
+    expect(new Set(Object.values(shown).map((s) => s.join('|'))).size, JSON.stringify(shown)).toBe(4)
     await page.locator('.bk-starters .bk-btn', { hasText: 'How did the last six months go?' }).click()
     await expect(page.locator('.bk-me').last()).toHaveText('How did the last six months go?')
     await expect(page.locator('.bk-starters')).toHaveCount(0)
     await app.settled()
-    expect(app.botValue("SELECT text FROM bot_messages WHERE role = 'user' ORDER BY id DESC LIMIT 1")).toEqual([['How did the last six months go?']])
+    expect(app.botValue("SELECT text FROM bot_messages WHERE role = 'user' ORDER BY id DESC LIMIT 1")).toEqual([
+      ['How did the last six months go?'],
+    ])
   })
 
   test('a receipt photo is read into a card with its shop, amount and date; a voice note is heard first and never settles a card', async () => {
@@ -254,7 +321,11 @@ test.describe.serial('the chat on bot-kit, with the real Claude login', () => {
     expect(app.botValue(`SELECT attachment IS NULL FROM bot_messages WHERE id = ${afterPhoto[0].id}`)).toEqual([[1]])
 
     await app.post('/chat/new', { channel: 'bubble' })
-    const afterVoice = await app.upload('voice', 'voice.ogg', readFileSync(path.join(assets, 'voice-fifteen-euros-market.ogg')))
+    const afterVoice = await app.upload(
+      'voice',
+      'voice.ogg',
+      readFileSync(path.join(assets, 'voice-fifteen-euros-market.ogg')),
+    )
     const heard = afterVoice[0]
     expect(heard.kind).toBe('voice')
     expect(heard.text).toMatch(/^(15|fifteen) euros cash at the market\.?$/i)
@@ -266,7 +337,10 @@ test.describe.serial('the chat on bot-kit, with the real Claude login', () => {
     expect(app.dump()).toEqual(before)
 
     const unclear = await app.upload('voice', 'voice.ogg', readFileSync(path.join(assets, 'voice-unclear.ogg')))
-    expect(unclear.at(-1)).toMatchObject({ kind: 'error', text: 'I could not make that out. Could you say it again, or type it? Nothing changed.' })
+    expect(unclear.at(-1)).toMatchObject({
+      kind: 'error',
+      text: 'I could not make that out. Could you say it again, or type it? Nothing changed.',
+    })
     expect(app.dump()).toEqual(before)
   })
 })

@@ -82,6 +82,19 @@ frontend/
 
 - **Backend:** pytest. Run with `cd backend && pytest`. Tests use an in-memory SQLite database per test function (configured in `tests/conftest.py` with `StaticPool`). API tests use FastAPI `TestClient` with `dependency_overrides` to inject the test DB.
 - **Frontend:** vitest with jsdom. Run with `cd frontend && npx vitest`. Uses `@testing-library/react` for component tests.
+- **Reaching in:** a test may call a module's private helpers and pass fake secrets, so ruff's SLF001, S106 and S603 are off under `backend/tests/`.
+
+### Checks
+
+`make check` is the one command that must pass before a change is merged: `ruff format --check` and `ruff check`, the backend tests, ESLint, oxlint and `oxfmt --check`, the frontend build (`tsc -b`, `strict: true`) and vitest. Claude Code runs it from a Stop hook (`.claude/hooks/check-on-stop.sh`) when files other than documentation changed since it last passed; the last passing state is kept in the git directory, never in the tree.
+
+### Lint and format
+
+- **Python:** ruff with every rule (`select = ["ALL"]` in `backend/pyproject.toml`); layout is `ruff format`'s. Format with `cd backend && .venv/bin/ruff format .`.
+- **TypeScript:** oxlint with the correctness, suspicious, pedantic and perf categories as errors (`frontend/.oxlintrc.json`), and ESLint as before; layout is oxfmt's (`frontend/.oxfmtrc.json`). Format with `cd frontend && npm run format`.
+- **Each edit:** Claude Code formats and lints the one file it just wrote (`.claude/hooks/lint-file.sh`); a finding blocks the edit until the code is fixed.
+- **No escape hatches:** never add a `noqa`, `eslint-disable` or `oxlint-disable` comment, or a baseline entry, to make a finding go away: change the code. A suppression that silences nothing is an error (RUF100, `reportUnusedDisableDirectives`), and so is a blanket one (PGH004, `unicorn/no-abusive-eslint-disable`).
+- **Baseline:** findings in code that predates the rules are listed per file in `backend/ruff-baseline.toml` and `frontend/oxlint-baseline.json`. Entries are only ever removed: after fixing a file's listed findings, delete its rules from the list.
 
 ## Environment Variables
 
@@ -187,6 +200,9 @@ cd backend && uvicorn main:app --reload    # port 8000
 
 # Frontend
 cd frontend && npm run dev                 # port 5173
+
+# Everything that must pass (lint, format, types, tests)
+make check
 
 # Tests
 cd backend && pytest

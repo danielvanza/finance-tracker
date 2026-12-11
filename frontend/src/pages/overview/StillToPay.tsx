@@ -19,10 +19,17 @@ export default function StillToPay({ free }: { free: FreeToSpend }) {
         <p className="ov-empty">Nothing else is due before payday.</p>
       ) : (
         <ul className="ov-list">
-          {bills.map(bill => (
+          {bills.map((bill) => (
             <li key={bill.key} className="ov-row is-static">
               <span className="ov-date" aria-hidden="true">
-                {bill.next_date ? <><b>{dayOf(bill.next_date)}</b>{weekday(bill.next_date)}</> : <CalendarClock size={18} />}
+                {bill.next_date ? (
+                  <>
+                    <b>{dayOf(bill.next_date)}</b>
+                    {weekday(bill.next_date)}
+                  </>
+                ) : (
+                  <CalendarClock size={18} />
+                )}
               </span>
               <span className="ov-row-text">
                 {bill.name}
@@ -31,9 +38,11 @@ export default function StillToPay({ free }: { free: FreeToSpend }) {
               <span className="num ov-amt">{formatEuros(bill.amount_cents)}</span>
             </li>
           ))}
-          {free.set_asides.map(item => (
+          {free.set_asides.map((item) => (
             <li key={`set-${item.id}`} className="ov-row is-static">
-              <span className="ov-date" aria-hidden="true"><PiggyBank size={18} /></span>
+              <span className="ov-date" aria-hidden="true">
+                <PiggyBank size={18} />
+              </span>
               <span className="ov-row-text">
                 {item.name}
                 <small>Set aside this month</small>

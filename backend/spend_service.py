@@ -2,12 +2,16 @@
 
 Single seam for: financial-month bounds, the confirmed-transactions query,
 and effective-parts grouping (S4). Every total in the app flows through here;
-routers must not hand-roll these loops."""
+routers must not hand-roll these loops.
+"""
+
 from decimal import Decimal
+
 from sqlalchemy.orm import Session, selectinload
-from models import Transaction, Setting, MonthStart
-from financial_month import MonthStarts, get_financial_month_range
+
 from aggregate import is_spend_part, spend_contribution
+from financial_month import MonthStarts, get_financial_month_range
+from models import MonthStart, Setting, Transaction
 
 DEFAULT_START_DAY = 24
 
@@ -25,13 +29,19 @@ def financial_month_bounds(db, year, mo):
 
 
 def confirmed_parts_in_range(db, start_date, end_date):
-    txs = db.query(Transaction).options(selectinload(Transaction.splits)).filter(
-        Transaction.date >= start_date,
-        Transaction.date <= end_date,
-        Transaction.confirmed == True,  # noqa: E712 — historic form
-    ).all()
+    txs = (
+        db.query(Transaction)
+        .options(selectinload(Transaction.splits))
+        .filter(
+            Transaction.date >= start_date,
+            Transaction.date <= end_date,
+            Transaction.confirmed == True,  # noqa: E712 — historic form
+        )
+        .all()
+    )
     # A bill paid from a set-aside counts only for the part that had not been set aside yet.
     import set_asides  # it needs this module's start day
+
     start_day = get_start_day(db)
     return [p for t in txs for p in set_asides.counted_parts(t, start_day)]
 
@@ -39,13 +49,14 @@ def confirmed_parts_in_range(db, start_date, end_date):
 def spend_totals_by_category(parts, skip_cat_ids=frozenset()):
     """category_id -> spend contribution (refunds netted) for spend-bearing
     parts outside skip_cat_ids. Mirrors the former dashboard/budget loops:
-    is_spend_part(amount, refund) gates, spend_contribution signs."""
+    is_spend_part(amount, refund) gates, spend_contribution signs.
+    """
     totals: dict[int, Decimal] = {}
     for cid, amount, refund in parts:
         if cid is None or cid in skip_cat_ids:
             continue
         if is_spend_part(amount, refund):
-            totals[cid] = totals.get(cid, Decimal("0")) + spend_contribution(amount, refund)
+            totals[cid] = totals.get(cid, Decimal(0)) + spend_contribution(amount, refund)
     return totals
 
 
@@ -56,5 +67,5 @@ def income_totals_by_category(parts, skip_cat_ids=frozenset()):
         if cid is None or cid in skip_cat_ids:
             continue
         if amount > 0 and not refund:
-            totals[cid] = totals.get(cid, Decimal("0")) + amount
+            totals[cid] = totals.get(cid, Decimal(0)) + amount
     return totals

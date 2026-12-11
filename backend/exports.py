@@ -5,6 +5,7 @@ The file is a CSV that opens as it should in Dutch Excel, Numbers and Google She
 *_cents column as euros with a decimal comma (its header then ends in _eur), and dates as YYYY-MM-DD. A file is kept
 30 days, so its link in the chat keeps working that long; making a new one clears out the older ones.
 """
+
 import csv
 import io
 import re
@@ -73,7 +74,9 @@ def to_csv(columns: list[str], rows: list[tuple | list]) -> bytes:
     writer = csv.writer(out, delimiter=";", lineterminator="\r\n")
     writer.writerow([header(column) for column in columns])
     for row in rows:
-        writer.writerow([_euros(value) if is_money else _cell(value) for value, is_money in zip(row, money)])
+        writer.writerow(
+            [_euros(value) if is_money else _cell(value) for value, is_money in zip(row, money, strict=False)]
+        )
     return out.getvalue().encode("utf-8-sig")
 
 

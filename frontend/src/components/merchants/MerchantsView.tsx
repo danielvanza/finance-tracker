@@ -39,7 +39,7 @@ export default function MerchantsView({ onView }: { onView: (view: MerchantView)
   const pace = useQuery({ queryKey: ['pace', 'current'], queryFn: () => api.getPace() })
   const settings = useQuery({ queryKey: ['settings'], queryFn: api.getSettings })
 
-  const failed = [transactions, categories, pace, settings].find(q => q.error)
+  const failed = [transactions, categories, pace, settings].find((q) => q.error)
   const ready = transactions.data && categories.data && pace.data && settings.data
   const loaded = Boolean(ready)
 
@@ -50,17 +50,19 @@ export default function MerchantsView({ onView }: { onView: (view: MerchantView)
     const calm = window.matchMedia('(prefers-reduced-motion: reduce)').matches
     viewsRef.current?.scrollIntoView({ block: 'start', behavior: calm ? 'auto' : 'smooth' })
   }, [loaded])
-  const startDay = Number(settings.data?.financial_month_start_day)
-    || Number(pace.data?.start_date.slice(8)) || DEFAULT_START_DAY
+  const startDay =
+    Number(settings.data?.financial_month_start_day) || Number(pace.data?.start_date.slice(8)) || DEFAULT_START_DAY
 
   const range = ready ? scopeRange(scope, pace.data!.current_month, startDay) : null
   const ranked = ready ? rankMerchants(transactions.data!, categories.data!, range) : []
   const biggest = ranked[0]?.cents ?? 1
   const status = pace.data?.status
 
-  const scopeLabel = !ready ? '' : `${
-    range ? `${dayLabel(range.from)} – ${dayLabel(range.to)}` : 'Every date'
-  } · ${plural(ranked.length, 'merchant')}`
+  const scopeLabel = ready
+    ? `${
+        range ? `${dayLabel(range.from)} – ${dayLabel(range.to)}` : 'Every date'
+      } · ${plural(ranked.length, 'merchant')}`
+    : ''
 
   const emptyText = () => {
     if (status === 'empty') return 'No bank files yet. Bring in a file to see where the money goes.'
@@ -73,8 +75,16 @@ export default function MerchantsView({ onView }: { onView: (view: MerchantView)
       <div className="mer-views" ref={viewsRef}>
         <ViewSwitch value="merchants" onChange={onView} />
         <div className="seg" role="group" aria-label="Period">
-          {SCOPES.map(s => (
-            <button key={s.id} type="button" aria-pressed={scope === s.id} onClick={() => { setScope(s.id); setShown(FIRST) }}>
+          {SCOPES.map((s) => (
+            <button
+              key={s.id}
+              type="button"
+              aria-pressed={scope === s.id}
+              onClick={() => {
+                setScope(s.id)
+                setShown(FIRST)
+              }}
+            >
               {s.label}
             </button>
           ))}
@@ -83,30 +93,34 @@ export default function MerchantsView({ onView }: { onView: (view: MerchantView)
 
       {failed ? (
         <ErrorBanner title="Merchants didn't load" message={describeApiError(failed.error)} />
-      ) : !ready ? (
-        <div className="panel" aria-busy="true" aria-label="Loading merchants">
-          {[0, 1, 2, 3].map(i => <span key={i} className="skeleton mer-skel-row" />)}
-        </div>
-      ) : (
+      ) : ready ? (
         <>
           <p className="lab mer-scope">{scopeLabel}</p>
           {status === 'gap' && scope !== 'all' && (
-            <p className="tx-hint mer-scope">This month's bank files haven't been imported yet, so this shows what is recorded.</p>
+            <p className="tx-hint mer-scope">
+              This month&apos;s bank files haven&apos;t been imported yet, so this shows what is recorded.
+            </p>
           )}
           <section className="panel cat-group" aria-label="Top merchants">
             {ranked.length === 0 ? (
               <p className="empty">
                 {emptyText()}
-                {status === 'empty' && <> <Link to="/import">Import a bank file</Link></>}
+                {status === 'empty' && (
+                  <>
+                    {' '}
+                    <Link to="/import">Import a bank file</Link>
+                  </>
+                )}
               </p>
             ) : (
               <ul>
-                {ranked.slice(0, shown).map(m => (
+                {ranked.slice(0, shown).map((m) => (
                   <li className="cat" key={m.key}>
                     <button type="button" className="cat-row mer-row" onClick={() => open(m.sample)}>
                       <span className="cat-name">{m.name}</span>
                       <span className="cat-amount num">
-                        {formatEuros(m.cents)}<small> · {plural(m.purchases, 'purchase')}</small>
+                        {formatEuros(m.cents)}
+                        <small> · {plural(m.purchases, 'purchase')}</small>
                         <ChevronRight className="mer-go" size={14} aria-hidden="true" />
                       </span>
                       <span className="meter" aria-hidden="true">
@@ -118,12 +132,18 @@ export default function MerchantsView({ onView }: { onView: (view: MerchantView)
               </ul>
             )}
             {ranked.length > shown && (
-              <button type="button" className="btn btn-wide tx-more" onClick={() => setShown(n => n + STEP)}>
+              <button type="button" className="btn btn-wide tx-more" onClick={() => setShown((n) => n + STEP)}>
                 Show {Math.min(STEP, ranked.length - shown)} more of {ranked.length - shown}
               </button>
             )}
           </section>
         </>
+      ) : (
+        <div className="panel" aria-busy="true" aria-label="Loading merchants">
+          {[0, 1, 2, 3].map((i) => (
+            <span key={i} className="skeleton mer-skel-row" />
+          ))}
+        </div>
       )}
     </>
   )

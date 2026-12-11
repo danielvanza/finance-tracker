@@ -1,7 +1,8 @@
-from dataclasses import dataclass
-from decimal import Decimal
-from datetime import date
 import hashlib
+from dataclasses import dataclass
+from datetime import date
+from decimal import Decimal
+
 
 @dataclass
 class ParsedTransaction:
@@ -11,6 +12,7 @@ class ParsedTransaction:
     source: str
     import_hash: str
     note: str = ""  # what the bank wrote with the payment, as it stands in the file
+
 
 def make_hash(source: str, date: date, amount: Decimal, description: str, *extra: str) -> str:
     """SHA-256 hash for deduplication.
@@ -23,6 +25,7 @@ def make_hash(source: str, date: date, amount: Decimal, description: str, *extra
     for field in extra:
         raw += f"|{field}"
     return hashlib.sha256(raw.encode()).hexdigest()
+
 
 def deduplicate_hashes(transactions: list[ParsedTransaction]) -> list[ParsedTransaction]:
     """Ensure all import_hash values in a batch are unique.

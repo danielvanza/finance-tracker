@@ -15,9 +15,10 @@ const tens = (cents: number) => Math.round(cents / 1000) * 1000
 export function paymentsByCategory(txs: Transaction[]): Record<number, number> {
   const counts: Record<number, number> = {}
   for (const tx of txs) {
-    const parts = tx.splits.length > 0
-      ? tx.splits.map(s => ({ id: s.category_id, amount: s.amount_cents, refund: s.is_refund ?? tx.is_refund }))
-      : [{ id: tx.category_id, amount: tx.amount_cents, refund: tx.is_refund }]
+    const parts =
+      tx.splits.length > 0
+        ? tx.splits.map((s) => ({ id: s.category_id, amount: s.amount_cents, refund: s.is_refund ?? tx.is_refund }))
+        : [{ id: tx.category_id, amount: tx.amount_cents, refund: tx.is_refund }]
     for (const part of parts) {
       if (part.id !== null && part.amount < 0 && !part.refund) counts[part.id] = (counts[part.id] ?? 0) + 1
     }
@@ -25,9 +26,7 @@ export function paymentsByCategory(txs: Transaction[]): Record<number, number> {
   return counts
 }
 
-export type CategoryStatus =
-  | { kind: 'paid' }
-  | { kind: 'ahead'; endCents: number; overCents: number }
+export type CategoryStatus = { kind: 'paid' } | { kind: 'ahead'; endCents: number; overCents: number }
 
 /**
  * Words for a row that its bar and tick leave you to work out. Over plan is already said by the row itself.
@@ -35,7 +34,10 @@ export type CategoryStatus =
  * gone, at least two payments, and on course to finish above plan.
  */
 export function categoryStatus(
-  actual: number, planned: number, payments: number, elapsed: number | null,
+  actual: number,
+  planned: number,
+  payments: number,
+  elapsed: number | null,
 ): CategoryStatus | null {
   if (planned <= 0 || actual > planned) return null
   if (payments >= 1 && payments <= 2 && actual >= planned * 0.9) return { kind: 'paid' }

@@ -39,13 +39,16 @@ def test_to_decimal_rejects_non_int():
         to_decimal(1999.0)
 
 
-@pytest.mark.parametrize("value", [
-    Decimal("123.45"),
-    Decimal("0.01"),
-    Decimal("-99.99"),
-    19.99,
-    "42.00",
-])
+@pytest.mark.parametrize(
+    "value",
+    [
+        Decimal("123.45"),
+        Decimal("0.01"),
+        Decimal("-99.99"),
+        19.99,
+        "42.00",
+    ],
+)
 def test_round_trip(value):
     quantized = Decimal(str(value)).quantize(Decimal("0.01"))
     assert to_decimal(to_cents(value)) == quantized

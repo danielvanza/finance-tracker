@@ -12,6 +12,7 @@ CLI's first event must show exactly that; anything else, or any other tool the m
 Its private home is a folder of its own beside the chat's, `<CLAUDE_CLI_HOME>-web`: botkit lets one run use a private
 home at a time, and the chat's run holds its own while this tool runs inside it, so sharing it would deadlock.
 """
+
 from __future__ import annotations
 
 import json
@@ -25,8 +26,15 @@ from botkit.runners.base import classify
 from botkit.runners.claude_cli import CREDENTIAL_NAME, scrub_account
 from botkit.runners.common import clean
 from botkit.runners.sandbox import (
-    PrivateHome, SandboxRefused, Waited, build_command, find_binary, find_bwrap, run_process,
+    PrivateHome,
+    SandboxRefused,
+    Waited,
+    build_command,
+    find_binary,
+    find_bwrap,
+    run_process,
 )
+
 from categorizer import claude_cli
 
 MODEL = "sonnet"
@@ -64,12 +72,26 @@ def web_home() -> Path | None:
 def claude_args(system: str, model: str) -> list[str]:
     """The exact arguments of a lookup: the CLI's two web tools and nothing else of its own or anyone's."""
     return [
-        "-p", "--model", model,
-        "--output-format", "stream-json", "--verbose", "--include-partial-messages",
-        "--tools", ",".join(WEB_TOOLS),
-        "--disable-slash-commands", "--strict-mcp-config", "--setting-sources", "",
-        "--no-session-persistence", "--permission-mode", "dontAsk", "--system-prompt", system,
-        "--allowedTools", *WEB_TOOLS,
+        "-p",
+        "--model",
+        model,
+        "--output-format",
+        "stream-json",
+        "--verbose",
+        "--include-partial-messages",
+        "--tools",
+        ",".join(WEB_TOOLS),
+        "--disable-slash-commands",
+        "--strict-mcp-config",
+        "--setting-sources",
+        "",
+        "--no-session-persistence",
+        "--permission-mode",
+        "dontAsk",
+        "--system-prompt",
+        system,
+        "--allowedTools",
+        *WEB_TOOLS,
     ]
 
 
@@ -105,11 +127,13 @@ class Watch:
         try:
             event = json.loads(line)
         except ValueError:
-            return
+            return None
         if not isinstance(event, dict):
-            return
+            return None
         kind = event.get("type")
-        if not self.saw_init and (kind in ("stream_event", "assistant", "user") or (kind == "result" and not event.get("is_error"))):
+        if not self.saw_init and (
+            kind in ("stream_event", "assistant", "user") or (kind == "result" and not event.get("is_error"))
+        ):
             return self.stop("the CLI answered before it said what it started with", kill)
         if kind == "system" and event.get("subtype") == "init":
             self.saw_init = True
@@ -134,22 +158,29 @@ class Watch:
                 self.result_text = event["result"]
             if event.get("is_error"):
                 self.result_error = str(event.get("result") or event.get("subtype") or "the CLI reported an error")
+        return None
 
     def check_init(self, event: dict, kill) -> None:
         tools = event.get("tools") if isinstance(event.get("tools"), list) else []
         if sorted(map(str, tools)) != sorted(WEB_TOOLS):
-            return self.stop(f"the CLI started with tools other than the web's: {', '.join(map(str, tools)) or 'none'}", kill)
+            return self.stop(
+                f"the CLI started with tools other than the web's: {', '.join(map(str, tools)) or 'none'}", kill
+            )
         if event.get("mcp_servers"):
             return self.stop("the CLI started with MCP servers attached", kill)
         if event.get("permissionMode") != "dontAsk":
             return self.stop(f"the CLI started in permission mode {event.get('permissionMode')!r}, not dontAsk", kill)
-        extra = [key for key in ("slash_commands", "skills", "additional_directories")
-                 if isinstance(event.get(key), list) and event[key]]
+        extra = [
+            key
+            for key in ("slash_commands", "skills", "additional_directories")
+            if isinstance(event.get(key), list) and event[key]
+        ]
         plugins = event.get("plugins") if isinstance(event.get("plugins"), list) else []
         if any((p or {}).get("path") != "builtin" for p in plugins):
             extra.append("plugins")
         if extra:
             return self.stop(f"the CLI started with things a lookup did not ask for: {', '.join(extra)}", kill)
+        return None
 
 
 def lookup(question: str, timeout: float = TIME_LIMIT_SECONDS) -> str:
@@ -190,8 +221,9 @@ def lookup(question: str, timeout: float = TIME_LIMIT_SECONDS) -> str:
 def _run(home: PrivateHome, binary: str, bwrap: str, question: str, timeout: float) -> str:
     watch = Watch()
     with home.work_dir() as work:
-        command, env = build_command(home, work, binary, claude_args(SYSTEM, MODEL), {"DISABLE_AUTOUPDATER": "1"},
-                                     ["CLAUDE_CONFIG_DIR"], bwrap)
+        command, env = build_command(
+            home, work, binary, claude_args(SYSTEM, MODEL), {"DISABLE_AUTOUPDATER": "1"}, ["CLAUDE_CONFIG_DIR"], bwrap
+        )
         scrub_account(home.home)
         try:
             proc = run_process(command, env, work, question, timeout, on_line=watch)
@@ -205,7 +237,9 @@ def _run(home: PrivateHome, binary: str, bwrap: str, question: str, timeout: flo
     if killed == "timeout":
         raise WebLookupError("timeout", f"stopped after {timeout:.0f} seconds")
     if watch.result_error:
-        raise WebLookupError("rate_limited" if watch.rejected_limit else classify(watch.result_error), clean(watch.result_error))
+        raise WebLookupError(
+            "rate_limited" if watch.rejected_limit else classify(watch.result_error), clean(watch.result_error)
+        )
     if proc.code != 0:
         message = proc.stderr or proc.stdout or f"the CLI exited with code {proc.code}"
         raise WebLookupError("rate_limited" if watch.rejected_limit else classify(message), clean(message))

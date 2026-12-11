@@ -19,9 +19,9 @@ function SplitForm({ saved: savedSplit }: { saved: string | undefined }) {
   const [saved, setSaved] = useState(false)
   const [error, setError] = useState('')
 
-  const numbers = parts.map(p => (/^\d{1,3}$/.test(p.trim()) ? Number(p) : NaN))
+  const numbers = parts.map((p) => (/^\d{1,3}$/.test(p.trim()) ? Number(p) : NaN))
   const total = numbers.reduce((sum, n) => sum + n, 0)
-  const valid = numbers.every(n => !Number.isNaN(n)) && total === 100
+  const valid = numbers.every((n) => !Number.isNaN(n)) && total === 100
 
   const save = useMutation({
     mutationFn: () => api.patchSetting('target_split', numbers.join('/')),
@@ -30,7 +30,10 @@ function SplitForm({ saved: savedSplit }: { saved: string | undefined }) {
       setError('')
       setSaved(true)
     },
-    onError: e => { setSaved(false); setError(describeApiError(e)) },
+    onError: (e) => {
+      setSaved(false)
+      setError(describeApiError(e))
+    },
   })
 
   return (
@@ -38,33 +41,47 @@ function SplitForm({ saved: savedSplit }: { saved: string | undefined }) {
       <h2 id="target-split-title">Target split</h2>
       <div className="panel setup-panel">
         <p className="setup-note">
-          How you aim to divide your income between needs, wants and savings, in percent. The Month page and the
-          budget above measure against it. It starts at 50/30/20; set what fits your household.
+          How you aim to divide your income between needs, wants and savings, in percent. The Month page and the budget
+          above measure against it. It starts at 50/30/20; set what fits your household.
         </p>
         <div className="setup-split">
           {LABELS.map((label, i) => (
             <div className="form-row" key={label}>
-              <label className="lab" htmlFor={`split-${i}`}>{label} %</label>
+              <label className="lab" htmlFor={`split-${i}`}>
+                {label} %
+              </label>
               <input
                 id={`split-${i}`}
                 className="field field-num"
                 inputMode="numeric"
                 value={parts[i]}
-                onChange={e => { setParts(parts.map((p, j) => (j === i ? e.target.value : p))); setSaved(false) }}
+                onChange={(e) => {
+                  setParts(parts.map((p, j) => (j === i ? e.target.value : p)))
+                  setSaved(false)
+                }}
               />
             </div>
           ))}
           <button type="button" className="btn" disabled={!valid || save.isPending} onClick={() => save.mutate()}>
             {save.isPending ? 'Saving…' : 'Save'}
           </button>
-          {saved && <span className="setup-saved" role="status">Saved</span>}
+          {saved && (
+            <span className="setup-saved" role="status">
+              Saved
+            </span>
+          )}
         </div>
         {!valid && (
           <p className="setup-error" role="alert">
-            The three must be whole numbers that add up to 100{Number.isNaN(total) ? '.' : `; these add up to ${total}.`}
+            The three must be whole numbers that add up to 100
+            {Number.isNaN(total) ? '.' : `; these add up to ${total}.`}
           </p>
         )}
-        {error && <p className="setup-error" role="alert">{error}</p>}
+        {error && (
+          <p className="setup-error" role="alert">
+            {error}
+          </p>
+        )}
       </div>
     </section>
   )

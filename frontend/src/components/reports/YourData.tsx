@@ -34,11 +34,17 @@ export default function YourData() {
         </p>
         <div className="rep-data-rows">
           <button type="button" className="link-row rep-data-row" disabled={busy} onClick={allTransactions}>
-            <span>All transactions<small>{busy ? 'Getting them…' : 'A CSV file with every month'}</small></span>
+            <span>
+              All transactions<small>{busy ? 'Getting them…' : 'A CSV file with every month'}</small>
+            </span>
             <Download size={16} aria-hidden="true" />
           </button>
         </div>
-        {error && <p className="setup-error" role="alert">{error}</p>}
+        {error && (
+          <p className="setup-error" role="alert">
+            {error}
+          </p>
+        )}
       </div>
     </section>
   )

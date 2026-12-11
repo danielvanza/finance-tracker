@@ -1,5 +1,7 @@
 """What the chat can change about plans, categories and settings: category.merge, budget.copy, budget.adjust,
-and the settings nudges, quiet_hours and sort_model."""
+and the settings nudges, quiet_hours and sort_model.
+"""
+
 from datetime import date, datetime
 from decimal import Decimal
 
@@ -34,13 +36,22 @@ def run(db, op, **args):
 
 def planned(db, category, month) -> Decimal:
     from routers import budget as budget_router
+
     return budget_router.planned_for(db, month)[category.id]
 
 
 def payment(db, category, n=1, amount="-10.00", confirmed=True, **extra) -> Transaction:
-    tx = Transaction(date=date(2026, 11, n), amount=Decimal(amount), description=f"Shop {n}", source="ing",
-                     import_hash=f"h-{category.id}-{n}-{amount}", category_id=category.id, confirmed=confirmed,
-                     categorised_by="manual", **extra)
+    tx = Transaction(
+        date=date(2026, 11, n),
+        amount=Decimal(amount),
+        description=f"Shop {n}",
+        source="ing",
+        import_hash=f"h-{category.id}-{n}-{amount}",
+        category_id=category.id,
+        confirmed=confirmed,
+        categorised_by="manual",
+        **extra,
+    )
     db.add(tx)
     db.commit()
     return tx
@@ -48,15 +59,26 @@ def payment(db, category, n=1, amount="-10.00", confirmed=True, **extra) -> Tran
 
 # ---- category.merge ------------------------------------------------------------------------------
 
+
 def test_merge_moves_payments_splits_rules_and_removes_the_category(db):
     takeaway, food = add_category(db, "Takeaway"), add_category(db, "Eating out", order=2)
     kept = payment(db, takeaway, 1)
     split = payment(db, food, 2, "-30.00")
-    db.add_all([TransactionSplit(transaction_id=split.id, category_id=takeaway.id, amount=Decimal("-20.00")),
-                TransactionSplit(transaction_id=split.id, category_id=food.id, amount=Decimal("-10.00"))])
+    db.add_all(
+        [
+            TransactionSplit(transaction_id=split.id, category_id=takeaway.id, amount=Decimal("-20.00")),
+            TransactionSplit(transaction_id=split.id, category_id=food.id, amount=Decimal("-10.00")),
+        ]
+    )
     waiting = payment(db, takeaway, 3, confirmed=False, ai_options=[takeaway.id, 99])
-    db.add_all([Rule(pattern="dominos", category_id=takeaway.id), Rule(pattern="thuisbezorgd", category_id=takeaway.id),
-                Rule(pattern="Thuisbezorgd", category_id=food.id), AskShop(pattern="mcdonalds")])
+    db.add_all(
+        [
+            Rule(pattern="dominos", category_id=takeaway.id),
+            Rule(pattern="thuisbezorgd", category_id=takeaway.id),
+            Rule(pattern="Thuisbezorgd", category_id=food.id),
+            AskShop(pattern="mcdonalds"),
+        ]
+    )
     db.commit()
     ids = (takeaway.id, food.id)
 
@@ -87,7 +109,7 @@ def test_merge_adds_the_plans_so_the_total_stays_the_same(db):
 
     db.expire_all()
     assert {m: planned(db, food, m) for m in months} == before
-    assert db.query(Budget).filter_by(month=None, category_id=food.id).one().planned_amount == Decimal("140")
+    assert db.query(Budget).filter_by(month=None, category_id=food.id).one().planned_amount == Decimal(140)
     assert db.query(Budget).filter(Budget.category_id == takeaway.id).count() == 0
 
 
@@ -98,7 +120,8 @@ def test_merge_moves_the_savings_goal_or_refuses_two(db):
     run(db, "category.merge", from_id=a.id, into_id=b.id)
     db.expire_all()
     from routers import goals as goals_router
-    assert [(g["n"], g["c"]) for g in goals_router._stored(db)] == [("Italy", b.id)]
+
+    assert [(g["n"], g["c"]) for g in goals_router.stored(db)] == [("Italy", b.id)]
 
     c = add_category(db, "Car pot", "savings", 3)
     run(db, "goal.set", category_id=c.id, name="Car", target_cents=500000)
@@ -118,6 +141,7 @@ def test_merge_refusals(db):
 
 
 # ---- budget.copy and budget.adjust ---------------------------------------------------------------
+
 
 def budgeted(db):
     food, fun = add_category(db, "Food", "needs"), add_category(db, "Fun", "wants", 2)
@@ -196,7 +220,7 @@ def test_adjust_refusals(db):
 
 
 def test_adjust_inside_a_batch_populates_the_month_first(db):
-    food, fun, _ = budgeted(db)
+    food, _fun, _ = budgeted(db)
     args = {"changes": [{"op": "budget.adjust", "args": {"month": "2026-12", "type": "needs", "by_pct": 10}}]}
     actions.OPS["batch"].prepare(db, args)
     run(db, "batch", **args)
@@ -205,6 +229,7 @@ def test_adjust_inside_a_batch_populates_the_month_first(db):
 
 
 # ---- settings --------------------------------------------------------------------------------------
+
 
 @pytest.fixture
 def settings(db, monkeypatch):
@@ -242,6 +267,7 @@ def test_nudges_setting_wins_over_the_environment(settings, monkeypatch):
 def test_nudge_rounds_and_unasked_questions_do_nothing_when_off(settings, monkeypatch):
     import nudges
     from assistant import questions
+
     set_setting(settings, "nudges", "off")
     assert nudges.tick(at(12)) == []
     assert questions.ask_questions(unasked=True) == 0
@@ -299,6 +325,7 @@ def test_unknown_setting_names_the_allowed_ones(db):
 
 def test_get_settings_lists_the_defaults(settings, monkeypatch):
     from routers import settings as settings_router
+
     got = settings_router.get_settings(settings)
     assert (got["nudges"], got["quiet_hours"], got["sort_model"]) == ("on", "21-9", "sonnet")
     settings_router.patch_setting("sort_model", settings_router.SettingPatch(value="haiku"), settings)
@@ -306,6 +333,7 @@ def test_get_settings_lists_the_defaults(settings, monkeypatch):
 
 
 # ---- the card -----------------------------------------------------------------------------------------
+
 
 @pytest.fixture
 def real_engine(tmp_path, monkeypatch):
@@ -325,7 +353,9 @@ def test_the_merge_card_says_what_happens(real_engine):
     takeaway, food = add_category(db, "Takeaway"), add_category(db, "Eating out", order=2)
     for n in range(1, 6):
         payment(db, takeaway, n)
-    db.add_all([Rule(pattern="dominos", category_id=takeaway.id), Rule(pattern="thuisbezorgd", category_id=takeaway.id)])
+    db.add_all(
+        [Rule(pattern="dominos", category_id=takeaway.id), Rule(pattern="thuisbezorgd", category_id=takeaway.id)]
+    )
     db.commit()
     plan(db, takeaway, date(2026, 11, 1), "40")
     plan(db, food, date(2026, 11, 1), "100")

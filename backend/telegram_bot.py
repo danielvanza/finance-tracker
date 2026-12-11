@@ -16,15 +16,28 @@ the first reply to a voice note saying what was heard, a file made in the chat s
 (FinanceFront), and its words. Every render_* returns HTML with the text in it
 escaped.
 """
+
 import logging
 import os
 import sys
 
 import httpx
-
 from botkit.telegram import (
-    TEXT_LIMIT, Front, Settings, Shown, Texts, View, apply_key, button_rows, choice_key, columns, esc, quiet_http_log,
-    quote, reject_key, rich,
+    TEXT_LIMIT,
+    Front,
+    Settings,
+    Shown,
+    Texts,
+    View,
+    apply_key,
+    button_rows,
+    choice_key,
+    columns,
+    esc,
+    quiet_http_log,
+    quote,
+    reject_key,
+    rich,
 )
 from botkit.telegram.clients import TELEGRAM_FAILED, Telegram
 
@@ -39,8 +52,10 @@ TEXTS = Texts(
     app_refused="The finance app didn't accept that, so nothing changed.",
     app_lost="The finance app stopped while working on that. It will carry on when it is back, and the answer will come here.",
     waiting="Waiting for Claude. Your message is saved and will be answered as soon as it is free.",
-    hello=("Hello. Ask me anything about your money, tell me about a payment in words, a voice note or a photo, or "
-           "send an ING export. We carry on where we left off; send /new to start a new chat."),
+    hello=(
+        "Hello. Ask me anything about your money, tell me about a payment in words, a voice note or a photo, or "
+        "send an ING export. We carry on where we left off; send /new to start a new chat."
+    ),
     image_lost="The chart could not be sent this time.",
     not_understood="I can read text, voice notes, photos and ING exports. Say what happened in one of those.",
     lost={
@@ -57,6 +72,7 @@ UPLOADS = {
     "audio": ("voice", "voice.ogg"),
     "photo": ("photo", "photo.jpg"),
 }
+
 
 def eur(cents: int) -> str:
     sign = "-" if cents < 0 else ""
@@ -76,11 +92,14 @@ def heard(view: View | None) -> str:
 
 # ---- Cards ------------------------------------------------------------------------------------------------------
 
+
 def _card_text(head: list[str], lines: list[str], tail: list[str]) -> str:
     """The card as one message: `head` and `tail` are ready, `lines` are plain. When it would not fit, the lines are
-    cut short rather than spilling over."""
+    cut short rather than spilling over.
+    """
+
     def build(limit: int | None) -> str:
-        shown = [esc(line if limit is None or len(line) <= limit else line[:limit - 1] + "…") for line in lines]
+        shown = [esc(line if limit is None or len(line) <= limit else line[: limit - 1] + "…") for line in lines]
         return "\n".join([*head, *shown, *tail])
 
     text = build(None)
@@ -98,7 +117,8 @@ def _still_waiting(waiting: int | None) -> list[str]:
 def render_card(message: dict, view: View | None = None) -> Shown:
     """A card: before Apply, Claude's words, the count in bold, a line per category, any note, the budget quote, and
     Apply / Not this (plus Show all for a summed-up one); after Apply, one sentence, the budget, what still waits,
-    and the offer to remember the shops it sorted."""
+    and the offer to remember the shops it sorted.
+    """
     card = message["card"]
     data, result = card.get("data") or {}, card.get("result") or {}
     status = card["status"]
@@ -119,16 +139,19 @@ def render_card(message: dict, view: View | None = None) -> Shown:
 
         text = sentence(summed_up)
         if summed_up and len(text) > TEXT_LIMIT:  # one message, whatever the length of the row it names
-            text = sentence(summed_up[:LINE_LIMIT - 1] + "…")
+            text = sentence(summed_up[: LINE_LIMIT - 1] + "…")
         return Shown(esc(said) + text, extra or None)
     if status == "rejected":
-        return Shown("Kept both. Nothing changed." if card["reject_label"] == "Keep both"
-                     else "Not applied. Nothing changed.")
+        return Shown(
+            "Kept both. Nothing changed." if card["reject_label"] == "Keep both" else "Not applied. Nothing changed."
+        )
     if status == "superseded":
         return Shown("Replaced by a newer suggestion. Nothing changed.")
     if status == "failed":
-        return Shown(f"That didn't go through, and nothing changed.\n\n{esc(card['error'] or '')}",
-                     [[apply_key(card, "Try again")]])
+        return Shown(
+            f"That didn't go through, and nothing changed.\n\n{esc(card['error'] or '')}",
+            [[apply_key(card, "Try again")]],
+        )
 
     head = []
     says = card.get("says")
@@ -149,7 +172,9 @@ def render_card(message: dict, view: View | None = None) -> Shown:
         tail.append(esc(card["note"]))
     purchase = data.get("purchase")
     if purchase:
-        tail.append(esc(f"Refund for: {purchase['description']}, {purchase['date_label']} ({purchase['amount_label']})"))
+        tail.append(
+            esc(f"Refund for: {purchase['description']}, {purchase['date_label']} ({purchase['amount_label']})")
+        )
     tail += quote([esc(line) for line in data.get("effect_lines") or []])
     keys = [[apply_key(card), reject_key(card)], *extra]
     return Shown(esc(said) + _card_text(head, lines, tail), keys, ahead=ahead)
@@ -157,9 +182,11 @@ def render_card(message: dict, view: View | None = None) -> Shown:
 
 # ---- Questions, imports, every row of a card --------------------------------------------------------------------
 
+
 def render_question(message: dict, view: View | None = None) -> Shown:
     """A question about payments Claude was not sure of: who was paid in bold, each payment with what the payer typed,
-    the question last, and the likely categories as buttons."""
+    the question last, and the likely categories as buttons.
+    """
     payload = message["payload"]
     keys = button_rows(message) or None  # the answers and Something else; once answered, Remember … for next time
     if payload["status"] != "open":
@@ -201,9 +228,13 @@ def render_import(counts: dict) -> str:
     noted = counts.get("noted", 0)
     notes = f"{noted} payment{'' if noted == 1 else 's'} already here got the bank's note." if noted else ""
     if not counts["imported"]:
-        return "\n".join(filter(None, [f"ING import: nothing new. All {counts['skipped']} payments were here already.", notes]))
-    lines = [f"ING import: {counts['imported']} new payment{'' if counts['imported'] == 1 else 's'}"
-             + (f" ({counts['skipped']} were here already)." if counts["skipped"] else ".")]
+        return "\n".join(
+            filter(None, [f"ING import: nothing new. All {counts['skipped']} payments were here already.", notes])
+        )
+    lines = [
+        f"ING import: {counts['imported']} new payment{'' if counts['imported'] == 1 else 's'}"
+        + (f" ({counts['skipped']} were here already)." if counts["skipped"] else ".")
+    ]
     said = [f"{sorted_now} sorted and counted"] if sorted_now else []
     if waiting:
         said.append(f"{waiting} need{'s' if waiting == 1 else ''} your answer, which I will ask about here")
@@ -220,7 +251,8 @@ def _option_label(option: dict) -> str:
 
 def render_answer(message: dict, view: View | None = None) -> Shown:
     """Claude's own words (bold leads, bullets, a folded long list), a "which one?" with a button per payment, and a
-    chart as a photo under the words."""
+    chart as a photo under the words.
+    """
     payload = message.get("payload") or {}
     said = heard(view)
     chart = bool(payload.get("chart"))
@@ -251,8 +283,14 @@ def render_reminder(message: dict, view: View | None = None) -> Shown:
 
 
 RENDERERS = {
-    "card": render_card, "question": render_question, "answer": render_answer, "all_rows": render_all_rows,
-    "import": render_import_message, "nudge": render_plain, "reminder": render_reminder, "error": render_plain,
+    "card": render_card,
+    "question": render_question,
+    "answer": render_answer,
+    "all_rows": render_all_rows,
+    "import": render_import_message,
+    "nudge": render_plain,
+    "reminder": render_reminder,
+    "error": render_plain,
 }
 
 
@@ -266,7 +304,8 @@ def log_lead(item: dict, view: View) -> str | None:
 
 def legacy_callback(data: str, front: Front) -> str | None:
     """Buttons on messages the bot sent before it moved onto bot-kit: q:{question}:{n|x|m}, d:{card} (Show all) and
-    m:{card} (Remember these shops). Apply, reject, Stop and choosing a payment kept their data."""
+    m:{card} (Remember these shops). Apply, reject, Stop and choosing a payment kept their data.
+    """
     action, _, rest = data.partition(":")
     raw_id, _, more = rest.partition(":")
     if not raw_id.isdigit():
@@ -304,15 +343,19 @@ class FinanceTelegram(Telegram):
     """The kit's Telegram client, plus sending a file as a document."""
 
     def send_document(self, chat_id: int, content: bytes, name: str, caption: str = "", mime: str = "text/csv"):
-        response = self._http.post(f"{self._api}/sendDocument", data={"chat_id": chat_id, "caption": caption},
-                                   files={"document": (name, content, mime)})
+        response = self._http.post(
+            f"{self._api}/sendDocument",
+            data={"chat_id": chat_id, "caption": caption},
+            files={"document": (name, content, mime)},
+        )
         return self._result("sendDocument", response)
 
 
 class FinanceFront(Front):
     """The kit's front, plus an answer's file (`payload.export`, docs/bot.md) sent as a document after its words,
     fetched from the app at FINANCE_API_URL + /exports/{id}. The words are out before the file is tried, so a
-    failure says so in one line and never sends them again. A file's contents are never logged."""
+    failure says so in one line and never sends them again. A file's contents are never logged.
+    """
 
     def __init__(self, settings: Settings, *, exports_url: str, files: httpx.Client | None = None, **kwargs):
         super().__init__(settings, **kwargs)
@@ -338,8 +381,9 @@ class FinanceFront(Front):
         try:
             response = self.files.get(f"{self.exports_url}/exports/{int(export['id'])}")
             response.raise_for_status()
-            sent = self.telegram.send_document(self.group, response.content, export.get("filename") or "export.csv",
-                                               file_caption(export))
+            sent = self.telegram.send_document(
+                self.group, response.content, export.get("filename") or "export.csv", file_caption(export)
+            )
             return [sent["message_id"]]
         except (KeyError, TypeError, ValueError, httpx.HTTPError, *TELEGRAM_FAILED):
             logger.warning("a file could not be sent")
@@ -349,13 +393,24 @@ class FinanceFront(Front):
             return []
 
 
-def make_front(token: str, allowed: set[int], group: int | None, api_url: str,
-               telegram_api: str = "https://api.telegram.org") -> Front:
+def make_front(
+    token: str, allowed: set[int], group: int | None, api_url: str, telegram_api: str = "https://api.telegram.org"
+) -> Front:
     return FinanceFront(
-        Settings(api_url=f"{api_url.rstrip('/')}/chat", token=token, allowed_user_ids=allowed, group_id=group,
-                 telegram_api=telegram_api),
-        renderers=RENDERERS, texts=TEXTS, log_lead=log_lead, uploads=UPLOADS, callback_alias=legacy_callback,
-        telegram=FinanceTelegram(token, telegram_api), exports_url=api_url,
+        Settings(
+            api_url=f"{api_url.rstrip('/')}/chat",
+            token=token,
+            allowed_user_ids=allowed,
+            group_id=group,
+            telegram_api=telegram_api,
+        ),
+        renderers=RENDERERS,
+        texts=TEXTS,
+        log_lead=log_lead,
+        uploads=UPLOADS,
+        callback_alias=legacy_callback,
+        telegram=FinanceTelegram(token, telegram_api),
+        exports_url=api_url,
     )
 
 
@@ -364,19 +419,29 @@ def main() -> None:
     quiet_http_log()  # its request log contains the token
     token = os.getenv("TELEGRAM_BOT_TOKEN", "")
     # TELEGRAM_ALLOWED_USER_ID is the earlier name, from when the bot answered one account.
-    allowed = [part.strip() for part in (os.getenv("TELEGRAM_ALLOWED_USER_IDS") or os.getenv("TELEGRAM_ALLOWED_USER_ID", "")).split(",") if part.strip()]
+    allowed = [
+        part.strip()
+        for part in (os.getenv("TELEGRAM_ALLOWED_USER_IDS") or os.getenv("TELEGRAM_ALLOWED_USER_ID", "")).split(",")
+        if part.strip()
+    ]
     group = os.getenv("TELEGRAM_GROUP_ID", "").strip()
     if not token or not allowed or not all(part.isdigit() for part in allowed):
-        sys.exit("Set TELEGRAM_BOT_TOKEN and TELEGRAM_ALLOWED_USER_IDS (the household's numeric Telegram user ids, comma-separated).")
+        sys.exit(
+            "Set TELEGRAM_BOT_TOKEN and TELEGRAM_ALLOWED_USER_IDS (the household's numeric Telegram user ids, comma-separated)."
+        )
     if group and not group.lstrip("-").isdigit():
         sys.exit("TELEGRAM_GROUP_ID must be the group's numeric id, such as -1001234567890.")
     if group:
         logger.info("Finance bot started")
     else:
         logger.warning("TELEGRAM_GROUP_ID is not set: answering nobody. Write in the group and its id is logged here.")
-    make_front(token, {int(part) for part in allowed}, int(group) if group else None,
-               os.getenv("FINANCE_API_URL", "http://127.0.0.1:18600/api"),
-               os.getenv("TELEGRAM_API_BASE", "https://api.telegram.org").rstrip("/")).run()
+    make_front(
+        token,
+        {int(part) for part in allowed},
+        int(group) if group else None,
+        os.getenv("FINANCE_API_URL", "http://127.0.0.1:18600/api"),
+        os.getenv("TELEGRAM_API_BASE", "https://api.telegram.org").rstrip("/"),
+    ).run()
 
 
 if __name__ == "__main__":

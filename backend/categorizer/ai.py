@@ -1,15 +1,17 @@
 import json
 import logging
-from dataclasses import dataclass, field
 import os
 import re
 import time
+from dataclasses import dataclass, field
+
 import anthropic
 from sqlalchemy.orm import Session
+
 import runtime_settings
-from models import Category
 from categorizer import claude_cli
 from importers.ing import written
+from models import Category
 
 AI_MODEL = "claude-haiku-4-5-20251001"
 BATCH_SIZE = 50  # Max transactions per AI call
@@ -36,7 +38,9 @@ def _type(category: Category) -> str:
 @dataclass
 class Guess:
     """Claude's sorting of one payment. `sure` means it counts without a person looking; when it is not
-    sure, `options` are the categories it could be, most likely first (the guess itself included)."""
+    sure, `options` are the categories it could be, most likely first (the guess itself included).
+    """
+
     category: Category
     sure: bool
     options: list[Category] = field(default_factory=list)
@@ -90,7 +94,9 @@ _INCOMING = (
 def _completer():
     """A function (prompt -> text) for whichever Claude access is set up: the CLI's login or the API."""
     if claude_cli.enabled():
-        return lambda prompt: claude_cli.complete(SYSTEM_PROMPT, prompt, runtime_settings.sort_model(), CLI_TIMEOUT_SECONDS)
+        return lambda prompt: claude_cli.complete(
+            SYSTEM_PROMPT, prompt, runtime_settings.sort_model(), CLI_TIMEOUT_SECONDS
+        )
     client = anthropic.Anthropic(timeout=AI_TIMEOUT_SECONDS, max_retries=AI_MAX_RETRIES)
 
     def complete(prompt: str) -> str:
@@ -127,8 +133,8 @@ def batch_categorise_with_ai(transactions: list, db: Session, cli_only: bool = F
 
     try:
         complete = _completer()
-    except TypeError as e:
-        logger.error(f"[AI categoriser] Configuration error: {e}")
+    except TypeError:
+        logger.exception("[AI categoriser] Configuration error")
         return {}
 
     results: dict[int, Guess] = {}
@@ -145,7 +151,7 @@ def batch_categorise_with_ai(transactions: list, db: Session, cli_only: bool = F
         for batch_start in range(0, len(group), BATCH_SIZE):
             if time.monotonic() >= deadline:
                 break
-            batch = group[batch_start: batch_start + BATCH_SIZE]
+            batch = group[batch_start : batch_start + BATCH_SIZE]
             prompt = template.format(
                 categories=", ".join(c.name for c in fits),
                 refund_categories=", ".join(c.name for c in spending),
@@ -154,7 +160,7 @@ def batch_categorise_with_ai(transactions: list, db: Session, cli_only: bool = F
             try:
                 items = json.loads(_strip_markdown_fences(complete(prompt)))
                 if not isinstance(items, list):
-                    logger.warning(f"[AI categoriser] Expected JSON array, got: {type(items).__name__}")
+                    logger.warning("[AI categoriser] Expected JSON array, got: %s", type(items).__name__)
                     continue
                 wanted = {i for i, _ in batch}
                 for item in items:
@@ -171,8 +177,8 @@ def batch_categorise_with_ai(transactions: list, db: Session, cli_only: bool = F
             except (anthropic.APIError, claude_cli.ClaudeCliError) as e:
                 if cli_only:
                     raise
-                logger.warning(f"[AI categoriser] Claude error: {e}")
+                logger.warning("[AI categoriser] Claude error: %s", e)
             except (json.JSONDecodeError, KeyError, ValueError, TypeError, AttributeError) as e:
-                logger.warning(f"[AI categoriser] Parse error: {type(e).__name__}")
+                logger.warning("[AI categoriser] Parse error: %s", type(e).__name__)
 
     return results

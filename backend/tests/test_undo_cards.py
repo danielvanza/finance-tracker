@@ -1,4 +1,6 @@
 """Undoing an applied chat card, and removing an imported bank row so a later import does not bring it back."""
+
+import re
 from datetime import date, datetime, timedelta
 from decimal import Decimal
 
@@ -23,8 +25,19 @@ def session(tmp_path, monkeypatch):
     monkeypatch.setattr(database, "engine", engine)
     s = sessionmaker(bind=engine)()
     s.add_all([Category(id=1, name="Groceries", type="needs"), Category(id=2, name="Eating out", type="wants")])
-    s.add(Transaction(id=10, date=date(2026, 11, 12), amount=Decimal("-4.50"), description="Albert Heijn",
-                      source="ing", import_hash="ah-12", category_id=1, confirmed=True, categorised_by="rule"))
+    s.add(
+        Transaction(
+            id=10,
+            date=date(2026, 11, 12),
+            amount=Decimal("-4.50"),
+            description="Albert Heijn",
+            source="ing",
+            import_hash="ah-12",
+            category_id=1,
+            confirmed=True,
+            categorised_by="rule",
+        )
+    )
     s.commit()
     yield s
     s.close()
@@ -33,7 +46,7 @@ def session(tmp_path, monkeypatch):
 
 def apply(name: str, args: dict, card_id: int) -> dict:
     shown = actions.preview(name, args)
-    return actions.apply(name, args, shown, lambda conn, fresh: None, None, card_id=card_id)
+    return actions.apply(name, args, shown, lambda *_: None, None, card_id=card_id)
 
 
 def lines(name: str, args: dict) -> list[str]:
@@ -72,8 +85,10 @@ def test_undo_is_refused_when_a_row_changed_since(session):
     tx.is_refund = False
     tx.confirmed = False
     session.commit()
-    with pytest.raises(actions.ActionError,
-                       match=r"The payment 'Albert Heijn · 12 Nov' was changed again after that card \(card 1\), so it cannot be undone"):
+    with pytest.raises(
+        actions.ActionError,
+        match=r"The payment 'Albert Heijn · 12 Nov' was changed again after that card \(card 1\), so it cannot be undone",
+    ):
         actions.preview("card.undo", {"card_id": 1})
 
 
@@ -88,8 +103,18 @@ def test_a_preview_keeps_nothing(session):
 
 
 def test_undoing_a_removed_manual_entry_brings_it_back_with_its_own_id(session):
-    session.add(Transaction(id=20, date=date(2026, 11, 13), amount=Decimal("-3.00"), description="Market",
-                            source="manual", import_hash="m-20", category_id=1, confirmed=True))
+    session.add(
+        Transaction(
+            id=20,
+            date=date(2026, 11, 13),
+            amount=Decimal("-3.00"),
+            description="Market",
+            source="manual",
+            import_hash="m-20",
+            category_id=1,
+            confirmed=True,
+        )
+    )
     session.commit()
     apply("transaction.delete", {"id": 20}, card_id=1)
     session.expire_all()
@@ -140,14 +165,28 @@ def test_undoing_a_removed_bank_row_brings_it_back_and_lets_it_in_again(session)
 
 
 def test_a_bank_row_paid_from_a_set_aside_must_be_unlinked_first(session):
-    session.add(SetAside(id=3, name="Car insurance", amount=Decimal("400"), start_month=date(2026, 1, 1),
-                         due_month=date(2026, 11, 1), every_months=12))
+    session.add(
+        SetAside(
+            id=3,
+            name="Car insurance",
+            amount=Decimal(400),
+            start_month=date(2026, 1, 1),
+            due_month=date(2026, 11, 1),
+            every_months=12,
+        )
+    )
     session.get(Transaction, 10).set_aside_id = 3
     session.commit()
-    with pytest.raises(actions.ActionError, match="paid from the set-aside 'Car insurance' \\(id 3\\). Unlink it first"):
+    with pytest.raises(
+        actions.ActionError, match=re.escape("paid from the set-aside 'Car insurance' (id 3). Unlink it first")
+    ):
         actions.preview("transaction.delete", {"id": 10})
-    batch = {"changes": [{"op": "set_aside.unpay", "args": {"id": 3, "transaction_id": 10}},
-                         {"op": "transaction.delete", "args": {"id": 10}}]}
+    batch = {
+        "changes": [
+            {"op": "set_aside.unpay", "args": {"id": 3, "transaction_id": 10}},
+            {"op": "transaction.delete", "args": {"id": 10}},
+        ]
+    }
     apply("batch", batch, card_id=1)
     session.expire_all()
     assert session.get(Transaction, 10) is None
@@ -155,12 +194,15 @@ def test_a_bank_row_paid_from_a_set_aside_must_be_unlinked_first(session):
 
 def test_the_transactions_page_still_cannot_delete_a_bank_row(session):
     from fastapi import HTTPException
+
     from routers import transactions as transactions_router
+
     with pytest.raises(HTTPException):
         transactions_router.delete_transaction(10, session)
 
 
 # ---- The Undo button ------------------------------------------------------------------------------------------
+
 
 def card(status="applied", until=None, **result) -> dict:
     return {"id": 7, "status": status, "preview": {"data": {}}, "result": {**result, "undo_until": until}}
@@ -179,7 +221,9 @@ def test_an_applied_card_offers_undo_for_a_week(monkeypatch):
     assert bot.card_buttons({**card(), "result": {}}, {"channel": "bubble", "payload": {}}) == []
     offer = {"transaction_ids": [1], "label": "Remember Jumbo for next time"}
     assert bot.card_buttons(card(until=soon, offer=offer), {"channel": "telegram", "payload": {}}) == [
-        {"action": "remember_shops", "label": "Remember Jumbo for next time"}, undo]
+        {"action": "remember_shops", "label": "Remember Jumbo for next time"},
+        undo,
+    ]
 
 
 def test_tapping_undo_offers_an_undo_card(monkeypatch):
@@ -187,29 +231,40 @@ def test_tapping_undo_offers_an_undo_card(monkeypatch):
     offered, said = [], []
 
     class FakeBot:
-        def offer(self, channel, kind, summary, args, reply_to=None, note=None):
+        def offer(self, channel, kind, summary, args, reply_to=None, **_):
             offered.append((channel, kind, summary, args, reply_to))
             return 8
 
-    monkeypatch.setattr(bot, "bot", lambda: FakeBot())
+    monkeypatch.setattr(bot, "bot", FakeBot)
 
     class Ctx:
         channel = "telegram"
-        message = {"id": 40, "payload": {}, "card": {**card(until="2026-11-25T12:00:00"), "summary": "Move AH"}}
 
-        def say(self, *a, **k):
+        def __init__(self) -> None:
+            self.message = {
+                "id": 40,
+                "payload": {},
+                "card": {**card(until="2026-11-25T12:00:00"), "summary": "Move AH"},
+            }
+
+        def say(self, *a, **_):
             said.append(a)
 
-    bot.undo_card(Ctx())
+    ctx = Ctx()
+    bot.undo_card(ctx)
     assert offered == [("telegram", "card.undo", "Undo: Move AH", {"card_id": 7}, 40)]
-    Ctx.message = {**Ctx.message, "card": {**Ctx.message["card"], "result": {"undo_until": "2026-11-20T12:00:00"}}}
-    bot.undo_card(Ctx())
+    ctx.message = {**ctx.message, "card": {**ctx.message["card"], "result": {"undo_until": "2026-11-20T12:00:00"}}}
+    bot.undo_card(ctx)
     assert len(offered) == 1 and "more than a week old" in said[0][1]
 
 
 def test_an_undone_card_is_shown_to_claude_as_undone():
-    message = {"kind": "card", "role": "assistant", "payload": {"undone": True},
-               "card": {"id": 7, "summary": "Move AH", "kind": "transaction.update", "status": "applied", "data": {}}}
+    message = {
+        "kind": "card",
+        "role": "assistant",
+        "payload": {"undone": True},
+        "card": {"id": 7, "summary": "Move AH", "kind": "transaction.update", "status": "applied", "data": {}},
+    }
     assert bot.history_entry(message)["card"]["undone"] is True
 
 
@@ -223,17 +278,23 @@ def test_importing_a_removed_bank_row_again_counts_it_as_skipped(session):
 
 def test_an_applied_undo_marks_the_card_it_undid(tmp_path, monkeypatch):
     from botkit.store import Store
+
     store = Store(tmp_path / "bot.db")
     with store.write() as db:
         db.execute("INSERT INTO bot_conversations (channel, created_at) VALUES ('telegram', 'now')")
-        db.execute("INSERT INTO bot_messages (id, conversation_id, channel, role, kind, payload, delivered, created_at) "
-                   "VALUES (40, 1, 'telegram', 'assistant', 'card', '{}', '[1]', 'now')")
-        db.execute("INSERT INTO bot_cards (id, message_id, conversation_id, channel, kind, summary, args, preview, "
-                   "version, status, created_at) VALUES (7, 40, 1, 'telegram', 'transaction.update', 'Move AH', '{}', "
-                   "'{}', 'v', 'applied', 'now')")
-    monkeypatch.setattr(bot, "bot", lambda: type("B", (), {"store": store})())
-    assert bot._undone_cards("batch", {"changes": [{"op": "card.undo", "args": {"card_id": 7}},
-                                                   {"op": "rule.delete", "args": {"id": 1}}]}) == [7]
+        db.execute(
+            "INSERT INTO bot_messages (id, conversation_id, channel, role, kind, payload, delivered, created_at) "
+            "VALUES (40, 1, 'telegram', 'assistant', 'card', '{}', '[1]', 'now')"
+        )
+        db.execute(
+            "INSERT INTO bot_cards (id, message_id, conversation_id, channel, kind, summary, args, preview, "
+            "version, status, created_at) VALUES (7, 40, 1, 'telegram', 'transaction.update', 'Move AH', '{}', "
+            "'{}', 'v', 'applied', 'now')"
+        )
+    monkeypatch.setattr(bot, "bot", type("B", (), {"store": store}))
+    assert bot._undone_cards(
+        "batch", {"changes": [{"op": "card.undo", "args": {"card_id": 7}}, {"op": "rule.delete", "args": {"id": 1}}]}
+    ) == [7]
     bot._mark_undone(bot._undone_cards("card.undo", {"card_id": 7}))
     payload = store.message(40)["payload"]
     assert payload["undone"] is True and payload["refresh"] is True  # Telegram edits it, taking Undo away

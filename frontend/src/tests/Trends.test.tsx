@@ -11,17 +11,31 @@ import type { DashboardSummary } from '../types'
 vi.mock('../api', () => ({ api: { getDashboard: vi.fn() }, ApiError: class extends Error {} }))
 
 const row = (month: string, needs: number, wants: number, savings: number, income: number, finished = true) => ({
-  month, hasData: needs + wants + savings + income > 0, finished,
-  total_expenses_cents: needs + wants + savings, needs_cents: needs, wants_cents: wants, savings_cents: savings,
+  month,
+  hasData: needs + wants + savings + income > 0,
+  finished,
+  total_expenses_cents: needs + wants + savings,
+  needs_cents: needs,
+  wants_cents: wants,
+  savings_cents: savings,
   total_income_cents: income,
 })
 
 const summary = (month: string, cats: Array<[number, string, number]>): DashboardSummary => ({
-  month, total_income_cents: 0, total_expenses_cents: 0, total_savings_cents: 0, left_over_cents: 0,
+  month,
+  total_income_cents: 0,
+  total_expenses_cents: 0,
+  total_savings_cents: 0,
+  left_over_cents: 0,
   category_breakdown: cats.map(([category_id, category_name, actual_cents]) => ({
-    category_id, category_name, actual_cents, planned_cents: 0, type: 'needs' as const,
+    category_id,
+    category_name,
+    actual_cents,
+    planned_cents: 0,
+    type: 'needs' as const,
   })),
-  needs_wants_savings: { needs_cents: 0, wants_cents: 0, savings_cents: 0 }, income_breakdown: [],
+  needs_wants_savings: { needs_cents: 0, wants_cents: 0, savings_cents: 0 },
+  income_breakdown: [],
 })
 
 describe('trendFacts', () => {
@@ -55,13 +69,17 @@ describe('trendFacts', () => {
   })
 
   it('names an overspend instead of a negative share', () => {
-    expect(trendFacts([row('2026-10', 300000, 200000, 0, 400000)])[0].text).toBe('Needs and wants came to €1.000 more than income in October.')
+    expect(trendFacts([row('2026-10', 300000, 200000, 0, 400000)])[0].text).toBe(
+      'Needs and wants came to €1.000 more than income in October.',
+    )
   })
 })
 
 describe('movers', () => {
-  const rows = ['2026-06', '2026-07', '2026-08', '2026-09', '2026-10', '2026-11'].map(m => ({
-    month: m, hasData: m >= '2026-08', finished: m < '2026-11',
+  const rows = ['2026-06', '2026-07', '2026-08', '2026-09', '2026-10', '2026-11'].map((m) => ({
+    month: m,
+    hasData: m >= '2026-08',
+    finished: m < '2026-11',
   }))
 
   it('uses up to three finished months with spending before the picked one', () => {
@@ -75,11 +93,26 @@ describe('movers', () => {
 
   it('ranks by euro change, ignoring small categories and small moves', () => {
     const earlier = [
-      summary('2026-08', [[1, 'Food', 20000], [2, 'Fuel', 9000], [3, 'Tiny', 1000], [4, 'Steady', 30000]]),
-      summary('2026-09', [[1, 'Food', 24000], [2, 'Fuel', 9000], [3, 'Tiny', 1000], [4, 'Steady', 30000]]),
+      summary('2026-08', [
+        [1, 'Food', 20000],
+        [2, 'Fuel', 9000],
+        [3, 'Tiny', 1000],
+        [4, 'Steady', 30000],
+      ]),
+      summary('2026-09', [
+        [1, 'Food', 24000],
+        [2, 'Fuel', 9000],
+        [3, 'Tiny', 1000],
+        [4, 'Steady', 30000],
+      ]),
     ]
-    const current = summary('2026-10', [[1, 'Food', 11000], [2, 'Fuel', 15000], [3, 'Tiny', 9000], [4, 'Steady', 31000]])
-    expect(findMovers(current, earlier).map(m => [m.name, m.delta, m.pct])).toEqual([
+    const current = summary('2026-10', [
+      [1, 'Food', 11000],
+      [2, 'Fuel', 15000],
+      [3, 'Tiny', 9000],
+      [4, 'Steady', 31000],
+    ])
+    expect(findMovers(current, earlier).map((m) => [m.name, m.delta, m.pct])).toEqual([
       ['Food', -11000, 50],
       ['Fuel', 6000, 67],
     ])
@@ -88,8 +121,14 @@ describe('movers', () => {
 
 describe('Movers', () => {
   it('shows the section with sentences and euro changes', async () => {
-    vi.mocked(api.getDashboard).mockImplementation(async m =>
-      summary(m, [[1, 'Food', m === '2026-08' ? 20000 : 24000], [2, 'Fuel', 9000]]))
+    vi.mocked(api.getDashboard).mockImplementation((m) =>
+      Promise.resolve(
+        summary(m, [
+          [1, 'Food', m === '2026-08' ? 20000 : 24000],
+          [2, 'Fuel', 9000],
+        ]),
+      ),
+    )
     const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })
     const rows = [
       { month: '2026-08', hasData: true, finished: true },
@@ -98,7 +137,14 @@ describe('Movers', () => {
     ]
     render(
       <QueryClientProvider client={qc}>
-        <Movers month="2026-10" summary={summary('2026-10', [[1, 'Food', 11000], [2, 'Fuel', 15000]])} rows={rows} />
+        <Movers
+          month="2026-10"
+          summary={summary('2026-10', [
+            [1, 'Food', 11000],
+            [2, 'Fuel', 15000],
+          ])}
+          rows={rows}
+        />
       </QueryClientProvider>,
     )
     expect(await screen.findByRole('heading', { name: 'What moved in October' })).toBeInTheDocument()
@@ -113,7 +159,11 @@ describe('Movers', () => {
     const qc = new QueryClient()
     const { container } = render(
       <QueryClientProvider client={qc}>
-        <Movers month="2026-11" summary={summary('2026-11', [])} rows={[{ month: '2026-11', hasData: true, finished: false }]} />
+        <Movers
+          month="2026-11"
+          summary={summary('2026-11', [])}
+          rows={[{ month: '2026-11', hasData: true, finished: false }]}
+        />
       </QueryClientProvider>,
     )
     expect(container).toBeEmptyDOMElement()
@@ -122,11 +172,16 @@ describe('Movers', () => {
 
 describe('WholeMonth', () => {
   const month = (over: Partial<DashboardSummary> = {}): DashboardSummary => ({
-    ...summary('2026-11', []), total_income_cents: 586026, total_expenses_cents: 342000, total_savings_cents: 40000,
-    left_over_cents: 204026, income_breakdown: [
+    ...summary('2026-11', []),
+    total_income_cents: 586026,
+    total_expenses_cents: 342000,
+    total_savings_cents: 40000,
+    left_over_cents: 204026,
+    income_breakdown: [
       { category_id: 1, category_name: 'Salary', amount_cents: 546026 },
       { category_id: 2, category_name: 'Retained Salary', amount_cents: 40000 },
-    ], ...over,
+    ],
+    ...over,
   })
 
   it('says what came in and went out, with the four figures from the wire shape', () => {

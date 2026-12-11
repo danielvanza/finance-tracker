@@ -7,16 +7,34 @@ import { ApiError } from '../api'
 import type { Goal, GoalsResponse } from '../components/goals/types'
 
 const goal = (over: Partial<Goal> = {}): Goal => ({
-  name: 'Holiday, Portugal', category_id: 15, category_name: 'Fun Account',
-  target_cents: 300000, start_cents: 40000, started: '2026-08-01', by: '2027-07',
-  saved_cents: 124000, status: 'on_track', needed_cents: 21944, pace_cents: 25000,
-  short_cents: null, reach: null, tick_pct: 36, ...over,
+  name: 'Holiday, Portugal',
+  category_id: 15,
+  category_name: 'Fun Account',
+  target_cents: 300000,
+  start_cents: 40000,
+  started: '2026-08-01',
+  by: '2027-07',
+  saved_cents: 124000,
+  status: 'on_track',
+  needed_cents: 21944,
+  pace_cents: 25000,
+  short_cents: null,
+  reach: null,
+  tick_pct: 36,
+  ...over,
 })
 
 const response = (goals: Goal[], over: Partial<GoalsResponse> = {}): GoalsResponse => ({
   goals,
-  savings_categories: [{ id: 14, name: 'DEGIRO' }, { id: 15, name: 'Fun Account' }, { id: 16, name: 'Savings Transfer' }],
-  max_goals: 5, current_month: '2026-11', today: '2026-11-09', ...over,
+  savings_categories: [
+    { id: 14, name: 'DEGIRO' },
+    { id: 15, name: 'Fun Account' },
+    { id: 16, name: 'Savings Transfer' },
+  ],
+  max_goals: 5,
+  current_month: '2026-11',
+  today: '2026-11-09',
+  ...over,
 })
 
 const mocks = vi.hoisted(() => ({ getGoals: vi.fn(), putGoals: vi.fn() }))
@@ -24,28 +42,42 @@ vi.mock('../components/goals/api', () => ({ goalsApi: mocks }))
 
 function renderSection() {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })
-  return render(<QueryClientProvider client={qc}><GoalsSection /></QueryClientProvider>)
+  return render(
+    <QueryClientProvider client={qc}>
+      <GoalsSection />
+    </QueryClientProvider>,
+  )
 }
 
 describe('describeGoal', () => {
   it('says on track with what is needed and the pace', () => {
-    expect(describeGoal(goal())).toEqual({ says: 'On track for Jul 2027', facts: 'Needs €220 a month · saving about €250 a month' })
+    expect(describeGoal(goal())).toEqual({
+      says: 'On track for Jul 2027',
+      facts: 'Needs €220 a month · saving about €250 a month',
+    })
   })
 
   it('says how far short, rounded up to a whole euro', () => {
     const g = goal({ status: 'short', short_cents: 13450, needed_cents: 28500, pace_cents: 15000, by: '2027-12' })
-    expect(describeGoal(g)).toEqual({ says: '€135 a month short of Dec 2027', facts: 'Needs €285 a month · saving about €150 a month' })
+    expect(describeGoal(g)).toEqual({
+      says: '€135 a month short of Dec 2027',
+      facts: 'Needs €285 a month · saving about €150 a month',
+    })
   })
 
   it("can't tell without a pace, and still says what the date needs", () => {
     const g = goal({ status: 'unknown', pace_cents: null, needed_cents: 37500 })
-    expect(describeGoal(g)).toEqual({ says: "Can't tell yet", facts: 'Needs €375 a month · a pace shows after two months of saving' })
+    expect(describeGoal(g)).toEqual({
+      says: "Can't tell yet",
+      facts: 'Needs €375 a month · a pace shows after two months of saving',
+    })
   })
 
   it('without a date it projects a month only when something is being added', () => {
     const open = goal({ status: 'open', by: null, needed_cents: null, tick_pct: null })
     expect(describeGoal({ ...open, pace_cents: 30000, reach: '2028-03' })).toEqual({
-      says: 'No date set', facts: 'Saving about €300 a month, so about Mar 2028',
+      says: 'No date set',
+      facts: 'Saving about €300 a month, so about Mar 2028',
     })
     expect(describeGoal({ ...open, pace_cents: 0 }).facts).toBe('Nothing added lately')
     expect(describeGoal({ ...open, pace_cents: null }).facts).toBe('A pace shows after two months of saving')
@@ -62,11 +94,26 @@ describe('describeGoal', () => {
 describe('GoalsSection', () => {
   beforeEach(() => {
     vi.clearAllMocks()
-    mocks.putGoals.mockImplementation(async () => response([]))
+    mocks.putGoals.mockImplementation(() => Promise.resolve(response([])))
   })
 
   it('lists each goal with saved of target, a sentence and the facts', async () => {
-    mocks.getGoals.mockResolvedValue(response([goal(), goal({ name: 'Buffer', category_id: 14, status: 'open', by: null, tick_pct: null, pace_cents: null, saved_cents: 410000, target_cents: 900000, needed_cents: null })]))
+    mocks.getGoals.mockResolvedValue(
+      response([
+        goal(),
+        goal({
+          name: 'Buffer',
+          category_id: 14,
+          status: 'open',
+          by: null,
+          tick_pct: null,
+          pace_cents: null,
+          saved_cents: 410000,
+          target_cents: 900000,
+          needed_cents: null,
+        }),
+      ]),
+    )
     renderSection()
     const row = await screen.findByRole('button', { name: /Holiday, Portugal/ })
     expect(screen.getByRole('heading', { name: 'Savings goals' })).toBeInTheDocument()
@@ -89,9 +136,11 @@ describe('GoalsSection', () => {
     fireEvent.change(within(sheet).getByLabelText('Target (€)'), { target: { value: '6000' } })
     fireEvent.change(within(sheet).getByLabelText('By (optional)'), { target: { value: '2027-12' } })
     fireEvent.click(within(sheet).getByRole('button', { name: 'Save' }))
-    await waitFor(() => expect(mocks.putGoals).toHaveBeenCalledWith([
-      { name: 'New car', category_id: 16, target_cents: 600000, start_cents: 0, by: '2027-12' },
-    ]))
+    await waitFor(() =>
+      expect(mocks.putGoals).toHaveBeenCalledWith([
+        { name: 'New car', category_id: 16, target_cents: 600000, start_cents: 0, by: '2027-12' },
+      ]),
+    )
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
   })
 
@@ -99,7 +148,9 @@ describe('GoalsSection', () => {
     mocks.getGoals.mockResolvedValue(response([goal()]))
     renderSection()
     fireEvent.click(await screen.findByRole('button', { name: 'Add a goal' }))
-    const options = within(screen.getByLabelText('Saved into')).getAllByRole('option').map(o => o.textContent)
+    const options = within(screen.getByLabelText('Saved into'))
+      .getAllByRole('option')
+      .map((o) => o.textContent)
     expect(options).toEqual(['DEGIRO', 'Savings Transfer'])
   })
 
@@ -113,7 +164,14 @@ describe('GoalsSection', () => {
     fireEvent.click(within(sheet).getByRole('button', { name: 'Save' }))
     await waitFor(() => expect(mocks.putGoals).toHaveBeenCalled())
     expect(mocks.putGoals.mock.calls[0][0]).toEqual([
-      { name: 'Holiday, Portugal', category_id: 15, target_cents: 350050, start_cents: 40000, by: '2027-07', started: '2026-08-01' },
+      {
+        name: 'Holiday, Portugal',
+        category_id: 15,
+        target_cents: 350050,
+        start_cents: 40000,
+        by: '2027-07',
+        started: '2026-08-01',
+      },
       { name: 'Buffer', category_id: 14, target_cents: 300000, start_cents: 40000, by: null, started: '2026-08-01' },
     ])
   })
@@ -162,8 +220,10 @@ describe('GoalsSection', () => {
   })
 
   it('hides Add at five goals and says why', async () => {
-    const five = [14, 15, 16, 17, 18].map(id => goal({ name: `G${id}`, category_id: id }))
-    mocks.getGoals.mockResolvedValue(response(five, { savings_categories: five.map(g => ({ id: g.category_id, name: g.name })) }))
+    const five = [14, 15, 16, 17, 18].map((id) => goal({ name: `G${id}`, category_id: id }))
+    mocks.getGoals.mockResolvedValue(
+      response(five, { savings_categories: five.map((g) => ({ id: g.category_id, name: g.name })) }),
+    )
     renderSection()
     expect(await screen.findByText('5 goals is the most.')).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Add a goal' })).toBeNull()

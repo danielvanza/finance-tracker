@@ -1,12 +1,14 @@
+from datetime import date
+from decimal import Decimal
+
 import pytest
 from fastapi.testclient import TestClient
-from decimal import Decimal
-from datetime import date
+
+import spend_service
 from db import get_db
 from main import app
-from models import Transaction, TransactionSplit, Category
+from models import Category, Transaction, TransactionSplit
 from seed import run_seed
-import spend_service
 
 
 @pytest.fixture
@@ -21,24 +23,42 @@ def _seed_dashboard_trio(db):
     """The exact test_dashboard fixture trio (parity anchor)."""
     cat = db.query(Category).filter_by(name="Food - Essential").first()
     salary_cat = db.query(Category).filter_by(name="Salary").first()
-    db.add(Transaction(
-        date=date(2026, 3, 25), amount=Decimal("-67.40"),
-        description="Albert Heijn", source="ing",
-        category_id=cat.id, confirmed=True, categorised_by="rule",
-        import_hash="hash-test-1",
-    ))
-    db.add(Transaction(
-        date=date(2026, 3, 24), amount=Decimal("3460.26"),
-        description="Salaris", source="ing",
-        category_id=salary_cat.id, confirmed=True, categorised_by="rule",
-        import_hash="hash-test-2",
-    ))
-    db.add(Transaction(
-        date=date(2026, 3, 23), amount=Decimal("-20.00"),
-        description="Bol.com", source="ing",
-        category_id=cat.id, confirmed=True, categorised_by="rule",
-        import_hash="hash-test-3",
-    ))
+    db.add(
+        Transaction(
+            date=date(2026, 3, 25),
+            amount=Decimal("-67.40"),
+            description="Albert Heijn",
+            source="ing",
+            category_id=cat.id,
+            confirmed=True,
+            categorised_by="rule",
+            import_hash="hash-test-1",
+        )
+    )
+    db.add(
+        Transaction(
+            date=date(2026, 3, 24),
+            amount=Decimal("3460.26"),
+            description="Salaris",
+            source="ing",
+            category_id=salary_cat.id,
+            confirmed=True,
+            categorised_by="rule",
+            import_hash="hash-test-2",
+        )
+    )
+    db.add(
+        Transaction(
+            date=date(2026, 3, 23),
+            amount=Decimal("-20.00"),
+            description="Bol.com",
+            source="ing",
+            category_id=cat.id,
+            confirmed=True,
+            categorised_by="rule",
+            import_hash="hash-test-3",
+        )
+    )
     db.commit()
 
 
@@ -104,31 +124,40 @@ def test_empty_parts_yield_empty_maps():
 def test_null_and_explicit_flag_parts_net_through_service(client, db):
     """Service-level mirror of test_split_refunds: a parent-flagged refund
     split (NULL-flag rows inherit) nets against prior spend; an explicitly
-    flagged part behaves identically."""
+    flagged part behaves identically.
+    """
     food = db.query(Category).filter_by(name="Food - Essential").one()
     misc = db.query(Category).filter_by(name="Miscellaneous").one()
 
-    db.add(Transaction(
-        date=date(2026, 3, 1), amount=Decimal("-60.00"),
-        description="groceries", source="ing", category_id=food.id,
-        confirmed=True, import_hash="svc-hash-1",
-    ))
+    db.add(
+        Transaction(
+            date=date(2026, 3, 1),
+            amount=Decimal("-60.00"),
+            description="groceries",
+            source="ing",
+            category_id=food.id,
+            confirmed=True,
+            import_hash="svc-hash-1",
+        )
+    )
     refund = Transaction(
-        date=date(2026, 3, 2), amount=Decimal("90.00"),
-        description="combined refund", source="ing",
-        confirmed=True, is_refund=True, import_hash="svc-hash-2",
+        date=date(2026, 3, 2),
+        amount=Decimal("90.00"),
+        description="combined refund",
+        source="ing",
+        confirmed=True,
+        is_refund=True,
+        import_hash="svc-hash-2",
     )
     db.add(refund)
     db.flush()
-    db.add(TransactionSplit(transaction_id=refund.id, category_id=food.id,
-                            amount=Decimal("60.00"), is_refund=None))
-    db.add(TransactionSplit(transaction_id=refund.id, category_id=misc.id,
-                            amount=Decimal("30.00"), is_refund=True))
+    db.add(TransactionSplit(transaction_id=refund.id, category_id=food.id, amount=Decimal("60.00"), is_refund=None))
+    db.add(TransactionSplit(transaction_id=refund.id, category_id=misc.id, amount=Decimal("30.00"), is_refund=True))
     db.commit()
 
     start_date, end_date = spend_service.financial_month_bounds(db, 2026, 3)
     parts = spend_service.confirmed_parts_in_range(db, start_date, end_date)
     totals = spend_service.spend_totals_by_category(parts)
 
-    assert totals[food.id] == Decimal("0.00")   # -60 spend + 60 netted refund
+    assert totals[food.id] == Decimal("0.00")  # -60 spend + 60 netted refund
     assert totals[misc.id] == Decimal("-30.00")

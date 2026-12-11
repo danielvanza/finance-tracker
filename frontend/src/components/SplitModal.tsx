@@ -18,15 +18,18 @@ interface Props {
 export default function SplitModal({ transaction: tx, categories, onClose, onSaved }: Props) {
   const isPositive = tx.amount_cents > 0
   const filteredCategories = isPositive
-    ? (tx.is_refund
-        ? categories.filter(c => ['needs', 'wants', 'savings'].includes(c.type))
-        : categories.filter(c => c.type === 'income' || c.type === 'exclude'))
-    : categories.filter(c => c.type !== 'income')
+    ? tx.is_refund
+      ? categories.filter((c) => ['needs', 'wants', 'savings'].includes(c.type))
+      : categories.filter((c) => c.type === 'income' || c.type === 'exclude')
+    : categories.filter((c) => c.type !== 'income')
 
   const [rows, setRows] = useState<SplitRow[]>(() =>
     tx.splits.length > 0
-      ? tx.splits.map(s => ({ category_id: s.category_id, amount: centsToInputString(Math.abs(s.amount_cents)) }))
-      : [{ category_id: null, amount: '' }, { category_id: null, amount: '' }]
+      ? tx.splits.map((s) => ({ category_id: s.category_id, amount: centsToInputString(Math.abs(s.amount_cents)) }))
+      : [
+          { category_id: null, amount: '' },
+          { category_id: null, amount: '' },
+        ],
   )
   const [unsplitCategory, setUnsplitCategory] = useState<number | null>(tx.category_id)
   const [error, setError] = useState('')
@@ -41,7 +44,7 @@ export default function SplitModal({ transaction: tx, categories, onClose, onSav
     setSaving(true)
     try {
       await api.patchTransaction(tx.id, {
-        splits: rows.map(r => ({
+        splits: rows.map((r) => ({
           category_id: r.category_id!,
           amount_cents: parseToCents(r.amount)! * sign,
         })),
@@ -56,7 +59,10 @@ export default function SplitModal({ transaction: tx, categories, onClose, onSav
   }
 
   const unsplit = async () => {
-    if (unsplitCategory == null) { setError('Pick the single category to keep'); return }
+    if (unsplitCategory == null) {
+      setError('Pick the single category to keep')
+      return
+    }
     setError('')
     setSaving(true)
     try {
@@ -72,7 +78,7 @@ export default function SplitModal({ transaction: tx, categories, onClose, onSav
 
   return (
     <div className="scrim" onClick={onClose}>
-      <div className="sheet" onClick={e => e.stopPropagation()}>
+      <div className="sheet" onClick={(e) => e.stopPropagation()}>
         <div className="tx-sheet-head">
           <h2>{tx.splits.length > 0 ? 'Edit split' : 'Split transaction'}</h2>
           <button type="button" className="tx-close" onClick={onClose} aria-label="Close">
@@ -82,7 +88,8 @@ export default function SplitModal({ transaction: tx, categories, onClose, onSav
         <p className="tx-sheet-sub">
           <span className="tx-sheet-desc">{tx.description}</span>
           <span className={`num strong-amount${isPositive ? ' is-in' : ''}`}>
-            {tx.amount_cents < 0 ? '-' : '+'}{formatCents(Math.abs(tx.amount_cents))}
+            {tx.amount_cents < 0 ? '-' : '+'}
+            {formatCents(Math.abs(tx.amount_cents))}
           </span>
           {tx.is_refund && <span className="tx-tag">refund</span>}
         </p>
@@ -92,13 +99,19 @@ export default function SplitModal({ transaction: tx, categories, onClose, onSav
           categories={filteredCategories}
           rows={rows}
           onChange={setRows}
-          seededRefunds={tx.splits.map(s => s.is_refund)}
+          seededRefunds={tx.splits.map((s) => s.is_refund)}
         />
 
-        {error && <p role="alert" className="tx-error">{error}</p>}
+        {error && (
+          <p role="alert" className="tx-error">
+            {error}
+          </p>
+        )}
 
         <div className="sheet-actions">
-          <button type="button" className="btn" onClick={onClose}>Cancel</button>
+          <button type="button" className="btn" onClick={onClose}>
+            Cancel
+          </button>
           <button type="button" className="btn btn-primary tx-sheet-main" onClick={save} disabled={!valid || saving}>
             Save split
           </button>
@@ -114,7 +127,9 @@ export default function SplitModal({ transaction: tx, categories, onClose, onSav
                 onChange={setUnsplitCategory}
                 compact
               />
-              <button type="button" className="btn" onClick={unsplit} disabled={saving}>Un-split</button>
+              <button type="button" className="btn" onClick={unsplit} disabled={saving}>
+                Un-split
+              </button>
             </div>
           </div>
         )}

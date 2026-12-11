@@ -6,17 +6,18 @@ A few questions are open at a time, in the Telegram group (QUESTION_CHANNEL). A 
 has judged the payment, or gave no answer for it. Whatever nobody asked for carries `unasked` and waits out the
 quiet hours. One unasked message the chat has not been shown yet is replaced by the next (`post_nudge`).
 """
+
 import json
 import logging
 import os
 import threading
 
+from botkit import ActionContext
 from sqlalchemy import func
 
 import clock
 import guesses
 from assistant import actions
-from botkit import ActionContext
 from categorizer import claude_cli
 from db import SessionLocal
 from importers.ing import written
@@ -41,6 +42,7 @@ def _bot():
 
 # ---- The questions --------------------------------------------------------------------------------
 
+
 def _question_text(group: guesses.Group) -> str:
     first = actions.describe_transaction(group.rows[0])
     if len(group.rows) == 1:
@@ -52,11 +54,16 @@ def _question_text(group: guesses.Group) -> str:
 
 def question_buttons(payload: dict) -> list[dict]:
     """An open question: one button per likely category, then Something else. An answered one: the offer to
-    remember the shop, while it stands."""
+    remember the shop, while it stands.
+    """
     if payload.get("status") == "open":
-        return [*({"action": "answer", "label": option["label"][:60], "value": i}
-                  for i, option in enumerate(payload.get("options") or [])),
-                {"action": "something_else", "label": SOMETHING_ELSE_LABEL, "style": "quiet"}]
+        return [
+            *(
+                {"action": "answer", "label": option["label"][:60], "value": i}
+                for i, option in enumerate(payload.get("options") or [])
+            ),
+            {"action": "something_else", "label": SOMETHING_ELSE_LABEL, "style": "quiet"},
+        ]
     offer = payload.get("offer")
     return [{"action": "remember", "label": offer["label"]}] if offer else []
 
@@ -65,7 +72,8 @@ def _open_questions(db, channel: str) -> list[dict]:
     """The questions in a channel still waiting for an answer, newest first, as stored messages."""
     rows = db.execute(
         "SELECT id, payload, delivered FROM bot_messages WHERE channel = ? AND kind = 'question'"
-        " ORDER BY id DESC LIMIT ?", (channel, HISTORY_LIMIT),
+        " ORDER BY id DESC LIMIT ?",
+        (channel, HISTORY_LIMIT),
     ).fetchall()
     out = []
     for row in rows:
@@ -77,7 +85,8 @@ def _open_questions(db, channel: str) -> list[dict]:
 
 def refresh(channel: str) -> None:
     """A question whose payments were sorted some other way is closed, and its message brought up to date.
-    Runs before a chat reads its messages (botkit's `refresh`)."""
+    Runs before a chat reads its messages (botkit's `refresh`).
+    """
     store = _bot().store
     with store.connect() as db:
         open_now = _open_questions(db, channel)
@@ -131,22 +140,38 @@ def ask_questions(channel: str = QUESTION_CHANNEL, unasked: bool = False) -> int
                     continue
                 rows = group.rows
                 payload = {
-                    "status": "open", "key": group.key, "name": group.name, "incoming": group.incoming,
-                    "transaction_ids": [t.id for t in rows], "count": len(rows), "total_cents": group.total_cents,
+                    "status": "open",
+                    "key": group.key,
+                    "name": group.name,
+                    "incoming": group.incoming,
+                    "transaction_ids": [t.id for t in rows],
+                    "count": len(rows),
+                    "total_cents": group.total_cents,
                     "examples": [
-                        {**{k: actions.describe_transaction(t)[k] for k in ("date_label", "amount_label", "description")},
-                         "note": " ".join(written(t.note).split())[:NOTE_CHARS]}
+                        {
+                            **{
+                                k: actions.describe_transaction(t)[k]
+                                for k in ("date_label", "amount_label", "description")
+                            },
+                            "note": " ".join(written(t.note).split())[:NOTE_CHARS],
+                        }
                         for t in rows[:3]
                     ],
                     "options": guesses.options_for(session, group),
                 }
-                bot.post(channel, "question", _question_text(group), payload, unasked=unasked,
-                         buttons=question_buttons(payload))
+                bot.post(
+                    channel,
+                    "question",
+                    _question_text(group),
+                    payload,
+                    unasked=unasked,
+                    buttons=question_buttons(payload),
+                )
                 added += 1
         return added
 
 
-def _remember_label(rows: list[Transaction]) -> str:
+def remember_label(rows: list[Transaction]) -> str:
     if len(rows) == 1:
         return f"Remember {guesses.shop_name(rows[0])[:REMEMBER_NAME]} for next time"
     return f"Remember these {len(rows)} shops"
@@ -162,6 +187,7 @@ def remembered_text(rules: list) -> str:
 
 # ---- The question's buttons (botkit actions) ------------------------------------------------------
 
+
 def _question_payload(ctx: ActionContext) -> dict | None:
     if ctx.message.get("kind") != "question":
         return None
@@ -170,7 +196,8 @@ def _question_payload(ctx: ActionContext) -> dict | None:
 
 def answer(ctx: ActionContext) -> None:
     """A tap on one of a question's categories: its payments are sorted, remembering the shop is offered, and the
-    next question is asked."""
+    next question is asked.
+    """
     payload = _question_payload(ctx)
     if payload is None or payload.get("status") != "open":
         return
@@ -192,11 +219,13 @@ def answer(ctx: ActionContext) -> None:
             else:
                 result = f"{options[option]['label']}. {count} sorted."
                 if guesses.to_remember(db, done[:1]):
-                    offer = {"transaction_id": done[0].id, "label": _remember_label([done[0]])}
+                    offer = {"transaction_id": done[0].id, "label": remember_label([done[0]])}
         db.commit()
     payload.update(status="answered", result=result, **({"offer": offer} if offer else {}))
-    ctx.update(payload={k: payload[k] for k in ("status", "result", "offer") if k in payload},
-               buttons=question_buttons(payload))
+    ctx.update(
+        payload={k: payload[k] for k in ("status", "result", "offer") if k in payload},
+        buttons=question_buttons(payload),
+    )
     ask_questions(ctx.channel)
 
 
@@ -216,16 +245,21 @@ def remember(ctx: ActionContext) -> None:
 
 def something_else(ctx: ActionContext) -> None:
     """A tap on a question's "Something else": the app asks what it is, as a line of the conversation, so that
-    Claude knows which payment the words that follow are about."""
+    Claude knows which payment the words that follow are about.
+    """
     payload = _question_payload(ctx)
     if payload is None or payload.get("status") != "open" or payload.get("asked_what"):
         return
     ctx.update(payload={"asked_what": True})
-    ctx.say("answer", SOMETHING_ELSE.format(name=payload.get("name") or "this"),
-            {"about_question": ctx.message["id"], "transaction_ids": payload.get("transaction_ids", [])})
+    ctx.say(
+        "answer",
+        SOMETHING_ELSE.format(name=payload.get("name") or "this"),
+        {"about_question": ctx.message["id"], "transaction_ids": payload.get("transaction_ids", [])},
+    )
 
 
 # ---- After an import, and at startup ------------------------------------------------------------
+
 
 def after_import(asked_in_chat: bool = False) -> None:
     """New rows are in: ask about the ones Claude was not sure of.
@@ -257,7 +291,8 @@ _settling = threading.Lock()
 def _settle_backlog(asked_in_chat: bool = False) -> None:
     """Payments nobody has judged yet (those that waited from before guesses were sure-or-doubtful, or that an
     import ran out of time for): judge them now, a hundred at a time, then ask about the rest, those Claude could
-    not be reached for included."""
+    not be reached for included.
+    """
     if not _settling.acquire(blocking=False):
         return  # already at it
     try:
@@ -288,10 +323,12 @@ def waiting_count() -> int:
 
 # ---- What nudges.py says unasked ------------------------------------------------------------------
 
+
 def _unshown_nudges(db, channel: str) -> list:
     return db.execute(
         "SELECT id, text, payload FROM bot_messages WHERE channel = ? AND kind = 'nudge' AND role = 'assistant'"
-        " AND delivered IS NULL ORDER BY id", (channel,),
+        " AND delivered IS NULL ORDER BY id",
+        (channel,),
     ).fetchall()
 
 
@@ -299,20 +336,31 @@ def waiting_nudge(channel: str) -> tuple[set[str], str | None]:
     """What the app said unasked that nobody has been shown yet: which messages it holds, and its words."""
     with _bot().store.connect() as db:
         unshown = _unshown_nudges(db, channel)
-    kinds = {kind for row in unshown for kind in (json.loads(row["payload"] or "{}").get("nudge") or "").split("+")
-             if kind}
+    kinds = {
+        kind for row in unshown for kind in (json.loads(row["payload"] or "{}").get("nudge") or "").split("+") if kind
+    }
     return kinds, (unshown[-1]["text"] if len(unshown) == 1 else None)
 
 
 def post_nudge(channel: str, text: str, payload: dict) -> int:
     """Say something unasked. It takes the place of whatever unasked message still waits to be shown, so a chat
     that could not be reached for a while gets one message, not a row of them. With no text, what waits is only
-    taken back: it no longer holds."""
+    taken back: it no longer holds.
+    """
     bot = _bot()
     if text:
-        return bot.post(channel, "nudge", text, {k: v for k, v in payload.items() if k != "unasked"},
-                        unasked=True, replace_unshown=True)
+        return bot.post(
+            channel,
+            "nudge",
+            text,
+            {k: v for k, v in payload.items() if k != "unasked"},
+            unasked=True,
+            replace_unshown=True,
+        )
     with bot.store.write() as db:
-        db.execute("DELETE FROM bot_messages WHERE channel = ? AND kind = 'nudge' AND role = 'assistant'"
-                   " AND delivered IS NULL", (channel,))
+        db.execute(
+            "DELETE FROM bot_messages WHERE channel = ? AND kind = 'nudge' AND role = 'assistant'"
+            " AND delivered IS NULL",
+            (channel,),
+        )
     return 0

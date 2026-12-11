@@ -24,6 +24,7 @@ dev = [
     "pytest>=8.0.0",
     "httpx>=0.27.0",
     "pytest-asyncio>=0.23.0",
+    "ruff==0.17.7",
 ]
 
 [tool.setuptools]
@@ -31,3 +32,40 @@ py-modules = []
 
 [tool.uv.sources]
 bot-kit = { path = "../vendor/bot_kit-0.1.0-py3-none-any.whl" }
+
+[tool.ruff]
+# Entries for code that predates the lint rules; see AGENTS.md "Lint and format".
+extend = "ruff-baseline.toml"
+# Longest line the formatter leaves alone.
+line-length = 120
+
+[tool.ruff.lint]
+# Every rule ruff has; only the entries under `ignore` are off.
+select = ["ALL"]
+ignore = [
+    # Layout the formatter owns (ruff format): indentation, line length, whitespace, trailing commas, quotes.
+    "E1", "E501", "W1", "W2", "W3", "W505", "COM812", "COM819", "ISC001", "ISC002", "Q", "D206", "D300",
+    # Each of these contradicts a rule that stays on (D211, D212).
+    "D203", "D213",
+    # The repository has no licence, so no file carries a copyright notice.
+    "CPY001",
+]
+
+# Characters the app's own wording uses on purpose: "2× a year", "1–5".
+allowed-confusables = ["×", "–"]
+
+[tool.ruff.lint.extend-per-file-ignores]
+# Tests assert, name what they check, call private helpers and use fake secrets (AGENTS.md "Testing").
+"tests/**" = ["S101", "D1", "S106", "S603", "SLF001"]
+# Alembic loads its scripts by path; its folders are not packages (AGENTS.md "Database").
+"alembic/**" = ["INP001"]
+# main.py reads .env before it imports the modules that read the environment.
+"main.py" = ["E402"]
+
+[tool.ruff.lint.isort]
+# Sorted with the installed packages although backend/alembic/ (the migrations folder) has the same name.
+known-third-party = ["alembic"]
+
+[tool.ruff.lint.flake8-bugbear]
+# Calls allowed as a parameter default: FastAPI's dependency markers (AGENTS.md "Framework").
+extend-immutable-calls = ["fastapi.Depends", "fastapi.Query", "fastapi.File", "fastapi.Form", "fastapi.Header"]

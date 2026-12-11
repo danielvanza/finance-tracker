@@ -7,6 +7,7 @@ shop's other waiting payments follow, and remembering it makes a rule for every 
 "always ask" (one that sells a bit of everything) is the exception: Claude's guess for it never counts by
 itself, an answer settles only that payment, and no rule is made for it.
 """
+
 import logging
 from dataclasses import dataclass, field
 from decimal import Decimal
@@ -16,7 +17,7 @@ from sqlalchemy.orm import Session, selectinload
 import money
 from categorizer import claude_cli
 from categorizer.ai import batch_categorise_with_ai
-from categorizer.rules import fits, is_sign_compatible, matching_rule, squeeze  # noqa: F401 - squeeze is used through here
+from categorizer.rules import fits, is_sign_compatible, matching_rule, squeeze
 from models import AskShop, Category, CategoryType, Rule, Setting, Transaction
 
 logger = logging.getLogger(__name__)
@@ -28,14 +29,59 @@ PATTERN_WORDS = 3  # of a shop, before its branch number
 NAME_WORDS = 6  # of a name with no number in it
 CODE_LENGTH, CODE_DIGITS = 10, 4
 _PAYMENT_SERVICES = {
-    "sumup", "paypal", "mollie", "pay.nl", "zettle", "izettle", "adyen", "stripe", "buckaroo", "tikkie", "klarna",
-    "hipay", "afterpay", "riverty",
+    "sumup",
+    "paypal",
+    "mollie",
+    "pay.nl",
+    "zettle",
+    "izettle",
+    "adyen",
+    "stripe",
+    "buckaroo",
+    "tikkie",
+    "klarna",
+    "hipay",
+    "afterpay",
+    "riverty",
 }
 # Words around a payment service's name that say nothing about what was bought.
 _SERVICE_FILLER = {
-    "aab", "ing", "bank", "inz", "inzake", "europe", "s.a.r.l", "sarl", "et", "cie", "s.c.a", "sca", "stichting", "stg",
-    "derdengelden", "payments", "payment", "bv", "b.v", "nv", "n.v", "ab", "via", "pay", "sas", "ltd", "limited", "inc",
-    "gmbh", "the", "technology", "international", "services", "netherlands", "nederland", "ireland",
+    "aab",
+    "ing",
+    "bank",
+    "inz",
+    "inzake",
+    "europe",
+    "s.a.r.l",
+    "sarl",
+    "et",
+    "cie",
+    "s.c.a",
+    "sca",
+    "stichting",
+    "stg",
+    "derdengelden",
+    "payments",
+    "payment",
+    "bv",
+    "b.v",
+    "nv",
+    "n.v",
+    "ab",
+    "via",
+    "pay",
+    "sas",
+    "ltd",
+    "limited",
+    "inc",
+    "gmbh",
+    "the",
+    "technology",
+    "international",
+    "services",
+    "netherlands",
+    "nederland",
+    "ireland",
 }
 OWN_NAMES = "own_names"  # the setting: the household's own names as the bank shows them, separated by ";"
 MAX_OPTIONS = 3
@@ -81,14 +127,19 @@ def shop_pattern(description: str) -> str:
             if _is_code(word):
                 continue
         words.append(word)
-    pattern = " ".join(words[:PATTERN_WORDS if numbered else NAME_WORDS])
-    safe = len(pattern) >= MIN_PATTERN and (" " in pattern or len(pattern) >= MIN_ONE_WORD) and any(ch.isalpha() for ch in pattern)
+    pattern = " ".join(words[: PATTERN_WORDS if numbered else NAME_WORDS])
+    safe = (
+        len(pattern) >= MIN_PATTERN
+        and (" " in pattern or len(pattern) >= MIN_ONE_WORD)
+        and any(ch.isalpha() for ch in pattern)
+    )
     return pattern if safe else whole
 
 
 def hides_shop(pattern: str) -> bool:
     """Whether a pattern names only a payment service, such as "aab inz tikkie" or "paypal europe s.a.r.l.
-    et cie s.c.a": what was bought is different every time, so one answer says nothing about the next."""
+    et cie s.c.a": what was bought is different every time, so one answer says nothing about the next.
+    """
     words = [w.strip(".,*_-") for w in pattern.split()]
     service = [w for w in words if any(name in w for name in _PAYMENT_SERVICES)]
     telling = [w for w in words if w not in service and w not in _SERVICE_FILLER and len(w) >= 3]
@@ -96,6 +147,7 @@ def hides_shop(pattern: str) -> bool:
 
 
 # ---- Shops that are different every time --------------------------------------------------------
+
 
 def ask_shops(db: Session) -> list[str]:
     """The shops a person said to always ask about, as patterns."""
@@ -110,7 +162,8 @@ def asks(description: str, asked: list[str]) -> bool:
 
 def always_ask(db: Session, tx: Transaction) -> tuple[str, list[str]]:
     """Mark this payment's shop as different every time. Returns the shop's pattern and the rules that
-    sorted it, which are removed: from now on its payments are asked about."""
+    sorted it, which are removed: from now on its payments are asked about.
+    """
     pattern = shop_pattern(tx.description)
     if len(pattern) < MIN_PATTERN or hides_shop(pattern):
         raise ValueError("This payment's description does not name a shop, so there is no shop to always ask about")
@@ -129,14 +182,17 @@ def always_ask(db: Session, tx: Transaction) -> tuple[str, list[str]]:
 def waiting(db: Session) -> list[Transaction]:
     """Every payment that waits for a person: not counted, not split, not a refund already."""
     rows = (
-        db.query(Transaction).options(selectinload(Transaction.splits))
+        db.query(Transaction)
+        .options(selectinload(Transaction.splits))
         .filter(Transaction.confirmed == False)  # noqa: E712
-        .order_by(Transaction.date.desc(), Transaction.id.desc()).all()
+        .order_by(Transaction.date.desc(), Transaction.id.desc())
+        .all()
     )
     return [t for t in rows if not t.splits]
 
 
 # ---- What an answer teaches ---------------------------------------------------------------------
+
 
 def rule_text(tx: Transaction) -> str | None:
     """The text a rule for this payment's shop would have, or None when no rule can stand for it."""
@@ -155,12 +211,13 @@ def shop_name(tx: Transaction) -> str:
     text = " ".join(tx.description.split())
     pattern = shop_pattern(tx.description)
     at = text.lower().find(pattern)
-    return text if at < 0 else text[at:at + len(pattern)]
+    return text if at < 0 else text[at : at + len(pattern)]
 
 
 def to_remember(db: Session, rows: list[Transaction]) -> list[Transaction]:
     """One payment per shop among these that remembering would make or change a rule for. Nothing is
-    remembered by itself: this is what a person is offered after an answer."""
+    remembered by itself: this is what a person is offered after an answer.
+    """
     rules = db.query(Rule).all()
     asked = ask_shops(db)
     seen: set[tuple[str, bool]] = set()
@@ -213,6 +270,7 @@ def settle_like(db: Session, tx: Transaction) -> list[Transaction]:
 
 # ---- Money moved to a personal account ----------------------------------------------------------
 
+
 def own_names(db: Session) -> list[str]:
     """The names the household entered in Setup as its own, as the bank shows them."""
     setting = db.get(Setting, OWN_NAMES)
@@ -222,7 +280,8 @@ def own_names(db: Session) -> list[str]:
 
 def sort_personal(db: Session, rows: list[Transaction]) -> int:
     """Money going out to one of the household's own names goes to the personal-accounts category: a name
-    entered in Setup, wherever it appears in the description."""
+    entered in Setup, wherever it appears in the description.
+    """
     personal = db.query(Category).filter_by(name=PERSONAL_CATEGORY).first()
     if personal is None or personal.type not in _SPENDING:
         return 0
@@ -243,9 +302,11 @@ def sort_personal(db: Session, rows: list[Transaction]) -> int:
 
 # ---- Sure or doubtful ---------------------------------------------------------------------------
 
+
 def take_guess(tx: Transaction, guess, asked: list[str] = ()) -> None:
     """Put Claude's sorting on a payment: counted if it was sure, waiting with its options if not. At a
-    shop in `asked` (always ask) it waits however sure Claude was."""
+    shop in `asked` (always ask) it waits however sure Claude was.
+    """
     sure = guess.sure and not asks(tx.description, asked)
     tx.category = guess.category
     tx.category_id = guess.category.id
@@ -303,9 +364,11 @@ def judge_backlog(db: Session, limit: int = 100) -> dict:
 
 # ---- Questions ----------------------------------------------------------------------------------
 
+
 @dataclass
 class Group:
     """One shop's (or person's) waiting payments in one direction: what a single question is about."""
+
     pattern: str
     incoming: bool
     rows: list[Transaction] = field(default_factory=list)
@@ -317,7 +380,7 @@ class Group:
 
     @property
     def total_cents(self) -> int:
-        return money.to_cents(sum((t.amount for t in self.rows), Decimal("0")))
+        return money.to_cents(sum((t.amount for t in self.rows), Decimal(0)))
 
     @property
     def name(self) -> str:
@@ -328,7 +391,8 @@ class Group:
 def groups(db: Session, judged_only: bool = False, tried: frozenset[int] | set[int] = frozenset()) -> list[Group]:
     """Waiting payments by shop, the largest amounts first. A payment through a service that hides the
     shop, or at a shop marked always ask, is a group of its own. With judged_only, payments Claude has not looked at yet are left out,
-    except those it was asked about and gave no answer for (`tried`)."""
+    except those it was asked about and gave no answer for (`tried`).
+    """
     found: dict[str, Group] = {}
     asked = ask_shops(db)
     for tx in waiting(db):
@@ -343,12 +407,17 @@ def groups(db: Session, judged_only: bool = False, tried: frozenset[int] | set[i
 
 def option_out(category: Category, incoming: bool) -> dict:
     refund = incoming and category.type in _SPENDING
-    return {"category_id": category.id, "label": f"Refund: {category.name}" if refund else category.name, "refund": refund}
+    return {
+        "category_id": category.id,
+        "label": f"Refund: {category.name}" if refund else category.name,
+        "refund": refund,
+    }
 
 
 def options_for(db: Session, group: Group) -> list[dict]:
     """The likely categories for a group, most likely first: Claude's guess, what else it considered,
-    and for money coming back from a shop, what was bought there."""
+    and for money coming back from a shop, what was bought there.
+    """
     categories = {c.id: c for c in db.query(Category).all()}
     order: list[int] = []
     votes: dict[int, int] = {}
@@ -359,19 +428,31 @@ def options_for(db: Session, group: Group) -> list[dict]:
     for tx in group.rows:
         order += [cid for cid in (tx.ai_options or []) if isinstance(cid, int)]
     if asks(group.rows[0].description, ask_shops(db)):  # what the shop's earlier payments turned out to be
-        earlier = db.query(Transaction).filter(
-            Transaction.confirmed == True, Transaction.category_id != None,  # noqa: E711,E712
-            (Transaction.amount > 0) == group.incoming,
-        ).all()
+        earlier = (
+            db.query(Transaction)
+            .filter(
+                Transaction.confirmed.is_(True),
+                Transaction.category_id != None,  # noqa: E711
+                (Transaction.amount > 0) == group.incoming,
+            )
+            .all()
+        )
         before: dict[int, int] = {}
         for t in earlier:
             if fits(group.pattern, squeeze(t.description)):
                 before[t.category_id] = before.get(t.category_id, 0) + 1
         order += sorted(before, key=lambda cid: -before[cid])
     if group.incoming:
-        bought = db.query(Transaction).filter(
-            Transaction.amount < 0, Transaction.confirmed == True, Transaction.category_id != None,  # noqa: E711,E712
-        ).order_by(Transaction.date.desc()).all()
+        bought = (
+            db.query(Transaction)
+            .filter(
+                Transaction.amount < 0,
+                Transaction.confirmed.is_(True),
+                Transaction.category_id != None,  # noqa: E711
+            )
+            .order_by(Transaction.date.desc())
+            .all()
+        )
         order += [t.category_id for t in bought if fits(group.pattern, squeeze(t.description))]
     options = []
     for cid in dict.fromkeys(order):

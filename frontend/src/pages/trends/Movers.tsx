@@ -15,10 +15,13 @@ interface Props {
 export default function Movers({ month, summary, rows }: Props) {
   const months = earlierMonths(rows, month)
   const queries = useQueries({
-    queries: months.map(m => ({ queryKey: ['dashboard', m], queryFn: () => api.getDashboard(m) })),
+    queries: months.map((m) => ({ queryKey: ['dashboard', m], queryFn: () => api.getDashboard(m) })),
   })
-  if (months.length === 0 || queries.some(q => !q.data)) return null
-  const movers = findMovers(summary, queries.map(q => q.data as DashboardSummary))
+  if (months.length === 0 || queries.some((q) => !q.data)) return null
+  const movers = findMovers(
+    summary,
+    queries.map((q) => q.data as DashboardSummary),
+  )
   if (movers.length === 0) return null
 
   return (
@@ -30,15 +33,22 @@ export default function Movers({ month, summary, rows }: Props) {
           Against {months.length === 1 ? nameList(months) : `the average of ${nameList(months)}`}.
         </p>
         <ul className="trend-movers">
-          {movers.map(m => (
+          {movers.map((m) => (
             <li key={m.id}>
               <div className="mv-line">
                 <span className="mv-name">{m.name}</span>
-                <strong className="mv-d num">{m.delta < 0 ? '\u2212' : '+'}{formatEuros(Math.abs(m.delta))}</strong>
+                <strong className="mv-d num">
+                  {m.delta < 0 ? '\u2212' : '+'}
+                  {formatEuros(Math.abs(m.delta))}
+                </strong>
               </div>
               <div className="mv-line mv-quiet">
-                <span className="mv-sub">{formatEuros(m.now)} against {formatEuros(m.avg)} on average</span>
-                <span className="mv-p">{m.pct}% {m.delta < 0 ? 'below' : 'above'}</span>
+                <span className="mv-sub">
+                  {formatEuros(m.now)} against {formatEuros(m.avg)} on average
+                </span>
+                <span className="mv-p">
+                  {m.pct}% {m.delta < 0 ? 'below' : 'above'}
+                </span>
               </div>
             </li>
           ))}

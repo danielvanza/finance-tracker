@@ -3,6 +3,7 @@
 `uvicorn serve:app` with FRONTEND_DIST pointing at frontend/dist. The app has no sign-in of its own:
 bind it to loopback and put something in front that signs people in (see README, "Deployment").
 """
+
 import os
 from pathlib import Path
 

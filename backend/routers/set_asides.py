@@ -1,4 +1,5 @@
 """Set-asides: bills that do not come monthly. The sums are in set_asides.py."""
+
 from datetime import date
 
 from fastapi import APIRouter, Depends, HTTPException, Query
@@ -69,8 +70,11 @@ def create_set_aside(body: SetAsideIn, db: Session = Depends(get_db)):
     if due < now:
         raise HTTPException(422, "The month a bill is due cannot be in the past")
     bill = SetAside(
-        name=_name(body.name), amount=money.to_decimal(body.amount_cents), start_month=_first(now),
-        due_month=_first(due), every_months=body.every_months,
+        name=_name(body.name),
+        amount=money.to_decimal(body.amount_cents),
+        start_month=_first(now),
+        due_month=_first(due),
+        every_months=body.every_months,
     )
     db.add(bill)
     db.commit()
@@ -122,7 +126,9 @@ def pay_from_set_aside(bill_id: int, body: PaymentIn, db: Session = Depends(get_
     rest = set_asides.uncovered_cents(tx, spend_service.get_start_day(db))
     if rest > 0 and tx.category_id is None:
         db.rollback()
-        raise HTTPException(422, "Give that payment a category first: part of it was not set aside yet and counts as spending")
+        raise HTTPException(
+            422, "Give that payment a category first: part of it was not set aside yet and counts as spending"
+        )
     tx.confirmed = True
     db.commit()
     return set_asides.month_view(db)

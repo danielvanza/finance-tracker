@@ -1,7 +1,19 @@
-"""Small wording helpers for the chats: month names. (Spotting query text in the live log is botkit's.)"""
+"""Small wording helpers for the chats: month names. Spotting query text in the live log is botkit's."""
 
-_MONTHS = ("January", "February", "March", "April", "May", "June", "July", "August", "September", "October",
-           "November", "December")
+_MONTHS = (
+    "January",
+    "February",
+    "March",
+    "April",
+    "May",
+    "June",
+    "July",
+    "August",
+    "September",
+    "October",
+    "November",
+    "December",
+)
 
 
 def month_name(label: str) -> str:

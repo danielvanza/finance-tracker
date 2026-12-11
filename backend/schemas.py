@@ -1,8 +1,7 @@
-from decimal import Decimal
 from datetime import date
-from typing import Optional
+from decimal import Decimal
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator, AliasChoices
+from pydantic import AliasChoices, BaseModel, ConfigDict, Field, field_validator
 
 from money import to_cents, to_decimal
 
@@ -46,10 +45,12 @@ class ParsedTransactionOut(BaseModel):
     def _amount_to_cents(cls, v):
         return _as_cents(v)
 
+
 class ImportPreviewResponse(BaseModel):
     rows: list[ParsedTransactionOut]
     total: int
     duplicates: int
+
 
 class ImportConfirmResponse(BaseModel):
     imported: int
@@ -60,6 +61,7 @@ class ImportConfirmResponse(BaseModel):
     uncategorised: int
     notes_added: int = 0  # rows already in that got the bank's note they were imported without
 
+
 class SplitIn(BaseModel):
     category_id: int
     amount: Decimal = Field(validation_alias=AliasChoices("amount", "amount_cents"))
@@ -69,12 +71,13 @@ class SplitIn(BaseModel):
     def _maybe_cents(cls, v):
         return _as_euros(v)
 
+
 class SplitOut(BaseModel):
     model_config = ConfigDict(from_attributes=True, populate_by_name=True)
 
     id: int
-    category_id: Optional[int]
-    category_name: Optional[str]
+    category_id: int | None
+    category_name: str | None
     amount_cents: int = Field(
         validation_alias=AliasChoices("amount", "amount_cents"),
         serialization_alias="amount_cents",
@@ -93,6 +96,7 @@ class SplitOut(BaseModel):
     def _null_refund_inherits(cls, v):
         return v if isinstance(v, bool) else bool(v) if v is not None else False
 
+
 class TransactionOut(BaseModel):
     model_config = ConfigDict(from_attributes=True, populate_by_name=True)
 
@@ -104,14 +108,14 @@ class TransactionOut(BaseModel):
     )
     description: str
     source: str
-    category_id: Optional[int]
-    category_name: Optional[str]
+    category_id: int | None
+    category_name: str | None
     confirmed: bool
-    categorised_by: Optional[str]
-    ai_confidence: Optional[float]
+    categorised_by: str | None
+    ai_confidence: float | None
     is_refund: bool = False
-    set_aside_id: Optional[int] = None
-    set_aside_name: Optional[str] = None
+    set_aside_id: int | None = None
+    set_aside_name: str | None = None
     splits: list[SplitOut] = []
 
     @field_validator("amount_cents", mode="before")
@@ -119,12 +123,14 @@ class TransactionOut(BaseModel):
     def _amount_to_cents(cls, v):
         return _as_cents(v)
 
+
 class TransactionPatch(BaseModel):
-    category_id: Optional[int] = None
-    confirmed: Optional[bool] = None
-    is_refund: Optional[bool] = None
+    category_id: int | None = None
+    confirmed: bool | None = None
+    is_refund: bool | None = None
     # None = leave splits untouched; [] = unsplit; 2+ items = replace splits
-    splits: Optional[list[SplitIn]] = None
+    splits: list[SplitIn] | None = None
+
 
 class TransactionCreate(BaseModel):
     date: date
@@ -138,6 +144,7 @@ class TransactionCreate(BaseModel):
     def _maybe_cents(cls, v):
         return _as_euros(v)
 
+
 class CategoryOut(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
@@ -146,13 +153,16 @@ class CategoryOut(BaseModel):
     type: str
     sort_order: int
 
+
 class CategoryCreate(BaseModel):
     name: str
     type: str
-    sort_order: Optional[int] = None
+    sort_order: int | None = None
+
 
 class CategoryReorder(BaseModel):
     category_ids: list[int]
+
 
 class BudgetRow(BaseModel):
     model_config = ConfigDict(from_attributes=True, populate_by_name=True)
@@ -160,12 +170,12 @@ class BudgetRow(BaseModel):
     id: int
     category_id: int
     category_name: str
-    month: Optional[date]
+    month: date | None
     planned_amount_cents: int = Field(
         validation_alias=AliasChoices("planned_amount", "planned_amount_cents"),
         serialization_alias="planned_amount_cents",
     )
-    actual_amount_cents: Optional[int] = Field(
+    actual_amount_cents: int | None = Field(
         default=None,
         validation_alias=AliasChoices("actual_amount", "actual_amount_cents"),
         serialization_alias="actual_amount_cents",
@@ -181,15 +191,15 @@ class BudgetRow(BaseModel):
     def _actual_to_cents(cls, v):
         return _as_cents_or_none(v)
 
+
 class BudgetPatch(BaseModel):
-    planned_amount: Decimal = Field(
-        validation_alias=AliasChoices("planned_amount", "planned_amount_cents")
-    )
+    planned_amount: Decimal = Field(validation_alias=AliasChoices("planned_amount", "planned_amount_cents"))
 
     @field_validator("planned_amount", mode="before")
     @classmethod
     def _maybe_cents(cls, v):
         return _as_euros(v)
+
 
 class RuleOut(BaseModel):
     model_config = ConfigDict(from_attributes=True)
@@ -199,21 +209,25 @@ class RuleOut(BaseModel):
     category_id: int
     category_name: str
 
+
 class RuleCreate(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     pattern: str
     category_id: int
 
+
 class RuleUpdate(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
-    pattern: Optional[str] = None
-    category_id: Optional[int] = None
+    pattern: str | None = None
+    category_id: int | None = None
+
 
 class SettingOut(BaseModel):
     key: str
     value: str
+
 
 class SettingPatch(BaseModel):
     value: str

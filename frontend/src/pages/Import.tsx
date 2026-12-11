@@ -70,9 +70,21 @@ export default function Import() {
   useEffect(() => {
     let depth = 0
     const hasFile = (e: DragEvent) => !!e.dataTransfer?.types.includes('Files')
-    const enter = (e: DragEvent) => { if (hasFile(e)) { depth++; setDragOver(true) } }
-    const over = (e: DragEvent) => { if (hasFile(e)) e.preventDefault() }
-    const leave = (e: DragEvent) => { if (hasFile(e) && --depth <= 0) { depth = 0; setDragOver(false) } }
+    const enter = (e: DragEvent) => {
+      if (hasFile(e)) {
+        depth++
+        setDragOver(true)
+      }
+    }
+    const over = (e: DragEvent) => {
+      if (hasFile(e)) e.preventDefault()
+    }
+    const leave = (e: DragEvent) => {
+      if (hasFile(e) && --depth <= 0) {
+        depth = 0
+        setDragOver(false)
+      }
+    }
     const drop = (e: DragEvent) => {
       if (!hasFile(e)) return
       e.preventDefault()
@@ -116,7 +128,7 @@ export default function Import() {
       const data = await api.confirmImport(file)
       // The freshness lines and Month read the pace; make them current.
       void qc.invalidateQueries({ queryKey: ['pace'] })
-      setImported(list => [...list, source])
+      setImported((list) => [...list, source])
       setResult({ data, bank: source })
       setPreview(null)
       setFile(null)
@@ -157,13 +169,17 @@ export default function Import() {
               <label htmlFor="csv-file">Choose the ING file</label>
             </h2>
             <p className="import-hint">
-              Export it from ING's website or app first, as a CSV file. English and Dutch exports both work.
-              {pace?.newest_bank_date && <> Bank data runs to <strong className="num">{dayLabel(pace.newest_bank_date)}</strong>; rows already in are skipped.</>}
+              Export it from ING&apos;s website or app first, as a CSV file. English and Dutch exports both work.
+              {pace?.newest_bank_date && (
+                <>
+                  {' '}
+                  Bank data runs to <strong className="num">{dayLabel(pace.newest_bank_date)}</strong>; rows already in
+                  are skipped.
+                </>
+              )}
             </p>
 
-            <div
-              className={`well import-drop${dragOver ? ' is-over' : ''}`}
-            >
+            <div className={`well import-drop${dragOver ? ' is-over' : ''}`}>
               {file ? (
                 <>
                   <FileText size={20} aria-hidden="true" />
@@ -185,7 +201,7 @@ export default function Import() {
                 className="import-file"
                 type="file"
                 accept=".csv"
-                onChange={e => choose(e.target.files?.[0] ?? null)}
+                onChange={(e) => choose(e.target.files?.[0] ?? null)}
               />
             </div>
 
@@ -229,7 +245,10 @@ export default function Import() {
           busy={busy === 'confirm'}
           loading={loading}
           onConfirm={handleConfirm}
-          onAnother={() => { choose(null); fileInput.current?.focus() }}
+          onAnother={() => {
+            choose(null)
+            fileInput.current?.focus()
+          }}
         />
       )}
 

@@ -16,12 +16,21 @@ const KINDS = [
 ] as const
 
 /** A group's figures for the heading: spent against planned, and its share of the month's income against the aim. */
-export type KindFigures = Record<(typeof KINDS)[number]['type'], { actual: number; plan: number; incomePct: number | null; aim: number }>
+export type KindFigures = Record<
+  (typeof KINDS)[number]['type'],
+  { actual: number; plan: number; incomePct: number | null; aim: number }
+>
 
 const share = (actual: number, planned: number) => (planned > 0 ? actual / planned : actual > 0 ? Infinity : 0)
 const percent = (actual: number, planned: number) => Math.max(0, Math.min(100, share(actual, planned) * 100))
 
-function Detail({ row, month, isCurrent, categories, onError }: {
+function Detail({
+  row,
+  month,
+  isCurrent,
+  categories,
+  onError,
+}: {
   row: BudgetRow
   month: string
   isCurrent: boolean
@@ -61,39 +70,44 @@ function Detail({ row, month, isCurrent, categories, onError }: {
       qc.invalidateQueries({ queryKey: ['rules'] })
       refresh()
     },
-    onError: e => onError(describeApiError(e)),
+    onError: (e) => onError(describeApiError(e)),
   })
 
-  const choices = categories.filter(c => c.type !== 'income')
+  const choices = categories.filter((c) => c.type !== 'income')
 
   return (
     <div className="well cat-detail">
       <div className="cat-fields">
         <div className="form-row">
-          <label className="lab" htmlFor={`plan-${row.id}`}>Planned</label>
+          <label className="lab" htmlFor={`plan-${row.id}`}>
+            Planned
+          </label>
           <input
             id={`plan-${row.id}`}
             className="field field-num"
             inputMode="decimal"
             value={plan}
-            onChange={e => setPlan(e.target.value)}
+            onChange={(e) => setPlan(e.target.value)}
             onBlur={savePlan}
-            onKeyDown={e => e.key === 'Enter' && e.currentTarget.blur()}
+            onKeyDown={(e) => e.key === 'Enter' && e.currentTarget.blur()}
           />
         </div>
       </div>
       <div>
         {isLoading && <span className="skeleton cat-skel" />}
         {!isLoading && txs.length === 0 && <p className="muted">No confirmed transactions this month.</p>}
-        {txs.map(tx => (
+        {txs.map((tx) => (
           <div className="cat-tx" key={tx.id}>
             <time dateTime={tx.date}>{dayLabel(tx.date)}</time>
             <span>{tx.description}</span>
-            <span className="num">{tx.amount_cents < 0 ? '-' : '+'}{formatCents(Math.abs(tx.amount_cents))}</span>
+            <span className="num">
+              {tx.amount_cents < 0 ? '-' : '+'}
+              {formatCents(Math.abs(tx.amount_cents))}
+            </span>
             <CategorySelect
               categories={choices}
               value={tx.category_id}
-              onChange={id => recategorise.mutate({ txId: tx.id, categoryId: id })}
+              onChange={(id) => recategorise.mutate({ txId: tx.id, categoryId: id })}
               compact
             />
           </div>
@@ -118,7 +132,17 @@ const byShare = (a: BudgetRow, b: BudgetRow) =>
  * it sorts again when the row closes (and the page starts fresh when the month changes).
  * `payments` (per category, null when the month is not known) and `elapsed` (share of the month gone) add a word to some rows.
  */
-export default function Categories({ rows, month, isCurrent, categories, todayPct, kinds, payments, elapsed, onError }: {
+export default function Categories({
+  rows,
+  month,
+  isCurrent,
+  categories,
+  todayPct,
+  kinds,
+  payments,
+  elapsed,
+  onError,
+}: {
   rows: BudgetRow[]
   month: string
   /** The month shown is the current financial month. */
@@ -145,26 +169,40 @@ export default function Categories({ rows, month, isCurrent, categories, todayPc
     setOpen(id)
   }
   const order = (a: BudgetRow, b: BudgetRow) =>
-    frozen ? (frozen.get(a.category_id) ?? Infinity) - (frozen.get(b.category_id) ?? Infinity) || byShare(a, b) : byShare(a, b)
+    frozen
+      ? (frozen.get(a.category_id) ?? Infinity) - (frozen.get(b.category_id) ?? Infinity) || byShare(a, b)
+      : byShare(a, b)
 
   const renderRow = (row: BudgetRow) => {
     const actual = row.actual_amount_cents ?? 0
     const isOpen = open === row.category_id
     const over = actual > row.planned_amount_cents
-    const status = payments ? categoryStatus(actual, row.planned_amount_cents, payments[row.category_id] ?? 0, elapsed) : null
+    const status = payments
+      ? categoryStatus(actual, row.planned_amount_cents, payments[row.category_id] ?? 0, elapsed)
+      : null
     return (
       <li className="cat" key={row.id}>
-        <button
-          type="button"
-          className="cat-row"
-          aria-expanded={isOpen}
-          onClick={() => toggle(row.category_id)}
-        >
+        <button type="button" className="cat-row" aria-expanded={isOpen} onClick={() => toggle(row.category_id)}>
           <span className="cat-name">{row.category_name}</span>
           <span className="cat-amount num">
-            {over
-              ? <>{formatEuros(actual - row.planned_amount_cents)} over<small> · {formatEuros(actual)} of {formatEuros(row.planned_amount_cents)}</small></>
-              : <>{formatEuros(actual)}<small> of {formatEuros(row.planned_amount_cents)}{status?.kind === 'paid' && ' · paid'}</small></>}
+            {over ? (
+              <>
+                {formatEuros(actual - row.planned_amount_cents)} over
+                <small>
+                  {' '}
+                  · {formatEuros(actual)} of {formatEuros(row.planned_amount_cents)}
+                </small>
+              </>
+            ) : (
+              <>
+                {formatEuros(actual)}
+                <small>
+                  {' '}
+                  of {formatEuros(row.planned_amount_cents)}
+                  {status?.kind === 'paid' && ' · paid'}
+                </small>
+              </>
+            )}
           </span>
           {row.planned_amount_cents > 0 && (
             <span className="meter" aria-hidden="true">
@@ -173,7 +211,9 @@ export default function Categories({ rows, month, isCurrent, categories, todayPc
             </span>
           )}
           {status?.kind === 'ahead' && (
-            <span className="cat-note">On course for about {formatEuros(status.endCents)}, {formatEuros(status.overCents)} over</span>
+            <span className="cat-note">
+              On course for about {formatEuros(status.endCents)}, {formatEuros(status.overCents)} over
+            </span>
           )}
         </button>
         {isOpen && <Detail row={row} month={month} isCurrent={isCurrent} categories={categories} onError={onError} />}
@@ -183,13 +223,13 @@ export default function Categories({ rows, month, isCurrent, categories, todayPc
 
   return (
     <div className="cat-groups">
-      {KINDS.map(kind => {
-        const group = rows.filter(r => r.category_type === kind.type).sort(order)
+      {KINDS.map((kind) => {
+        const group = rows.filter((r) => r.category_type === kind.type).sort(order)
         if (group.length === 0) return null
         // Rows with nothing spent fold into one line at the end of the group (two or more; one row costs no space).
-        const untouched = group.filter(r => (r.actual_amount_cents ?? 0) === 0)
+        const untouched = group.filter((r) => (r.actual_amount_cents ?? 0) === 0)
         const fold = untouched.length >= 2
-        const shown = fold ? group.filter(r => !untouched.includes(r)) : group
+        const shown = fold ? group.filter((r) => !untouched.includes(r)) : group
         const figures = kinds?.[kind.type]
         return (
           <section className="panel cat-group" key={kind.type} aria-label={kind.label}>
@@ -198,7 +238,12 @@ export default function Categories({ rows, month, isCurrent, categories, todayPc
               <>
                 <p className="kh-fig">
                   {formatEuros(figures.actual)} of {formatEuros(figures.plan)}
-                  {figures.incomePct !== null && <span className="kind-share"> · {figures.incomePct}% of income, aim {figures.aim}%</span>}
+                  {figures.incomePct !== null && (
+                    <span className="kind-share">
+                      {' '}
+                      · {figures.incomePct}% of income, aim {figures.aim}%
+                    </span>
+                  )}
                 </p>
                 <span className="meter kh-meter" aria-hidden="true">
                   <i style={{ width: `${percent(figures.actual, figures.plan)}%` }} />
@@ -206,14 +251,14 @@ export default function Categories({ rows, month, isCurrent, categories, todayPc
                 </span>
               </>
             )}
-            {shown.length > 0 && <ul>{shown.map(renderRow)}</ul>}
+            {shown.length > 0 && <ul>{shown.map((row) => renderRow(row))}</ul>}
             {fold && (
-              <details className="untouched" open={untouched.some(r => r.category_id === open) || undefined}>
+              <details className="untouched" open={untouched.some((r) => r.category_id === open) || undefined}>
                 <summary>
                   {untouched.length} untouched
                   <small>{formatEuros(untouched.reduce((sum, r) => sum + r.planned_amount_cents, 0))} planned</small>
                 </summary>
-                <ul>{untouched.map(renderRow)}</ul>
+                <ul>{untouched.map((row) => renderRow(row))}</ul>
               </details>
             )}
           </section>

@@ -39,9 +39,9 @@ export default function AddTransactionModal({ categories, onClose, onSaved }: Pr
   const [saving, setSaving] = useState(false)
 
   const kindCategories = (k: Kind) => {
-    if (k === 'income') return categories.filter(c => c.type === 'income')
-    if (k === 'transfer') return categories.filter(c => c.type === 'exclude')
-    return categories.filter(c => ['needs', 'wants', 'savings'].includes(c.type))
+    if (k === 'income') return categories.filter((c) => c.type === 'income')
+    if (k === 'transfer') return categories.filter((c) => c.type === 'exclude')
+    return categories.filter((c) => ['needs', 'wants', 'savings'].includes(c.type))
   }
 
   const changeKind = (k: Kind) => {
@@ -53,14 +53,25 @@ export default function AddTransactionModal({ categories, onClose, onSaved }: Pr
 
   const handleSave = async (another = false) => {
     setError('')
-    if (!description.trim()) { setError('Description is required'); return }
-    if (!parsedCents || parsedCents <= 0) { setError('Enter a positive amount'); return }
+    if (!description.trim()) {
+      setError('Description is required')
+      return
+    }
+    if (!parsedCents || parsedCents <= 0) {
+      setError('Enter a positive amount')
+      return
+    }
     setSaving(true)
     try {
-      if (categoryId == null) { setError('Pick a category'); setSaving(false); return }
+      if (categoryId == null) {
+        setError('Pick a category')
+        setSaving(false)
+        return
+      }
       const sign = kind === 'expense' || (kind === 'transfer' && transferOut) ? -1 : 1
       await api.createTransaction({
-        date, description: description.trim(),
+        date,
+        description: description.trim(),
         amount_cents: parsedCents * sign,
         category_id: categoryId,
         is_refund: kind === 'refund',
@@ -71,7 +82,7 @@ export default function AddTransactionModal({ categories, onClose, onSaved }: Pr
         setAmount('')
         setDescription('')
         setSaving(false)
-        document.getElementById('add-tx-description')?.focus()
+        document.querySelector<HTMLElement>('#add-tx-description')?.focus()
       } else {
         onClose()
       }
@@ -92,7 +103,7 @@ export default function AddTransactionModal({ categories, onClose, onSaved }: Pr
 
   return (
     <div className="scrim" onClick={onClose}>
-      <div className="sheet" onClick={e => e.stopPropagation()} onKeyDown={onKeyDown}>
+      <div className="sheet" onClick={(e) => e.stopPropagation()} onKeyDown={onKeyDown}>
         <div className="tx-sheet-head">
           <h2>Add transaction</h2>
           <button type="button" className="tx-close" onClick={onClose} aria-label="Close">
@@ -103,26 +114,43 @@ export default function AddTransactionModal({ categories, onClose, onSaved }: Pr
         <div className="tx-form">
           <div className="tx-form-two">
             <div className="form-row">
-              <label className="lab" htmlFor="add-tx-date">Date</label>
-              <input id="add-tx-date" className="field" type="date" value={date} onChange={e => setDate(e.target.value)} />
+              <label className="lab" htmlFor="add-tx-date">
+                Date
+              </label>
+              <input
+                id="add-tx-date"
+                className="field"
+                type="date"
+                value={date}
+                onChange={(e) => setDate(e.target.value)}
+              />
             </div>
             <div className="form-row">
-              <label className="lab" htmlFor="add-tx-amount">Amount (€)</label>
+              <label className="lab" htmlFor="add-tx-amount">
+                Amount (€)
+              </label>
               <input
                 id="add-tx-amount"
                 className="field field-num"
-                type="number" min="0.01" step="0.01" placeholder="0.00"
-                value={amount} onChange={e => setAmount(e.target.value)}
+                type="number"
+                min="0.01"
+                step="0.01"
+                placeholder="0.00"
+                value={amount}
+                onChange={(e) => setAmount(e.target.value)}
               />
             </div>
           </div>
 
           <div className="form-row">
-            <label className="lab" htmlFor="add-tx-description">Description</label>
+            <label className="lab" htmlFor="add-tx-description">
+              Description
+            </label>
             <input
               id="add-tx-description"
               className="field"
-              value={description} onChange={e => setDescription(e.target.value)}
+              value={description}
+              onChange={(e) => setDescription(e.target.value)}
               placeholder="e.g. Cash groceries"
             />
           </div>
@@ -130,7 +158,7 @@ export default function AddTransactionModal({ categories, onClose, onSaved }: Pr
           <div className="form-row">
             <span className="lab">Type</span>
             <div className="seg seg-fill">
-              {(Object.keys(KIND_LABELS) as Kind[]).map(k => (
+              {(Object.keys(KIND_LABELS) as Kind[]).map((k) => (
                 <button key={k} type="button" aria-pressed={kind === k} onClick={() => changeKind(k)}>
                   {KIND_LABELS[k]}
                 </button>
@@ -141,8 +169,13 @@ export default function AddTransactionModal({ categories, onClose, onSaved }: Pr
             <div className="form-row">
               <span className="lab">Direction</span>
               <div className="seg seg-fill">
-                {[true, false].map(out => (
-                  <button key={String(out)} type="button" aria-pressed={transferOut === out} onClick={() => setTransferOut(out)}>
+                {[true, false].map((out) => (
+                  <button
+                    key={String(out)}
+                    type="button"
+                    aria-pressed={transferOut === out}
+                    onClick={() => setTransferOut(out)}
+                  >
                     {out ? 'Money out (−)' : 'Money in (+)'}
                   </button>
                 ))}
@@ -151,22 +184,33 @@ export default function AddTransactionModal({ categories, onClose, onSaved }: Pr
           )}
           <div className="form-row">
             <span className="lab">Category</span>
-            <CategorySelect
-              categories={kindCategories(kind)}
-              value={categoryId}
-              onChange={setCategoryId}
-            />
+            <CategorySelect categories={kindCategories(kind)} value={categoryId} onChange={setCategoryId} />
           </div>
         </div>
 
-        {error && <p role="alert" className="tx-error">{error}</p>}
+        {error && (
+          <p role="alert" className="tx-error">
+            {error}
+          </p>
+        )}
 
-        <p className="tx-hint tx-keys">Press <kbd className="kbd">Enter</kbd> to add</p>
+        <p className="tx-hint tx-keys">
+          Press <kbd className="kbd">Enter</kbd> to add
+        </p>
 
         <div className="sheet-actions">
-          <button type="button" className="btn" onClick={onClose}>Cancel</button>
-          <button type="button" className="btn" onClick={() => handleSave(true)} disabled={saving}>Save and add another</button>
-          <button type="button" className="btn btn-primary tx-sheet-main" onClick={() => handleSave()} disabled={saving}>
+          <button type="button" className="btn" onClick={onClose}>
+            Cancel
+          </button>
+          <button type="button" className="btn" onClick={() => handleSave(true)} disabled={saving}>
+            Save and add another
+          </button>
+          <button
+            type="button"
+            className="btn btn-primary tx-sheet-main"
+            onClick={() => handleSave()}
+            disabled={saving}
+          >
             {saving ? 'Saving…' : 'Add transaction'}
           </button>
         </div>

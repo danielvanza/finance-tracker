@@ -1,24 +1,44 @@
-from datetime import datetime, timezone
-from sqlalchemy import Column, Integer, String, Text, JSON, LargeBinary, DateTime, Index, Numeric, Date, Boolean, Float, ForeignKey, UniqueConstraint, Enum as SAEnum
-from sqlalchemy.orm import relationship
-from db import Base
 import enum
 
-class CategoryType(str, enum.Enum):
+from sqlalchemy import (
+    JSON,
+    Boolean,
+    Column,
+    Date,
+    DateTime,
+    Float,
+    ForeignKey,
+    Integer,
+    LargeBinary,
+    Numeric,
+    String,
+    Text,
+    UniqueConstraint,
+)
+from sqlalchemy import Enum as SAEnum
+from sqlalchemy.orm import relationship
+
+from db import Base
+
+
+class CategoryType(enum.StrEnum):
     needs = "needs"
     wants = "wants"
     savings = "savings"
     income = "income"
     exclude = "exclude"
 
-class TransactionSource(str, enum.Enum):
+
+class TransactionSource(enum.StrEnum):
     ing = "ing"
     manual = "manual"
 
-class CategorisedBy(str, enum.Enum):
+
+class CategorisedBy(enum.StrEnum):
     rule = "rule"
     ai = "ai"
     manual = "manual"
+
 
 class Category(Base):
     __tablename__ = "categories"
@@ -29,6 +49,7 @@ class Category(Base):
     transactions = relationship("Transaction", back_populates="category")
     rules = relationship("Rule", back_populates="category")
     budgets = relationship("Budget", back_populates="category")
+
 
 class Transaction(Base):
     __tablename__ = "transactions"
@@ -63,12 +84,11 @@ class Transaction(Base):
     )
     set_aside = relationship("SetAside", back_populates="payments")
 
+
 class TransactionSplit(Base):
     __tablename__ = "transaction_splits"
     id = Column(Integer, primary_key=True)
-    transaction_id = Column(
-        Integer, ForeignKey("transactions.id", ondelete="CASCADE"), nullable=False
-    )
+    transaction_id = Column(Integer, ForeignKey("transactions.id", ondelete="CASCADE"), nullable=False)
     category_id = Column(Integer, ForeignKey("categories.id", ondelete="SET NULL"), nullable=True)
     amount = Column(Numeric(12, 2), nullable=False)
     # v2: BOOLEAN NULL — NULL means inherit parent transaction.is_refund
@@ -78,8 +98,10 @@ class TransactionSplit(Base):
     transaction = relationship("Transaction", back_populates="splits")
     category = relationship("Category")
 
+
 class SetAside(Base):
     """A bill that does not come monthly, spread over the months before it is due."""
+
     __tablename__ = "set_asides"
     id = Column(Integer, primary_key=True)
     name = Column(String, nullable=False)
@@ -92,19 +114,23 @@ class SetAside(Base):
 
 class AskShop(Base):
     """A shop whose payments differ every time (a shop that sells a bit of everything): never sorted by
-    itself, never remembered as a rule, each payment asked about on its own."""
+    itself, never remembered as a rule, each payment asked about on its own.
+    """
+
     __tablename__ = "ask_shops"
     pattern = Column(String, primary_key=True)  # as guesses.shop_pattern gives it
 
 
 class IgnoredBill(Base):
     """A repeating payment a person said is not a fixed bill, by its recurring key."""
+
     __tablename__ = "ignored_bills"
     key = Column(String, primary_key=True)
 
 
 class AddedBill(Base):
     """A fixed bill a person added because the app did not find it in the payments (routers/recurring.py)."""
+
     __tablename__ = "added_bills"
     id = Column(Integer, primary_key=True)
     name = Column(String, nullable=False)
@@ -119,6 +145,7 @@ class AddedBill(Base):
 
 class BillChange(Base):
     """A person's correction to a fixed bill the app found: its amount and/or its day, by its recurring key."""
+
     __tablename__ = "bill_changes"
     key = Column(String, primary_key=True)
     amount = Column(Numeric(12, 2), nullable=True)  # NULL: the amount the payments show
@@ -132,6 +159,7 @@ class Rule(Base):
     category_id = Column(Integer, ForeignKey("categories.id", ondelete="CASCADE"), nullable=False)
     category = relationship("Category", back_populates="rules")
 
+
 class Budget(Base):
     __tablename__ = "budgets"
     id = Column(Integer, primary_key=True)
@@ -141,6 +169,7 @@ class Budget(Base):
     __table_args__ = (UniqueConstraint("category_id", "month"),)
     category = relationship("Category", back_populates="budgets")
 
+
 class Setting(Base):
     __tablename__ = "settings"
     key = Column(String(100), primary_key=True)
@@ -149,7 +178,9 @@ class Setting(Base):
 
 class MonthStart(Base):
     """The date one financial month begins, when it is not the usual start day (a salary that came early).
-    `year`/`month` is the month's label, as everywhere else."""
+    `year`/`month` is the month's label, as everywhere else.
+    """
+
     __tablename__ = "month_starts"
     year = Column(Integer, primary_key=True)
     month = Column(Integer, primary_key=True)
@@ -158,7 +189,9 @@ class MonthStart(Base):
 
 class RemovedBankRow(Base):
     """An imported bank row a person had removed (a duplicate, a wrong row). A later import of the same
-    file counts it as already here, so it does not come back. Undoing the removal drops this row."""
+    file counts it as already here, so it does not come back. Undoing the removal drops this row.
+    """
+
     __tablename__ = "removed_bank_rows"
     import_hash = Column(String, primary_key=True)  # the removed row's import_hash
     date = Column(Date, nullable=False)
@@ -169,7 +202,9 @@ class RemovedBankRow(Base):
 class AppliedChange(Base):
     """What an applied chat card changed, so it can be undone: for each row it touched in
     `assistant.actions._TABLES`, the row before and after (`rows`: [{table, key, before, after}], None for a
-    row that was not there)."""
+    row that was not there).
+    """
+
     __tablename__ = "applied_changes"
     id = Column(Integer, primary_key=True)
     card_id = Column(Integer, nullable=False, unique=True)  # the bot kit's card id
@@ -183,7 +218,9 @@ class Reminder(Base):
     """A message the household asked the chat to send to the group at a time (reminders.py).
 
     Times are the household's local time (clock.now). `next_at` is when it goes out next, empty once a reminder that
-    does not repeat has been sent. `anchor_at` is the time as asked for, which a repeating one is counted from."""
+    does not repeat has been sent. `anchor_at` is the time as asked for, which a repeating one is counted from.
+    """
+
     __tablename__ = "reminders"
     id = Column(Integer, primary_key=True)
     text = Column(String, nullable=False)
@@ -196,6 +233,7 @@ class Reminder(Base):
 
 class Export(Base):
     """A file made in the chat (a spreadsheet of what was asked for), kept 30 days so its link keeps working."""
+
     __tablename__ = "exports"
     id = Column(Integer, primary_key=True)
     filename = Column(String, nullable=False)

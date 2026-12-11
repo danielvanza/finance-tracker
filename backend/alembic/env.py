@@ -20,10 +20,10 @@ if BACKEND_DIR not in sys.path:
 
 load_dotenv()
 
+from alembic import context  # noqa: E402
+
 import models  # noqa: E402,F401 — registers every model on Base.metadata
 from db import Base  # noqa: E402
-
-from alembic import context  # noqa: E402
 
 DATABASE_URL = os.getenv("DATABASE_URL", "sqlite:///./data/finance.db")
 

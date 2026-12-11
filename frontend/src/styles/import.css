@@ -39,7 +39,10 @@
   text-align: center;
   color: var(--quiet);
   border: 1.5px dashed var(--hair);
-  transition: transform var(--press-out), box-shadow var(--press-out), background-color var(--press-out);
+  transition:
+    transform var(--press-out),
+    box-shadow var(--press-out),
+    background-color var(--press-out);
 }
 
 /* The upload mark is the tappable thing: a soft green disc, the accent glyph. */
@@ -74,7 +77,10 @@
   background: var(--press-tint);
   box-shadow: var(--press-held);
   transform: scale(0.99);
-  transition: transform var(--press-in), box-shadow var(--press-in), background-color var(--press-in);
+  transition:
+    transform var(--press-in),
+    box-shadow var(--press-in),
+    background-color var(--press-in);
 }
 
 /* A file dragged anywhere over the page marks the well it will land in. */
@@ -488,15 +494,30 @@
 
   .import-table > tbody > tr {
     grid-template-columns: 1fr auto;
-    grid-template-areas: "desc amount" "date date";
+    grid-template-areas: 'desc amount' 'date date';
     gap: 2px 10px;
     padding: 8px 0.5rem;
     border-top: 1px solid var(--line);
   }
-  .import-table > tbody > tr:first-child { border-top: 0; }
-  .import-table > tbody > tr > td { border-top: 0; }
-  .import-table > tbody > tr > td:nth-child(1) { grid-area: date; }
-  .import-table > tbody > tr > td:nth-child(2) { grid-area: desc; overflow-wrap: anywhere; }
-  .import-table > tbody > tr > td:nth-child(3) { grid-area: amount; align-self: start; }
-  .import-table > tbody > tr > td:nth-child(1) { font-size: 0.8rem; color: var(--quiet); }
+  .import-table > tbody > tr:first-child {
+    border-top: 0;
+  }
+  .import-table > tbody > tr > td {
+    border-top: 0;
+  }
+  .import-table > tbody > tr > td:nth-child(1) {
+    grid-area: date;
+  }
+  .import-table > tbody > tr > td:nth-child(2) {
+    grid-area: desc;
+    overflow-wrap: anywhere;
+  }
+  .import-table > tbody > tr > td:nth-child(3) {
+    grid-area: amount;
+    align-self: start;
+  }
+  .import-table > tbody > tr > td:nth-child(1) {
+    font-size: 0.8rem;
+    color: var(--quiet);
+  }
 }

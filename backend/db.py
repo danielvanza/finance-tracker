@@ -1,10 +1,10 @@
+import os
 from pathlib import Path
 
 from alembic import command
 from alembic.config import Config
 from sqlalchemy import create_engine
 from sqlalchemy.orm import DeclarativeBase, sessionmaker
-import os
 
 DATABASE_URL = os.getenv("DATABASE_URL", "sqlite:///./data/finance.db")
 
@@ -12,13 +12,13 @@ DATABASE_URL = os.getenv("DATABASE_URL", "sqlite:///./data/finance.db")
 # first connect (pytest collection dies on new checkouts). Create the parent
 # directory up front; skip the pure-memory forms.
 if DATABASE_URL.startswith("sqlite:///"):  # excludes bare "sqlite://" memory form
-    db_file = DATABASE_URL[len("sqlite:///"):]  # keeps leading "/" for absolute URLs
-    db_dir = os.path.dirname(db_file)
-    if db_file != ":memory:" and db_dir:
-        os.makedirs(db_dir, exist_ok=True)
+    db_file = DATABASE_URL[len("sqlite:///") :]  # keeps leading "/" for absolute URLs
+    if db_file != ":memory:":
+        Path(db_file).parent.mkdir(parents=True, exist_ok=True)
 
 engine = create_engine(DATABASE_URL, connect_args={"check_same_thread": False})
 SessionLocal = sessionmaker(bind=engine, autoflush=False, autocommit=False)
+
 
 class Base(DeclarativeBase):
     pass
@@ -34,10 +34,11 @@ def bot_store_path(database_file: str | None = None) -> Path:
     if explicit:
         return Path(explicit)
     if database_file is None and DATABASE_URL.startswith("sqlite:///"):
-        database_file = DATABASE_URL[len("sqlite:///"):]
+        database_file = DATABASE_URL[len("sqlite:///") :]
     if not database_file or database_file == ":memory:":
         return Path("data") / "bot.db"
     return Path(database_file).parent / "bot.db"
+
 
 def run_migrations() -> None:
     """Bring the database up to the current schema via Alembic.
@@ -53,6 +54,7 @@ def run_migrations() -> None:
     cfg = Config(str(backend_dir / "alembic.ini"))
     cfg.set_main_option("script_location", str(backend_dir / "alembic"))
     command.upgrade(cfg, "head")
+
 
 def get_db():
     db = SessionLocal()

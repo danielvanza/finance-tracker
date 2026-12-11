@@ -4,16 +4,19 @@ An action runs the same router code as the app. A preview runs it inside a datab
 compares the tables before and after, and rolls back, so the card shows what would really happen.
 Applying runs it again and commits only if the outcome still matches what the person saw.
 """
+
 import enum
 import json
+from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import date, datetime, time
 from decimal import ROUND_HALF_UP, Decimal
-from typing import Any, Callable
+from typing import Any
 
 from fastapi import HTTPException
 from pydantic import ValidationError
-from sqlalchemy import Date, DateTime, Float, Numeric, select, text as sql
+from sqlalchemy import Date, DateTime, Float, Numeric, select
+from sqlalchemy import text as sql
 from sqlalchemy.orm import Session
 
 import clock
@@ -23,10 +26,23 @@ import money
 import reminders
 import runtime_settings
 import spend_service
-from financial_month import label_month_for_date
+from financial_month import label_month_for_date, parse_month
 from models import (
-    AddedBill, AppliedChange, AskShop, BillChange, Budget, Category, CategoryType, IgnoredBill, Reminder,
-    RemovedBankRow, Rule, SetAside, Setting, Transaction, TransactionSplit,
+    AddedBill,
+    AppliedChange,
+    AskShop,
+    BillChange,
+    Budget,
+    Category,
+    CategoryType,
+    IgnoredBill,
+    Reminder,
+    RemovedBankRow,
+    Rule,
+    SetAside,
+    Setting,
+    Transaction,
+    TransactionSplit,
 )
 from routers import budget as budget_router
 from routers import categories as categories_router
@@ -36,19 +52,48 @@ from routers import rules as rules_router
 from routers import set_asides as set_asides_router
 from routers import settings as settings_router
 from routers import transactions as transactions_router
-from schemas import BudgetPatch, CategoryCreate, CategoryReorder, RuleCreate, RuleUpdate, SettingPatch, TransactionCreate
+from schemas import (
+    BudgetPatch,
+    CategoryCreate,
+    CategoryReorder,
+    RuleCreate,
+    RuleUpdate,
+    SettingPatch,
+    TransactionCreate,
+)
 
 _NOTHING = "—"
 _MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
 _LONG_MONTHS = [
-    "January", "February", "March", "April", "May", "June", "July", "August", "September",
-    "October", "November", "December",
+    "January",
+    "February",
+    "March",
+    "April",
+    "May",
+    "June",
+    "July",
+    "August",
+    "September",
+    "October",
+    "November",
+    "December",
 ]
 _TYPES_WITH_BUDGET = ("needs", "wants", "savings")
 MAX_BATCH = 500
 _TABLES = (
-    Transaction, TransactionSplit, Category, Rule, AskShop, Budget, SetAside, IgnoredBill, AddedBill, BillChange,
-    Setting, RemovedBankRow, Reminder,
+    Transaction,
+    TransactionSplit,
+    Category,
+    Rule,
+    AskShop,
+    Budget,
+    SetAside,
+    IgnoredBill,
+    AddedBill,
+    BillChange,
+    Setting,
+    RemovedBankRow,
+    Reminder,
 )
 _SETTING_NAMES = {
     "financial_month_start_day": "Financial month start day",
@@ -64,7 +109,7 @@ class ActionError(Exception):
     """The app would not accept this change. The message is safe to show."""
 
 
-class StaleProposal(Exception):
+class StaleProposalError(Exception):
     """The data moved on since the person saw the card. Carries the fresh preview."""
 
     def __init__(self, preview: dict):
@@ -96,6 +141,7 @@ def describe_transaction(tx: Transaction) -> dict:
 
 # ---- The operations -----------------------------------------------------------------------------
 
+
 def _get(db: Session, model, row_id: Any, label: str):
     row = db.get(model, row_id) if isinstance(row_id, int) and not isinstance(row_id, bool) else None
     if row is None:
@@ -118,10 +164,9 @@ def _date(value: Any) -> date:
 
 def _month(value: Any) -> tuple[int, int]:
     try:
-        parsed = datetime.strptime(value, "%Y-%m")
+        return parse_month(value)
     except (TypeError, ValueError):
         raise ActionError("The month is not valid") from None
-    return parsed.year, parsed.month
 
 
 def _text(value: Any, label: str) -> str:
@@ -131,11 +176,16 @@ def _text(value: Any, label: str) -> str:
 
 
 def _add_transaction(db: Session, a: dict):
-    transactions_router.create_transaction(TransactionCreate(
-        date=_date(a.get("date")), amount_cents=_cents(a.get("amount_cents")),
-        description=_text(a.get("description"), "description"), category_id=a.get("category_id"),
-        is_refund=a.get("is_refund", False),
-    ), db)
+    transactions_router.create_transaction(
+        TransactionCreate(
+            date=_date(a.get("date")),
+            amount_cents=_cents(a.get("amount_cents")),
+            description=_text(a.get("description"), "description"),
+            category_id=a.get("category_id"),
+            is_refund=a.get("is_refund", False),
+        ),
+        db,
+    )
 
 
 def _update_transaction(db: Session, a: dict):
@@ -161,16 +211,25 @@ def _update_transaction(db: Session, a: dict):
     confirmed = a.get("confirmed")
     if a.get("category_id") is not None and confirmed is None:
         confirmed = True  # a person naming the category is a review
-    transactions_router.patch_transaction(tx.id, transactions_router.TransactionPatchV2(
-        category_id=a.get("category_id"), confirmed=confirmed, is_refund=a.get("is_refund"),
-    ), db)
+    transactions_router.patch_transaction(
+        tx.id,
+        transactions_router.TransactionPatchV2(
+            category_id=a.get("category_id"),
+            confirmed=confirmed,
+            is_refund=a.get("is_refund"),
+        ),
+        db,
+    )
 
 
 def _split_transaction(db: Session, a: dict):
     tx = _get(db, Transaction, a.get("id"), "transaction")
     parts = [
-        {"category_id": p.get("category_id"), "amount_cents": _cents(p.get("amount_cents")),
-         "is_refund": p.get("is_refund")}
+        {
+            "category_id": p.get("category_id"),
+            "amount_cents": _cents(p.get("amount_cents")),
+            "is_refund": p.get("is_refund"),
+        }
         for p in a.get("parts", [])
     ]
     transactions_router.patch_transaction(
@@ -198,17 +257,29 @@ def _book_refund(db: Session, a: dict):
     if refund.splits:
         raise ActionError("That incoming payment is split, so change its split parts instead")
     _, category_id = _purchase_category(db, a)
-    transactions_router.patch_transaction(refund.id, transactions_router.TransactionPatchV2(
-        category_id=category_id, is_refund=True, confirmed=True,
-    ), db)
+    transactions_router.patch_transaction(
+        refund.id,
+        transactions_router.TransactionPatchV2(
+            category_id=category_id,
+            is_refund=True,
+            confirmed=True,
+        ),
+        db,
+    )
 
 
 def _add_refund(db: Session, a: dict):
     category_id = _purchase_category(db, a)[1] if a.get("purchase_id") is not None else a.get("category_id")
-    transactions_router.create_transaction(TransactionCreate(
-        date=_date(a.get("date")), amount_cents=_cents(a.get("amount_cents")),
-        description=_text(a.get("description"), "description"), category_id=category_id, is_refund=True,
-    ), db)
+    transactions_router.create_transaction(
+        TransactionCreate(
+            date=_date(a.get("date")),
+            amount_cents=_cents(a.get("amount_cents")),
+            description=_text(a.get("description"), "description"),
+            category_id=category_id,
+            is_refund=True,
+        ),
+        db,
+    )
 
 
 def _confirm_guesses(db: Session, a: dict):
@@ -240,8 +311,7 @@ def _merge(db: Session, a: dict):
     if manual.amount != bank.amount:
         raise ActionError("These two rows no longer have the same amount")
     bank.splits = [
-        TransactionSplit(category_id=s.category_id, amount=s.amount, is_refund=s.is_refund)
-        for s in manual.splits
+        TransactionSplit(category_id=s.category_id, amount=s.amount, is_refund=s.is_refund) for s in manual.splits
     ]
     bank.category_id = None if manual.splits else manual.category_id
     bank.is_refund = manual.is_refund
@@ -271,7 +341,7 @@ def _budget_month(db: Session, a: dict) -> tuple[int, int]:
 
 def _prepare_budget(db: Session, a: dict):
     year, mo = _budget_month(db, a)
-    budget_router._auto_populate(date(year, mo, 1), db)
+    budget_router.auto_populate(date(year, mo, 1), db)
 
 
 def _required_month(a: dict, key: str) -> tuple[int, int]:
@@ -292,7 +362,8 @@ def _copy_budget(db: Session, a: dict):
     for row in db.query(Budget).filter(Budget.month == date(year, mo, 1)).all():
         if row.category_id in copied and row.planned_amount != copied[row.category_id]:
             budget_router.patch_budget(
-                row.id, BudgetPatch(planned_amount_cents=money.to_cents(copied[row.category_id])), db)
+                row.id, BudgetPatch(planned_amount_cents=money.to_cents(copied[row.category_id])), db
+            )
 
 
 def _prepare_copy(db: Session, a: dict):
@@ -302,7 +373,7 @@ def _prepare_copy(db: Session, a: dict):
 
 def _whole_euros(cents: int) -> int:
     """Cents rounded to whole euros, half up, in cents."""
-    return int((Decimal(cents) / 100).quantize(Decimal("1"), rounding=ROUND_HALF_UP)) * 100
+    return int((Decimal(cents) / 100).quantize(Decimal(1), rounding=ROUND_HALF_UP)) * 100
 
 
 def _adjusted_categories(db: Session, a: dict) -> list[Category]:
@@ -343,7 +414,9 @@ def _adjust_budget(db: Session, a: dict):
         if row is None:
             raise ActionError(f"{category.name} has no budget for that month")
         now = money.to_cents(row.planned_amount)
-        target = now + by if by is not None else int((Decimal(now) * (100 + pct) / 100).to_integral_value(ROUND_HALF_UP))
+        target = (
+            now + by if by is not None else int((Decimal(now) * (100 + pct) / 100).to_integral_value(ROUND_HALF_UP))
+        )
         planned = max(0, _whole_euros(target))
         if planned != now:
             _set_budget(db, {"category_id": category.id, "month": f"{year}-{mo:02d}", "planned_amount_cents": planned})
@@ -354,7 +427,11 @@ def _prepare_adjust(db: Session, a: dict):
 
 
 _TYPE_WORDS = {
-    "needs": "a need", "wants": "a want", "savings": "savings", "income": "income", "exclude": "left out of the budget",
+    "needs": "a need",
+    "wants": "a want",
+    "savings": "savings",
+    "income": "income",
+    "exclude": "left out of the budget",
 }
 
 
@@ -367,12 +444,14 @@ def _merge_category(db: Session, a: dict):
     if source.type != target.type:
         raise ActionError(
             f"{source.name} is {_TYPE_WORDS[source.type.value]} and {target.name} is {_TYPE_WORDS[target.type.value]}; "
-            "change one's type first")
-    goals = [_goal_in(g) for g in goals_router._stored(db)]
+            "change one's type first"
+        )
+    goals = [_goal_in(g) for g in goals_router.stored(db)]
     goal = next((g for g in goals if g["category_id"] == source.id), None)
     if goal and any(g["category_id"] == target.id for g in goals):
         raise ActionError(
-            f"Both {source.name} and {target.name} have a savings goal; remove one of them first (goal.delete)")
+            f"Both {source.name} and {target.name} have a savings goal; remove one of them first (goal.delete)"
+        )
 
     # The plan first, while both categories' rows are still there to read: each month with a row for either
     # gets the two plans added, so the total stays the same.
@@ -380,7 +459,7 @@ def _merge_category(db: Session, a: dict):
     plans = {}
     for m in months:
         carried = budget_router.planned_for(db, m) if m else {}
-        plans[m] = tuple(carried.get(c.id, Decimal("0")) if m else _starting_plan(db, c) for c in (source, target))
+        plans[m] = tuple(carried.get(c.id, Decimal(0)) if m else _starting_plan(db, c) for c in (source, target))
     rows = {b.month: b for b in db.query(Budget).filter_by(category_id=target.id)}
     for month, (added, kept) in plans.items():
         if added == 0:
@@ -415,18 +494,24 @@ def _merge_category(db: Session, a: dict):
 def _starting_plan(db: Session, category: Category) -> Decimal:
     """The starting amount, the row with no month."""
     row = db.query(Budget).filter_by(category_id=category.id, month=None).first()
-    return row.planned_amount if row else Decimal("0")
+    return row.planned_amount if row else Decimal(0)
 
 
 def _goal_in(g: dict) -> dict:
     """A stored goal in the shape the goals endpoint takes, its start date kept."""
-    return {"name": g["n"], "category_id": g["c"], "target_cents": g["t"], "start_cents": g.get("s", 0),
-            "by": g.get("b"), "started": g.get("d")}
+    return {
+        "name": g["n"],
+        "category_id": g["c"],
+        "target_cents": g["t"],
+        "start_cents": g.get("s", 0),
+        "by": g.get("b"),
+        "started": g.get("d"),
+    }
 
 
 def _set_goal(db: Session, a: dict):
     """Add a savings goal for a category, or change the one it has."""
-    goals = [_goal_in(g) for g in goals_router._stored(db)]
+    goals = [_goal_in(g) for g in goals_router.stored(db)]
     current = next((g for g in goals if g["category_id"] == a.get("category_id")), None)
     if current is None:
         if "name" not in a or "target_cents" not in a:
@@ -438,7 +523,7 @@ def _set_goal(db: Session, a: dict):
 
 
 def _delete_goal(db: Session, a: dict):
-    goals = [_goal_in(g) for g in goals_router._stored(db)]
+    goals = [_goal_in(g) for g in goals_router.stored(db)]
     kept = [g for g in goals if g["category_id"] != a.get("category_id")]
     if len(kept) == len(goals):
         raise ActionError("That category has no savings goal")
@@ -453,7 +538,12 @@ def _batch_items(a: dict) -> list[tuple[str, dict]]:
         raise ActionError(f"A batch can hold at most {MAX_BATCH} changes")
     out = []
     for i, item in enumerate(items, 1):
-        if not isinstance(item, dict) or not isinstance(item.get("args"), dict) or item.get("op") not in OPS or item.get("op") == "batch":
+        if (
+            not isinstance(item, dict)
+            or not isinstance(item.get("args"), dict)
+            or item.get("op") not in OPS
+            or item.get("op") == "batch"
+        ):
             raise ActionError(f"Change {i} in the batch is not a change the app can make")
         out.append((item["op"], item["args"]))
     return out
@@ -474,6 +564,7 @@ def _prepare_batch(db: Session, a: dict):
 
 
 # ---- Reminders ------------------------------------------------------------------------------------
+
 
 def _reminder_text(value: Any) -> str:
     text = " ".join(_text(value, "reminder text").split())
@@ -508,7 +599,8 @@ def _reminder_every(value: Any) -> str | None:
 
 def _first_time(anchor: datetime, every: str | None, now: datetime) -> datetime:
     """When a reminder asked for at `anchor` first goes out. A single time in the past is refused; a repeating
-    one is moved on to its next time."""
+    one is moved on to its next time.
+    """
     if every:
         return reminders.next_after(anchor, every, reminders.minute(now), inclusive=True)
     if anchor < reminders.minute(now):
@@ -522,10 +614,15 @@ def _first_time(anchor: datetime, every: str | None, now: datetime) -> datetime:
 def _add_reminder(db: Session, a: dict):
     now = clock.now()
     anchor, every = _reminder_time(a.get("at")), _reminder_every(a.get("every"))
-    db.add(Reminder(
-        text=_reminder_text(a.get("text")), anchor_at=anchor, next_at=_first_time(anchor, every, now),
-        every=every, created_at=now,
-    ))
+    db.add(
+        Reminder(
+            text=_reminder_text(a.get("text")),
+            anchor_at=anchor,
+            next_at=_first_time(anchor, every, now),
+            every=every,
+            created_at=now,
+        )
+    )
     db.commit()
 
 
@@ -583,8 +680,7 @@ def _update_bill(db: Session, a: dict):
 
 def _set_setting(db: Session, a: dict):
     if a.get("key") not in _SETTING_NAMES:
-        raise ActionError(
-            "Only " + ", ".join(_SETTING_NAMES) + " can be set here; savings goals have goal.set")
+        raise ActionError("Only " + ", ".join(_SETTING_NAMES) + " can be set here; savings goals have goal.set")
     settings_router.patch_setting(a.get("key"), SettingPatch(value=str(a.get("value"))), db)
 
 
@@ -595,7 +691,8 @@ def _is_manual(tx: Transaction) -> bool:
 def _delete_transaction(db: Session, a: dict):
     """Remove a manual entry, or an imported bank row (a duplicate, a wrong row). A removed bank row is noted
     (`RemovedBankRow`) so that importing its file again does not bring it back. Its split parts go with it; one
-    paid from a set-aside must be unlinked first, so the card shows the set-aside counting it as unpaid again."""
+    paid from a set-aside must be unlinked first, so the card shows the set-aside counting it as unpaid again.
+    """
     tx = _get(db, Transaction, a.get("id"), "transaction")
     if _is_manual(tx):
         transactions_router.delete_transaction(tx.id, db)
@@ -643,13 +740,16 @@ def _touched(before: dict, after: dict) -> list[dict]:
     for model in _TABLES:
         name = model.__table__.name
         old, new = before[name], after[name]
-        for key in sorted(set(old) | set(new), key=str):
-            if old.get(key) != new.get(key):
-                rows.append({
-                    "table": name, "key": key,
-                    "before": {k: _jsonable(v) for k, v in old[key].items()} if key in old else None,
-                    "after": {k: _jsonable(v) for k, v in new[key].items()} if key in new else None,
-                })
+        rows.extend(
+            {
+                "table": name,
+                "key": key,
+                "before": {k: _jsonable(v) for k, v in old[key].items()} if key in old else None,
+                "after": {k: _jsonable(v) for k, v in new[key].items()} if key in new else None,
+            }
+            for key in sorted(set(old) | set(new), key=str)
+            if old.get(key) != new.get(key)
+        )
     return rows
 
 
@@ -661,6 +761,7 @@ def _row_now(db: Session, table, key) -> dict | None:
 
 def _row_name(db: Session, table_name: str, row: dict) -> str:
     """A row as the household would name it, for a refusal."""
+
     def when(value) -> str:
         return _short_date(date.fromisoformat(value)) if value else ""
 
@@ -687,7 +788,11 @@ def _row_name(db: Session, table_name: str, row: dict) -> str:
     if table_name == "ignored_bills":
         return f"the fixed bill '{row['key']}'"
     if table_name == "settings":
-        return "the savings goals" if row["key"] == goals_router.KEY else f"the setting '{_SETTING_NAMES.get(row['key'], row['key'])}'"
+        return (
+            "the savings goals"
+            if row["key"] == goals_router.KEY
+            else f"the setting '{_SETTING_NAMES.get(row['key'], row['key'])}'"
+        )
     if table_name == "removed_bank_rows":
         return f"the removed bank row '{row['description']} · {when(row['date'])}'"
     return f"a row in {table_name}"
@@ -696,8 +801,11 @@ def _row_name(db: Session, table_name: str, row: dict) -> str:
 def _undo_card(db: Session, a: dict):
     """Put back every row an applied card changed, as it was before; refused when one was changed since."""
     card_id = a.get("card_id")
-    record = (db.query(AppliedChange).filter_by(card_id=card_id).first()
-              if isinstance(card_id, int) and not isinstance(card_id, bool) else None)
+    record = (
+        db.query(AppliedChange).filter_by(card_id=card_id).first()
+        if isinstance(card_id, int) and not isinstance(card_id, bool)
+        else None
+    )
     if record is None:
         raise ActionError(
             f"There is no record of what card {card_id} changed: it was not applied, or it was applied before the app "
@@ -713,7 +821,9 @@ def _undo_card(db: Session, a: dict):
         now = _row_now(db, table, entry["key"])
         if now != entry["after"]:
             named = _row_name(db, entry["table"], now or entry["after"] or entry["before"])
-            raise ActionError(f"{named[0].upper()}{named[1:]} was changed again after that card (card {card_id}), so it cannot be undone")
+            raise ActionError(
+                f"{named[0].upper()}{named[1:]} was changed again after that card (card {card_id}), so it cannot be undone"
+            )
 
     def restore(entry) -> dict:
         table = tables[entry["table"]]
@@ -737,8 +847,7 @@ def _undo_card(db: Session, a: dict):
 
 
 def _record(conn, card_id: int, name: str, rows: list[dict]) -> None:
-    conn.execute(AppliedChange.__table__.insert().values(
-        card_id=card_id, op=name, rows=rows, applied_at=clock.now()))
+    conn.execute(AppliedChange.__table__.insert().values(card_id=card_id, op=name, rows=rows, applied_at=clock.now()))
 
 
 @dataclass(frozen=True)
@@ -749,88 +858,152 @@ class Op:
 
 
 OPS: dict[str, Op] = {
-    "transaction.add": Op(_add_transaction,
-        '{"date":"YYYY-MM-DD","amount_cents":int (negative=spent, positive=received),"description":str,"category_id":int}'),
-    "transaction.update": Op(_update_transaction,
-        '{"id":int, then only what changes: "category_id":int,"confirmed":bool,"is_refund":bool; manual entries also "date","amount_cents","description"}'),
-    "transaction.split": Op(_split_transaction,
-        '{"id":int,"parts":[{"category_id":int,"amount_cents":int,"is_refund":bool optional}]} parts sum exactly to the transaction amount with the same sign; "parts":[] removes a split'),
-    "transaction.delete": Op(_delete_transaction,
-        '{"id":int} removes a manual entry; an imported bank row only when the person asks for it (a payment that is in twice, a wrong row): a later import of the same file will not bring it back'),
-    "refund.book": Op(_book_refund,
-        '{"refund_id":int (the incoming payment),"purchase_id":int (the original purchase),"category_id":int only if the purchase is split}'),
-    "refund.add": Op(_add_refund,
-        '{"purchase_id":int if known otherwise "category_id":int,"amount_cents":int positive,"date":"YYYY-MM-DD","description":str} when the incoming payment is not in the data'),
+    "transaction.add": Op(
+        _add_transaction,
+        '{"date":"YYYY-MM-DD","amount_cents":int (negative=spent, positive=received),"description":str,"category_id":int}',
+    ),
+    "transaction.update": Op(
+        _update_transaction,
+        '{"id":int, then only what changes: "category_id":int,"confirmed":bool,"is_refund":bool; manual entries also "date","amount_cents","description"}',
+    ),
+    "transaction.split": Op(
+        _split_transaction,
+        '{"id":int,"parts":[{"category_id":int,"amount_cents":int,"is_refund":bool optional}]} parts sum exactly to the transaction amount with the same sign; "parts":[] removes a split',
+    ),
+    "transaction.delete": Op(
+        _delete_transaction,
+        '{"id":int} removes a manual entry; an imported bank row only when the person asks for it (a payment that is in twice, a wrong row): a later import of the same file will not bring it back',
+    ),
+    "refund.book": Op(
+        _book_refund,
+        '{"refund_id":int (the incoming payment),"purchase_id":int (the original purchase),"category_id":int only if the purchase is split}',
+    ),
+    "refund.add": Op(
+        _add_refund,
+        '{"purchase_id":int if known otherwise "category_id":int,"amount_cents":int positive,"date":"YYYY-MM-DD","description":str} when the incoming payment is not in the data',
+    ),
     "review.confirm": Op(_confirm_guesses, '{"ids":[int,...]} guesses to accept as they stand'),
-    "budget.set": Op(_set_budget,
+    "budget.set": Op(
+        _set_budget,
         '{"category_id":int,"month":"YYYY-MM" optional (the current month if left out),"planned_amount_cents":int} the plan from that month on; earlier months keep theirs',
-        prepare=_prepare_budget),
-    "budget.copy": Op(_copy_budget,
+        prepare=_prepare_budget,
+    ),
+    "budget.copy": Op(
+        _copy_budget,
         '{"from_month":"YYYY-MM","to_month":"YYYY-MM" optional (the current month if left out)} every category\'s plan from to_month on becomes what it was in from_month; earlier months keep theirs',
-        prepare=_prepare_copy),
-    "budget.adjust": Op(_adjust_budget,
+        prepare=_prepare_copy,
+    ),
+    "budget.adjust": Op(
+        _adjust_budget,
         '{"month":"YYYY-MM" optional (the current month if left out), exactly one of "category_ids":[int,...] or "type":"needs|wants|savings", exactly one of "by_pct":int (5 or -10) or "by_cents":int} raises or lowers those categories\' plans from that month on, rounded to whole euros and never below zero',
-        prepare=_prepare_adjust),
-    "rule.add": Op(lambda db, a: rules_router.create_rule(RuleCreate(**a), db),
-        '{"pattern":str,"category_id":int} when several rules fit a payment the longest pattern wins'),
+        prepare=_prepare_adjust,
+    ),
+    "rule.add": Op(
+        lambda db, a: rules_router.create_rule(RuleCreate(**a), db),
+        '{"pattern":str,"category_id":int} when several rules fit a payment the longest pattern wins',
+    ),
     "rule.update": Op(
-        lambda db, a: rules_router.update_rule(a.get("id"), RuleUpdate(**{k: v for k, v in a.items() if k != "id"}), db),
-        '{"id":int, then only what changes: "pattern","category_id"}'),
+        lambda db, a: rules_router.update_rule(
+            a.get("id"), RuleUpdate(**{k: v for k, v in a.items() if k != "id"}), db
+        ),
+        '{"id":int, then only what changes: "pattern","category_id"}',
+    ),
     "rule.delete": Op(lambda db, a: rules_router.delete_rule(a.get("id"), db), '{"id":int}'),
     "shop.always_ask": Op(
         lambda db, a: rules_router.add_ask_shop(rules_router.AskShopIn(transaction_id=a.get("transaction_id")), db),
-        '{"transaction_id":int (a payment at the shop)} for a shop whose payments differ every time, such as one that sells a bit of everything: its payments are never sorted by themselves or remembered as a rule, and each is asked about on its own. A rule that sorted the shop is removed. Payments already sorted keep their category'),
-    "shop.sort_again": Op(lambda db, a: rules_router.delete_ask_shop(a.get("pattern") or "", db),
-        '{"pattern":str (from ask_shops)} undo shop.always_ask: Claude sorts the shop by itself again'),
-    "category.add": Op(lambda db, a: categories_router.create_category(CategoryCreate(**a), db),
-        '{"name":str,"type":"needs|wants|savings|income|exclude"}'),
+        '{"transaction_id":int (a payment at the shop)} for a shop whose payments differ every time, such as one that sells a bit of everything: its payments are never sorted by themselves or remembered as a rule, and each is asked about on its own. A rule that sorted the shop is removed. Payments already sorted keep their category',
+    ),
+    "shop.sort_again": Op(
+        lambda db, a: rules_router.delete_ask_shop(a.get("pattern") or "", db),
+        '{"pattern":str (from ask_shops)} undo shop.always_ask: Claude sorts the shop by itself again',
+    ),
+    "category.add": Op(
+        lambda db, a: categories_router.create_category(CategoryCreate(**a), db),
+        '{"name":str,"type":"needs|wants|savings|income|exclude"}',
+    ),
     "category.update": Op(
         lambda db, a: categories_router.patch_category(
-            a.get("id"), categories_router.CategoryPatch(**{k: v for k, v in a.items() if k in ("name", "type")}), db),
-        '{"id":int, then only what changes: "name","type"}'),
+            a.get("id"), categories_router.CategoryPatch(**{k: v for k, v in a.items() if k in ("name", "type")}), db
+        ),
+        '{"id":int, then only what changes: "name","type"}',
+    ),
     "category.delete": Op(lambda db, a: categories_router.delete_category(a.get("id"), db), '{"id":int}'),
-    "category.merge": Op(_merge_category,
-        '{"from_id":int,"into_id":int} moves everything of the first category into the second and removes the first: its payments and split parts, its rules (one the second already has is dropped), its savings goal, and its plan, added to the second\'s so the total plan stays the same. Both must be the same type (need, want, saving)'),
-    "category.reorder": Op(lambda db, a: categories_router.reorder_categories(CategoryReorder(**a), db),
-        '{"category_ids":[int,...]} in the new order'),
+    "category.merge": Op(
+        _merge_category,
+        '{"from_id":int,"into_id":int} moves everything of the first category into the second and removes the first: its payments and split parts, its rules (one the second already has is dropped), its savings goal, and its plan, added to the second\'s so the total plan stays the same. Both must be the same type (need, want, saving)',
+    ),
+    "category.reorder": Op(
+        lambda db, a: categories_router.reorder_categories(CategoryReorder(**a), db),
+        '{"category_ids":[int,...]} in the new order',
+    ),
     "set_aside.add": Op(
         lambda db, a: set_asides_router.create_set_aside(set_asides_router.SetAsideIn(**_set_aside_fields(a)), db),
-        '{"name":str,"amount_cents":int positive,"due_month":"YYYY-MM" (when it is next due),"every_months":int 2-60 or null, optional (how often it comes back: 3 quarterly, 12 yearly (the default), null once)} a bill that does not come monthly, set aside for in equal monthly shares until it is due'),
+        '{"name":str,"amount_cents":int positive,"due_month":"YYYY-MM" (when it is next due),"every_months":int 2-60 or null, optional (how often it comes back: 3 quarterly, 12 yearly (the default), null once)} a bill that does not come monthly, set aside for in equal monthly shares until it is due',
+    ),
     "set_aside.update": Op(
-        lambda db, a: set_asides_router.patch_set_aside(a.get("id"), set_asides_router.SetAsidePatch(**_set_aside_fields(a)), db),
-        '{"id":int, then only what changes: "name","amount_cents","due_month","every_months"}'),
+        lambda db, a: set_asides_router.patch_set_aside(
+            a.get("id"), set_asides_router.SetAsidePatch(**_set_aside_fields(a)), db
+        ),
+        '{"id":int, then only what changes: "name","amount_cents","due_month","every_months"}',
+    ),
     "set_aside.delete": Op(lambda db, a: set_asides_router.delete_set_aside(a.get("id"), db), '{"id":int}'),
     "set_aside.pay": Op(
         lambda db, a: set_asides_router.pay_from_set_aside(
-            a.get("id"), set_asides_router.PaymentIn(transaction_id=a.get("transaction_id")), db),
-        '{"id":int (the set-aside),"transaction_id":int (the outgoing payment that is this bill)} the payment then comes out of what was set aside and counts in no month\'s spending'),
-    "set_aside.unpay": Op(lambda db, a: set_asides_router.unpay(a.get("id"), a.get("transaction_id"), db),
-        '{"id":int,"transaction_id":int} undo set_aside.pay'),
-    "bill.ignore": Op(lambda db, a: recurring_router.ignore_bill(recurring_router.BillKey(key=a.get("key") or ""), db),
-        '{"key":str (a fixed bill\'s key from upcoming_bills)} stop counting it as a fixed bill still to pay'),
-    "bill.count": Op(lambda db, a: recurring_router.count_bill_again(a.get("key") or "", db),
-        '{"key":str} count an ignored bill as a fixed bill again'),
-    "bill.add": Op(_add_bill,
-        '{"name":str,"amount_cents":int positive,"day":int 1-31 (the day of the month it is paid; a shorter month uses its last day),"every_months":int 1-12 optional (default 1; 3 quarterly, 12 yearly),"starts":"YYYY-MM" optional (the month of its first payment to count; default: the first such day from today, so a date already past this month is not counted),"matches":str optional, at least 3 characters (text in the bank description of its payments; default the name),"category_id":int optional (a needs or wants category)} a fixed bill the app did not find in the payments. It counts in fixed bills still to come for every month it is due, until a confirmed outgoing payment whose description contains matches comes within 10 days of the date; those payments then belong to it'),
-    "bill.update": Op(_update_bill,
-        '{"key":str (from upcoming_bills or fixed_bills), then only what changes: "amount_cents","day" (null puts back what the payments show); a bill added by hand (key added-N) also "name","every_months","starts","matches","category_id"} such as a bill that went up'),
-    "bill.delete": Op(lambda db, a: recurring_router.delete_bill(_text(a.get("key"), "bill's key"), db),
-        '{"key":"added-N"} removes a bill added by hand; one found from payments is taken out with bill.ignore'),
-    "setting.set": Op(_set_setting,
-        '{"key":"financial_month_start_day","value":"1-28"} or {"key":"target_split","value":"needs/wants/savings in whole percent adding up to 100, such as 60/25/15"} or {"key":"own_names","value":"the household\'s own names as the bank shows them, separated by ;"} (money moved to them goes to To personal accounts) or {"key":"nudges","value":"on|off"} (whether the bot writes unasked: recaps, old-data and month-end messages, questions about payments it was unsure of after an import on the Import page) or {"key":"quiet_hours","value":"HH-HH from-until in whole hours, such as 21-9; may pass midnight"} (nothing is sent unasked then) or {"key":"sort_model","value":"sonnet|opus|haiku"} (the Claude model that sorts imported payments)'),
-    "goal.set": Op(_set_goal,
-        '{"category_id":int (a savings category; one goal each),"name":str,"target_cents":int,"start_cents":int optional (already in the pot when it started),"by":"YYYY-MM" or null optional} adds a goal, or changes the one that category has (then only what changes)'),
+            a.get("id"), set_asides_router.PaymentIn(transaction_id=a.get("transaction_id")), db
+        ),
+        '{"id":int (the set-aside),"transaction_id":int (the outgoing payment that is this bill)} the payment then comes out of what was set aside and counts in no month\'s spending',
+    ),
+    "set_aside.unpay": Op(
+        lambda db, a: set_asides_router.unpay(a.get("id"), a.get("transaction_id"), db),
+        '{"id":int,"transaction_id":int} undo set_aside.pay',
+    ),
+    "bill.ignore": Op(
+        lambda db, a: recurring_router.ignore_bill(recurring_router.BillKey(key=a.get("key") or ""), db),
+        '{"key":str (a fixed bill\'s key from upcoming_bills)} stop counting it as a fixed bill still to pay',
+    ),
+    "bill.count": Op(
+        lambda db, a: recurring_router.count_bill_again(a.get("key") or "", db),
+        '{"key":str} count an ignored bill as a fixed bill again',
+    ),
+    "bill.add": Op(
+        _add_bill,
+        '{"name":str,"amount_cents":int positive,"day":int 1-31 (the day of the month it is paid; a shorter month uses its last day),"every_months":int 1-12 optional (default 1; 3 quarterly, 12 yearly),"starts":"YYYY-MM" optional (the month of its first payment to count; default: the first such day from today, so a date already past this month is not counted),"matches":str optional, at least 3 characters (text in the bank description of its payments; default the name),"category_id":int optional (a needs or wants category)} a fixed bill the app did not find in the payments. It counts in fixed bills still to come for every month it is due, until a confirmed outgoing payment whose description contains matches comes within 10 days of the date; those payments then belong to it',
+    ),
+    "bill.update": Op(
+        _update_bill,
+        '{"key":str (from upcoming_bills or fixed_bills), then only what changes: "amount_cents","day" (null puts back what the payments show); a bill added by hand (key added-N) also "name","every_months","starts","matches","category_id"} such as a bill that went up',
+    ),
+    "bill.delete": Op(
+        lambda db, a: recurring_router.delete_bill(_text(a.get("key"), "bill's key"), db),
+        '{"key":"added-N"} removes a bill added by hand; one found from payments is taken out with bill.ignore',
+    ),
+    "setting.set": Op(
+        _set_setting,
+        '{"key":"financial_month_start_day","value":"1-28"} or {"key":"target_split","value":"needs/wants/savings in whole percent adding up to 100, such as 60/25/15"} or {"key":"own_names","value":"the household\'s own names as the bank shows them, separated by ;"} (money moved to them goes to To personal accounts) or {"key":"nudges","value":"on|off"} (whether the bot writes unasked: recaps, old-data and month-end messages, questions about payments it was unsure of after an import on the Import page) or {"key":"quiet_hours","value":"HH-HH from-until in whole hours, such as 21-9; may pass midnight"} (nothing is sent unasked then) or {"key":"sort_model","value":"sonnet|opus|haiku"} (the Claude model that sorts imported payments)',
+    ),
+    "goal.set": Op(
+        _set_goal,
+        '{"category_id":int (a savings category; one goal each),"name":str,"target_cents":int,"start_cents":int optional (already in the pot when it started),"by":"YYYY-MM" or null optional} adds a goal, or changes the one that category has (then only what changes)',
+    ),
     "goal.delete": Op(_delete_goal, '{"category_id":int}'),
-    "card.undo": Op(_undo_card,
-        '{"card_id":int (an applied card)} puts back everything that card changed, as it was before it was applied; undoing an undo makes the change again'),
-    "reminder.add": Op(_add_reminder,
-        '{"text":str (what the message says),"at":"YYYY-MM-DD" (9:00 that day) or "YYYY-MM-DDTHH:MM" (household time, in the future),"every":"week"|"month"|"year" optional (repeats; leave out for once)} a message in the Telegram group at that time, held until morning if it falls in the quiet hours. A monthly one on the 29th-31st goes out on the last day of a shorter month'),
-    "reminder.update": Op(_update_reminder,
-        '{"id":int (from reminders), then only what changes: "text","at","every" ("week","month","year" or null for once)}'),
+    "card.undo": Op(
+        _undo_card,
+        '{"card_id":int (an applied card)} puts back everything that card changed, as it was before it was applied; undoing an undo makes the change again',
+    ),
+    "reminder.add": Op(
+        _add_reminder,
+        '{"text":str (what the message says),"at":"YYYY-MM-DD" (9:00 that day) or "YYYY-MM-DDTHH:MM" (household time, in the future),"every":"week"|"month"|"year" optional (repeats; leave out for once)} a message in the Telegram group at that time, held until morning if it falls in the quiet hours. A monthly one on the 29th-31st goes out on the last day of a shorter month',
+    ),
+    "reminder.update": Op(
+        _update_reminder,
+        '{"id":int (from reminders), then only what changes: "text","at","every" ("week","month","year" or null for once)}',
+    ),
     "reminder.delete": Op(_delete_reminder, '{"id":int (from reminders)}'),
-    "batch": Op(_batch,
+    "batch": Op(
+        _batch,
         '{"changes":[{"op":str,"args":{...}}, ...]} several of the changes above on one card, applied together or not at all, such as reviewing a group of guesses with review.confirm and transaction.update',
-        prepare=_prepare_batch),
+        prepare=_prepare_batch,
+    ),
 }
 
 # Reached only from an import's Merge card, never from the model.
@@ -857,6 +1030,7 @@ def _run_op(name: str, args: dict, db: Session) -> None:
 
 
 # ---- Reading what changed -----------------------------------------------------------------------
+
 
 def _plain(value):
     return value.value if isinstance(value, enum.Enum) else value
@@ -918,15 +1092,9 @@ def _month_label(d: date) -> str:
 
 class _Names:
     def __init__(self, before: dict, after: dict):
-        self.categories = {
-            cid: row["name"]
-            for snap in (before, after) for cid, row in snap["categories"].items()
-        }
+        self.categories = {cid: row["name"] for snap in (before, after) for cid, row in snap["categories"].items()}
 
-        self.set_asides = {
-            sid: row["name"]
-            for snap in (before, after) for sid, row in snap["set_asides"].items()
-        }
+        self.set_asides = {sid: row["name"] for snap in (before, after) for sid, row in snap["set_asides"].items()}
 
     def category(self, cid) -> str:
         return self.categories.get(cid, "None") if cid is not None else "None"
@@ -968,8 +1136,12 @@ def _tx_values(tx: dict, snap: dict, names: _Names) -> dict[str, str]:
 
 
 def _row_changes(
-    title_of: Callable[[dict], str], rows_before: dict, rows_after: dict,
-    values_of: Callable[[dict], dict[str, str]], added: str, removed: str,
+    title_of: Callable[[dict], str],
+    rows_before: dict,
+    rows_after: dict,
+    values_of: Callable[[dict], dict[str, str]],
+    added: str,
+    removed: str,
 ) -> list[dict]:
     out = []
     for key in sorted(set(rows_before) | set(rows_after)):
@@ -991,6 +1163,13 @@ def _row_changes(
 def applied_text(changes: list[dict]) -> str:
     """What was really saved, in the app's own words. The model's sentence was only its proposal."""
     return "\n".join(plain({"changes": changes})["lines"])
+
+
+def _changes_made(before: dict, after: dict) -> list[dict]:
+    changes = _changes(before, after)
+    if not changes:
+        raise ActionError("That would not change anything")
+    return changes
 
 
 def _changes(before: dict, after: dict) -> list[dict]:
@@ -1015,49 +1194,95 @@ def _changes(before: dict, after: dict) -> list[dict]:
         ]
         row = new or old
         bank = row["source"] != "manual"
-        heading = ("Bank row back: " if bank else "New manual entry: ") if not old else (
-            ("Removed bank row: " if bank else "Removed: ") if not new else "")
+        heading = (
+            ("Bank row back: " if bank else "New manual entry: ")
+            if not old
+            else (("Removed bank row: " if bank else "Removed: ") if not new else "")
+        )
         changed = {f["label"] for f in fields}
-        how = "new" if not old else "removed" if not new else (
-            "moved" if "Category" in changed else "confirmed" if changed == {"Reviewed"} and new["confirmed"] else "changed")
-        out.append({"title": heading + tx_title(row), "fields": fields, "payment": {
-            # A row that is only being added has no id yet that will still be its id at Apply.
-            "id": tx_id if old else None, "how": how, "shop": guesses.shop_pattern(row["description"]), "amount_cents": _cents_of(row["amount"]),
-            "category": new_values.get("Category") or old_values.get("Category"),
-        }})
+        how = (
+            "new"
+            if not old
+            else "removed"
+            if not new
+            else (
+                "moved"
+                if "Category" in changed
+                else "confirmed"
+                if changed == {"Reviewed"} and new["confirmed"]
+                else "changed"
+            )
+        )
+        out.append(
+            {
+                "title": heading + tx_title(row),
+                "fields": fields,
+                "payment": {
+                    # A row that is only being added has no id yet that will still be its id at Apply.
+                    "id": tx_id if old else None,
+                    "how": how,
+                    "shop": guesses.shop_pattern(row["description"]),
+                    "amount_cents": _cents_of(row["amount"]),
+                    "category": new_values.get("Category") or old_values.get("Category"),
+                },
+            }
+        )
 
     out += _row_changes(
-        lambda c: c["name"], before["categories"], after["categories"],
+        lambda c: c["name"],
+        before["categories"],
+        after["categories"],
         lambda c: {"Name": c["name"], "Type": str(c["type"]), "Position": str(c["sort_order"])},
-        "New category: ", "Removed category: ",
+        "New category: ",
+        "Removed category: ",
     )
     out += _row_changes(
-        lambda r: f"Rule “{r['pattern']}”", before["rules"], after["rules"],
+        lambda r: f"Rule “{r['pattern']}”",
+        before["rules"],
+        after["rules"],
         lambda r: {"Pattern": r["pattern"], "Category": names.category(r["category_id"])},
-        "New: ", "Removed: ",
+        "New: ",
+        "Removed: ",
     )
     out += _row_changes(
-        lambda b: f"Budget for {names.category(b['category_id'])}, "
-                  + (_month_label(b["month"]) if b["month"] else "starting amount"),
-        before["budgets"], after["budgets"],
+        lambda b: (
+            f"Budget for {names.category(b['category_id'])}, "
+            + (_month_label(b["month"]) if b["month"] else "starting amount")
+        ),
+        before["budgets"],
+        after["budgets"],
         lambda b: {"Planned": eur(_cents_of(b["planned_amount"]))},
-        "New: ", "Removed: ",
+        "New: ",
+        "Removed: ",
     )
     out += _row_changes(
-        lambda b: f"Set-aside “{b['name']}”", before["set_asides"], after["set_asides"],
+        lambda b: f"Set-aside “{b['name']}”",
+        before["set_asides"],
+        after["set_asides"],
         lambda b: {
-            "Name": b["name"], "Amount": eur(_cents_of(b["amount"])), "Due": _month_label(b["due_month"]),
+            "Name": b["name"],
+            "Amount": eur(_cents_of(b["amount"])),
+            "Due": _month_label(b["due_month"]),
             "Comes back": _every(b["every_months"]),
         },
-        "New: ", "Removed: ",
+        "New: ",
+        "Removed: ",
     )
     out += _row_changes(
-        lambda s: f"Shop “{s['pattern']}”", before["ask_shops"], after["ask_shops"],
-        lambda s: {"Always asked about": "Yes"}, "Always ask about: ", "Sorted by Claude again: ",
+        lambda s: f"Shop “{s['pattern']}”",
+        before["ask_shops"],
+        after["ask_shops"],
+        lambda _s: {"Always asked about": "Yes"},
+        "Always ask about: ",
+        "Sorted by Claude again: ",
     )
     out += _row_changes(
-        lambda b: f"Fixed bill “{b['key']}”", before["ignored_bills"], after["ignored_bills"],
-        lambda b: {"Counted as a fixed bill": "No"}, "No longer counted: ", "Counted again: ",
+        lambda b: f"Fixed bill “{b['key']}”",
+        before["ignored_bills"],
+        after["ignored_bills"],
+        lambda _b: {"Counted as a fixed bill": "No"},
+        "No longer counted: ",
+        "Counted again: ",
     )
     # A removed bank row is said on the payment's own line; only one removed or let back on its own is said here.
     with_payment = {
@@ -1069,34 +1294,49 @@ def _changes(before: dict, after: dict) -> list[dict]:
         lambda r: f"{r['description']} · {_short_date(r['date'])}",
         {k: v for k, v in before["removed_bank_rows"].items() if k not in with_payment},
         {k: v for k, v in after["removed_bank_rows"].items() if k not in with_payment},
-        lambda r: {"Kept out of later imports": "Yes"},
-        "Kept out of later imports: ", "Let in by a later import again: ",
+        lambda _r: {"Kept out of later imports": "Yes"},
+        "Kept out of later imports: ",
+        "Let in by a later import again: ",
     )
     out += _row_changes(
-        lambda r: f"Reminder “{r['text']}”", before["reminders"], after["reminders"],
+        lambda r: f"Reminder “{r['text']}”",
+        before["reminders"],
+        after["reminders"],
         lambda r: {
-            "Name": r["text"], "When": _reminder_when(r),
+            "Name": r["text"],
+            "When": _reminder_when(r),
             "Repeats": f"every {r['every']}" if r["every"] else "once",
         },
-        "New: ", "Removed: ",
+        "New: ",
+        "Removed: ",
     )
     out += _row_changes(
-        lambda b: f"Fixed bill “{b['name']}”", before["added_bills"], after["added_bills"],
+        lambda b: f"Fixed bill “{b['name']}”",
+        before["added_bills"],
+        after["added_bills"],
         lambda b: {
-            "Name": b["name"], "Amount": eur(_cents_of(b["amount"])), "Paid on": _ordinal(b["day"]),
-            "How often": _how_often(b["every_months"]), "From": _month_label(b["starts"]),
-            "Found by": f"“{b['matches']}” in a payment", "Category": names.category(b["category_id"]),
+            "Name": b["name"],
+            "Amount": eur(_cents_of(b["amount"])),
+            "Paid on": _ordinal(b["day"]),
+            "How often": _how_often(b["every_months"]),
+            "From": _month_label(b["starts"]),
+            "Found by": f"“{b['matches']}” in a payment",
+            "Category": names.category(b["category_id"]),
         },
-        "New: ", "Removed: ",
+        "New: ",
+        "Removed: ",
     )
     as_found = "as the payments show"
     bill_changes = _row_changes(
-        lambda b: f"Fixed bill “{b['key']}”", before["bill_changes"], after["bill_changes"],
+        lambda b: f"Fixed bill “{b['key']}”",
+        before["bill_changes"],
+        after["bill_changes"],
         lambda b: {
             "Amount": eur(_cents_of(b["amount"])) if b["amount"] is not None else as_found,
             "Paid on": _ordinal(b["day"]) if b["day"] is not None else as_found,
         },
-        "Changed: ", "As the payments show again: ",
+        "Changed: ",
+        "As the payments show again: ",
     )
     for change in bill_changes:  # a new correction says only what it changes
         if change["title"].startswith("Changed: "):
@@ -1105,16 +1345,25 @@ def _changes(before: dict, after: dict) -> list[dict]:
     plain = lambda snap: {k: v for k, v in snap["settings"].items() if k != goals_router.KEY}  # noqa: E731
     out += _row_changes(
         lambda s: _SETTING_NAMES.get(s["key"], s["key"]),
-        plain(before), plain(after), lambda s: {"Value": _setting_value(s)}, "New setting: ", "Removed setting: ",
+        plain(before),
+        plain(after),
+        lambda s: {"Value": _setting_value(s)},
+        "New setting: ",
+        "Removed setting: ",
     )
     out += _row_changes(
-        lambda g: f"Savings goal “{g['n']}”", _goals_in(before), _goals_in(after),
+        lambda g: f"Savings goal “{g['n']}”",
+        _goals_in(before),
+        _goals_in(after),
         lambda g: {
-            "Name": g["n"], "Saved into": names.category(g["c"]), "Target": eur(int(g["t"])),
+            "Name": g["n"],
+            "Saved into": names.category(g["c"]),
+            "Target": eur(int(g["t"])),
             "In the pot at the start": eur(int(g.get("s", 0))),
             "By": _month_label(date(int(g["b"][:4]), int(g["b"][5:]), 1)) if g.get("b") else "No date",
         },
-        "New: ", "Removed: ",
+        "New: ",
+        "Removed: ",
     )
     return out
 
@@ -1165,7 +1414,7 @@ def _totals(db: Session, months: set[tuple[int, int]]) -> dict[tuple, dict]:
     totals: dict[tuple, dict] = {}
     categories = [c for c in db.query(Category).all() if c.type.value in _TYPES_WITH_BUDGET]
     for year, mo in months:
-        budget_router._auto_populate(date(year, mo, 1), db)
+        budget_router.auto_populate(date(year, mo, 1), db)
         start, end = spend_service.financial_month_bounds(db, year, mo)
         spend = spend_service.spend_totals_by_category(spend_service.confirmed_parts_in_range(db, start, end))
         plans = {b.category_id: b.planned_amount for b in db.query(Budget).filter(Budget.month == date(year, mo, 1))}
@@ -1174,7 +1423,7 @@ def _totals(db: Session, months: set[tuple[int, int]]) -> dict[tuple, dict]:
         for category in categories:
             row = {
                 "category": category.name,
-                "spent_cents": money.to_cents(spend.get(category.id, Decimal("0"))),
+                "spent_cents": money.to_cents(spend.get(category.id, Decimal(0))),
                 "planned_cents": money.to_cents(plans[category.id]) if category.id in plans else None,
             }
             totals[("category", category.id, year, mo)] = row
@@ -1185,12 +1434,16 @@ def _totals(db: Session, months: set[tuple[int, int]]) -> dict[tuple, dict]:
 
 
 def _effect(
-    before: dict, after: dict, label_before: tuple[int, int], label_after: tuple[int, int],
+    before: dict,
+    after: dict,
+    label_before: tuple[int, int],
+    label_after: tuple[int, int],
 ) -> list[dict]:
     """What moved. Named categories first; needs, wants and savings only if no single category tells it.
 
     "This month" compares the current month on each side, as a start-day change can relabel it.
     """
+
     def as_current(totals: dict, label: tuple[int, int]) -> dict:
         return {(*k[:2], *((0, 0) if k[2:] == label else k[2:])): v for k, v in totals.items()}
 
@@ -1203,14 +1456,16 @@ def _effect(
             if old == new or new is None or old is None:
                 continue
             year, mo = key[2:]
-            rows.append({
-                "category": new["category"],
-                "when": "this month" if (year, mo) == (0, 0) else f"in {_LONG_MONTHS[mo - 1]} {year}",
-                "before_cents": old["spent_cents"],
-                "after_cents": new["spent_cents"],
-                "planned_before_cents": old["planned_cents"],
-                "planned_cents": new["planned_cents"],
-            })
+            rows.append(
+                {
+                    "category": new["category"],
+                    "when": "this month" if (year, mo) == (0, 0) else f"in {_LONG_MONTHS[mo - 1]} {year}",
+                    "before_cents": old["spent_cents"],
+                    "after_cents": new["spent_cents"],
+                    "planned_before_cents": old["planned_cents"],
+                    "planned_cents": new["planned_cents"],
+                }
+            )
         return rows
 
     return moved("category") or moved("kind")
@@ -1225,9 +1480,13 @@ def _purchase(name: str, args: dict, db: Session) -> dict | None:
 
 # ---- Preview and apply --------------------------------------------------------------------------
 
+
 def _execute(
-    name: str, args: dict, on_commit: Callable[[Any, dict], None] | None,
-    precheck: Callable[[Any], None] | None = None, card_id: int | None = None,
+    name: str,
+    args: dict,
+    on_commit: Callable[[Any, dict], None] | None,
+    precheck: Callable[[Any], None] | None = None,
+    card_id: int | None = None,
 ) -> dict:
     """Run the action in one transaction. Without on_commit it is only a preview.
 
@@ -1256,9 +1515,7 @@ def _execute(
             after = _snapshot(conn)
             this_month_after = label_month_for_date(clock.today(), spend_service.get_start_day(session))
             months = _affected_months(before, after, session) | {this_month, this_month_after}
-            changes = _changes(before, after)
-            if not changes:
-                raise ActionError("That would not change anything")
+            changes = _changes_made(before, after)
             totals_after = _totals(session, months)
             purchase = _purchase(name, args, session)
 
@@ -1268,8 +1525,11 @@ def _execute(
             totals_before = _totals(session, months)
             if purchase is None:
                 purchase = _purchase(name, args, session)
-            preview = {"changes": changes, "purchase": purchase,
-                       "effect": _effect(totals_before, totals_after, this_month, this_month_after)}
+            preview = {
+                "changes": changes,
+                "purchase": purchase,
+                "effect": _effect(totals_before, totals_after, this_month, this_month_after),
+            }
             if on_commit is None:
                 conn.rollback()
                 return preview
@@ -1281,11 +1541,11 @@ def _execute(
             if card_id is not None:
                 _record(conn, card_id, name, _touched(before_apply, _snapshot(conn)))
             conn.commit()
-            return preview
         except BaseException:
             session.close()
             conn.rollback()
             raise
+        return preview
 
 
 def preview(name: str, args: dict) -> dict:
@@ -1293,14 +1553,20 @@ def preview(name: str, args: dict) -> dict:
 
 
 def apply(
-    name: str, args: dict, shown: dict, on_commit: Callable[[Any, dict], None],
-    precheck: Callable[[Any], None], card_id: int | None = None,
+    name: str,
+    args: dict,
+    shown: dict,
+    on_commit: Callable[[Any, dict], None],
+    precheck: Callable[[Any], None],
+    card_id: int | None = None,
 ) -> dict:
     """Commit the action if it still does what the card showed; on_commit runs in the same transaction, and so does
-    keeping what it changed for card `card_id`, so that it can be undone."""
+    keeping what it changed for card `card_id`, so that it can be undone.
+    """
+
     def checked(conn, fresh: dict) -> None:
         if fresh["changes"] != shown["changes"]:
-            raise StaleProposal(fresh)
+            raise StaleProposalError(fresh)
         on_commit(conn, fresh)
 
     return _execute(name, args, checked, precheck, card_id)
@@ -1314,7 +1580,13 @@ _SHOPS = 3
 _OTHER_LINES = 4
 _EFFECT_LINES = 3
 _REMEMBERED, _OTHER = "Remembered for next time", "Other changes"
-_ACTIONS = {"confirmed": "Confirm as", "moved": "Move to", "new": "Add to", "removed": "Remove from", "changed": "Change in"}
+_ACTIONS = {
+    "confirmed": "Confirm as",
+    "moved": "Move to",
+    "new": "Add to",
+    "removed": "Remove from",
+    "changed": "Change in",
+}
 
 
 def _plain_line(change: dict) -> str:
@@ -1329,7 +1601,10 @@ def _plain_line(change: dict) -> str:
             return f"{title}, {'a refund in' if refund else 'in'} {payment['category']}"
         if payment["how"] == "removed":
             if title.startswith("Removed bank row: "):
-                return title.replace("Removed bank row: ", "Remove the bank row: ") + " (a later import will not bring it back)"
+                return (
+                    title.replace("Removed bank row: ", "Remove the bank row: ")
+                    + " (a later import will not bring it back)"
+                )
             return title.replace("Removed: ", "Remove: ")
         if payment["how"] == "confirmed":
             return f"{title}: confirmed as {payment['category']}"
@@ -1340,14 +1615,18 @@ def _plain_line(change: dict) -> str:
             if label == "Category":
                 said.append(f"{f['before']} → {f['after']}" if f["before"] != "None" else f"now {f['after']}")
             elif label == "Counts as":
-                said.append(f"counts as a {f['after'].lower()}" if f["after"] == "Refund" else f"counts as {f['after'].lower()}")
+                said.append(
+                    f"counts as a {f['after'].lower()}" if f["after"] == "Refund" else f"counts as {f['after'].lower()}"
+                )
             elif label == "Paid from set-aside":
                 said.append(f"paid from {f['after']}" if f["after"] != "No" else "no longer paid from a set-aside")
             else:
                 said.append(f"{label.lower()} {f['before']} → {f['after']}")
         return f"{title}: {', '.join(said) or 'confirmed'}"
     if all(f["before"] == _NOTHING for f in change["fields"]):
-        wanted = [f["after"] for f in change["fields"] if f["label"] not in ("Name", "Pattern", "Position", "Every year")]
+        wanted = [
+            f["after"] for f in change["fields"] if f["label"] not in ("Name", "Pattern", "Position", "Every year")
+        ]
         return f"{title}: {', '.join(wanted)}" if wanted else title
     if all(f["after"] == _NOTHING for f in change["fields"]):
         return title
@@ -1363,6 +1642,7 @@ _REMOVED_CATEGORY = "Removed category: "
 
 def _removal_lines(others: list[dict]) -> list[str]:
     """What a category's removal does besides moving its payments (a merge): its rules, plan and goal."""
+
     def after(change: dict, label: str) -> str:
         return next(f["after"] for f in change["fields"] if f["label"] == label)
 
@@ -1372,21 +1652,27 @@ def _removal_lines(others: list[dict]) -> list[str]:
     lines = [f"• Removes {c['title'].removeprefix(_REMOVED_CATEGORY)}" for c in starts(_REMOVED_CATEGORY)]
     moved, dropped = starts("Rule "), starts("Removed: Rule")
     if moved:
-        lines.append(f"• {_count(len(moved), 'rule')} now point{'s' if len(moved) == 1 else ''} to {after(moved[0], 'Category')}")
+        lines.append(
+            f"• {_count(len(moved), 'rule')} now point{'s' if len(moved) == 1 else ''} to {after(moved[0], 'Category')}"
+        )
     if dropped:
         lines.append(f"• {_count(len(dropped), 'rule')} dropped that the other category has already")
     plans = starts("Budget for ", "New: Budget for ")
     if plans:
         name = plans[0]["title"].removeprefix("New: ").removeprefix("Budget for ").rsplit(", ", 1)[0]
         lines.append(f"• Its plan is added to the plan of {name}, in {_count(len(plans), 'month')}")
-    lines += [f"• The savings goal {c['title'].removeprefix('Savings goal ')} now saves into {after(c, 'Saved into')}"
-              for c in starts("Savings goal ") if any(f["label"] == "Saved into" for f in c["fields"])]
+    lines += [
+        f"• The savings goal {c['title'].removeprefix('Savings goal ')} now saves into {after(c, 'Saved into')}"
+        for c in starts("Savings goal ")
+        if any(f["label"] == "Saved into" for f in c["fields"])
+    ]
     return lines
 
 
 def _summed_up(payments: list[dict], others: list[dict], shops_named: bool = True) -> list[str]:
     """Many changes, summed up per category with counts and totals, and the shops that weigh most
-    when `shops_named`."""
+    when `shops_named`.
+    """
     groups: dict[tuple[str, str], list[dict]] = {}
     for change in payments:
         groups.setdefault((change["payment"]["how"], change["payment"]["category"]), []).append(change)
@@ -1401,8 +1687,10 @@ def _summed_up(payments: list[dict], others: list[dict], shops_named: bool = Tru
         named = ", ".join(f"{shop}{f' ×{n}' if n > 1 else ''}" for shop, n in top[:_SHOPS])
         if len(top) > _SHOPS:
             named += f" and {len(top) - _SHOPS} more"
-        lines.append(f"• {_ACTIONS[how]} {category}: {_count(len(rows), 'payment')}, {eur(total)}"
-                     + (f" ({named})" if shops_named else ""))
+        lines.append(
+            f"• {_ACTIONS[how]} {category}: {_count(len(rows), 'payment')}, {eur(total)}"
+            + (f" ({named})" if shops_named else "")
+        )
     if len(ordered) > _GROUP_LINES:
         rest = [r for _, rows in ordered[_GROUP_LINES:] for r in rows]
         lines.append(f"• And {_count(len(rest), 'payment')} in {_count(len(ordered) - _GROUP_LINES, 'other group')}")
@@ -1433,14 +1721,21 @@ def plain(preview: dict) -> dict:
     if len(told) <= SIMPLE_CHANGES:
         lines = [_plain_line(c) for c in told]
         if remembered:
-            lines.append("Remembered for next time." if len(remembered) == 1 else f"Remembers {len(remembered)} shops for next time.")
+            lines.append(
+                "Remembered for next time."
+                if len(remembered) == 1
+                else f"Remembers {len(remembered)} shops for next time."
+            )
         return {"lines": lines, "summed_up": False, "rows": len(changes), "payments": len(payments)}
     head = _count(len(payments), "payment") if payments else _count(len(changes), "change")
     return {
-        "lines": [f"{head}:", *_summed_up(payments, others)], "summed_up": True, "rows": len(changes),
+        "lines": [f"{head}:", *_summed_up(payments, others)],
+        "summed_up": True,
+        "rows": len(changes),
         "payments": len(payments),
         # The same without the shops, for a chat that keeps a card short, and one sentence for once it is applied.
-        "head": head, "short_lines": _summed_up(payments, others, shops_named=False),
+        "head": head,
+        "short_lines": _summed_up(payments, others, shops_named=False),
         "applied_line": _applied_line(payments, len(changes)),
     }
 
@@ -1463,6 +1758,7 @@ def _applied_line(payments: list[dict], changes: int) -> str:
 
 def plain_effect(effect: list[dict], applied: bool = False) -> list[str]:
     """What the change does to this month's budget lines, the biggest moves first; other months are counted."""
+
     def line(item: dict) -> str:
         planned = f" of {eur(item['planned_cents'])}" if item["planned_cents"] is not None else ""
         label = f"{item['category']} {item['when']}"
@@ -1470,8 +1766,9 @@ def plain_effect(effect: list[dict], applied: bool = False) -> list[str]:
             return f"{label}: {eur(item['after_cents'])}{planned}"
         return f"{label}: {eur(item['before_cents'])} → {eur(item['after_cents'])}{planned}"
 
-    now = sorted((e for e in effect if e["when"] == "this month"),
-                 key=lambda e: -abs(e["after_cents"] - e["before_cents"]))
+    now = sorted(
+        (e for e in effect if e["when"] == "this month"), key=lambda e: -abs(e["after_cents"] - e["before_cents"])
+    )
     shown = now[:_EFFECT_LINES] if now else effect[:_EFFECT_LINES]
     lines = [line(e) for e in shown]
     if len(effect) > len(shown):
@@ -1481,7 +1778,8 @@ def plain_effect(effect: list[dict], applied: bool = False) -> list[str]:
 
 def detail_groups(preview: dict) -> list[dict]:
     """Every row of a card, grouped by what changes: a group of payments has `rows` (when, amount,
-    name), any other group has `lines`."""
+    name), any other group has `lines`.
+    """
     groups: dict[str, dict] = {}
     for change in preview["changes"]:
         fields = {f["label"]: f for f in change["fields"]}
@@ -1495,7 +1793,8 @@ def detail_groups(preview: dict) -> list[dict]:
             else:
                 heading = f"{fields['Category']['before']} → {fields['Category']['after']}"
             groups.setdefault(heading, {"heading": heading, "rows": []})["rows"].append(
-                {"when": when, "amount": amount, "name": name})
+                {"when": when, "amount": amount, "name": name}
+            )
             continue
         if change["title"].startswith("New: Rule") and "Pattern" in fields and "Category" in fields:
             heading, line = _REMEMBERED, f"“{fields['Pattern']['after']}” → {fields['Category']['after']}"
@@ -1503,13 +1802,16 @@ def detail_groups(preview: dict) -> list[dict]:
             heading, line = _OTHER, _plain_line(change)
         groups.setdefault(heading, {"heading": heading, "lines": []})["lines"].append(line)
     last = (_REMEMBERED, _OTHER)
-    return sorted(groups.values(), key=lambda g: (
-        last.index(g["heading"]) + 1 if g["heading"] in last else 0, -len(g.get("rows") or g["lines"])))
+    return sorted(
+        groups.values(),
+        key=lambda g: (last.index(g["heading"]) + 1 if g["heading"] in last else 0, -len(g.get("rows") or g["lines"])),
+    )
 
 
 def details(preview: dict) -> str:
     """Every row of a card as plain text, for when a person asks to see them all: grouped by what
-    changes, with one short line per payment."""
+    changes, with one short line per payment.
+    """
     groups = detail_groups(preview)
     if [g["heading"] for g in groups] == [_OTHER]:
         return "\n".join(f"• {line}" for line in groups[0]["lines"])

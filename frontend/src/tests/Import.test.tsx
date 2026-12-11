@@ -8,11 +8,18 @@ import { vi } from 'vitest'
 
 vi.mock('../api', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../api')>()
-  return { ...actual, api: { ...actual.api, previewImport: vi.fn(), confirmImport: vi.fn(), getPace: vi.fn(() => new Promise(() => {})) } }
+  return {
+    ...actual,
+    api: { ...actual.api, previewImport: vi.fn(), confirmImport: vi.fn(), getPace: vi.fn(() => new Promise(() => {})) },
+  }
 })
 
 const wrap = (ui: React.ReactElement) =>
-  render(<QueryClientProvider client={new QueryClient()}><MemoryRouter>{ui}</MemoryRouter></QueryClientProvider>)
+  render(
+    <QueryClientProvider client={new QueryClient()}>
+      <MemoryRouter>{ui}</MemoryRouter>
+    </QueryClientProvider>,
+  )
 
 test('asks for an ING file and offers no choice of bank', () => {
   wrap(<Import />)
@@ -64,12 +71,27 @@ describe('failed preview', () => {
 describe('after a successful import', () => {
   const importFile = async (result: Partial<import('../types').ImportConfirmResponse>) => {
     vi.mocked(api.previewImport).mockResolvedValueOnce({
-      rows: [{ date: '2026-11-09', amount_cents: -2340, description: 'Albert Heijn', source: 'ing', import_hash: 'h1', duplicate: false }],
+      rows: [
+        {
+          date: '2026-11-09',
+          amount_cents: -2340,
+          description: 'Albert Heijn',
+          source: 'ing',
+          import_hash: 'h1',
+          duplicate: false,
+        },
+      ],
       total: 1,
       duplicates: 0,
     })
     vi.mocked(api.confirmImport).mockResolvedValueOnce({
-      imported: 1, skipped_duplicates: 0, categorised_by_rule: 0, categorised_by_ai: 0, doubtful: 0, uncategorised: 0, ...result,
+      imported: 1,
+      skipped_duplicates: 0,
+      categorised_by_rule: 0,
+      categorised_by_ai: 0,
+      doubtful: 0,
+      uncategorised: 0,
+      ...result,
     })
     const user = userEvent.setup()
     wrap(<Import />)

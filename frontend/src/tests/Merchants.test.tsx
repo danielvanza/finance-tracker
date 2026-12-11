@@ -4,7 +4,13 @@ import { render, screen, fireEvent, waitFor, within } from '@testing-library/rea
 import { MemoryRouter } from 'react-router-dom'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { merchantFor, ruleKeyOk } from '../components/merchants/merchantKey'
-import { buildMerchantModel, coveringRule, labelForDate, monthRange, rankMerchants } from '../components/merchants/merchantData'
+import {
+  buildMerchantModel,
+  coveringRule,
+  labelForDate,
+  monthRange,
+  rankMerchants,
+} from '../components/merchants/merchantData'
 import { MerchantName, MerchantSheetProvider, MerchantsView } from '../components/merchants'
 import type { Category, Rule, Transaction } from '../types'
 
@@ -16,9 +22,21 @@ const cats: Category[] = [
 
 let nextId = 1
 const tx = (date: string, cents: number, description: string, over: Partial<Transaction> = {}): Transaction => ({
-  id: nextId++, date, description, amount_cents: cents, source: 'ing',
-  category_id: 1, category_name: 'Food - Essential', confirmed: true, categorised_by: 'rule',
-  ai_confidence: null, is_refund: false, set_aside_id: null, set_aside_name: null, splits: [], ...over,
+  id: nextId++,
+  date,
+  description,
+  amount_cents: cents,
+  source: 'ing',
+  category_id: 1,
+  category_name: 'Food - Essential',
+  confirmed: true,
+  categorised_by: 'rule',
+  ai_confidence: null,
+  is_refund: false,
+  set_aside_id: null,
+  set_aside_name: null,
+  splits: [],
+  ...over,
 })
 
 describe('merchantFor', () => {
@@ -40,7 +58,13 @@ describe('merchantFor', () => {
   })
 
   it('keeps the key inside the raw text, so it works as a rule pattern', () => {
-    for (const raw of ['Albert Heijn 1403 Amsterdam NLD', 'AMZN Mktp NL*EG11', 'BCK*Bakker 99812', '*Thuis 4412', 'Jumbo  Utrecht NLD']) {
+    for (const raw of [
+      'Albert Heijn 1403 Amsterdam NLD',
+      'AMZN Mktp NL*EG11',
+      'BCK*Bakker 99812',
+      '*Thuis 4412',
+      'Jumbo  Utrecht NLD',
+    ]) {
       expect(raw.toLowerCase()).toContain(merchantFor(raw).key)
     }
   })
@@ -74,8 +98,8 @@ describe('buildMerchantModel', () => {
       tx('2026-09-02', -9999, 'Other shop'),
     ]
     const m = buildMerchantModel({ ...base, key: 'zara', transactions: t })
-    expect(m.months.map(x => x.label)).toEqual(['2026-06', '2026-07', '2026-08', '2026-09', '2026-10', '2026-11'])
-    expect(m.months.map(x => x.cents)).toEqual([0, 0, 4000, 0, 0, 3000])
+    expect(m.months.map((x) => x.label)).toEqual(['2026-06', '2026-07', '2026-08', '2026-09', '2026-10', '2026-11'])
+    expect(m.months.map((x) => x.cents)).toEqual([0, 0, 4000, 0, 0, 3000])
     expect(m.months[5].partial).toBe(true)
     expect(m.months[4]).toMatchObject({ cents: 0, noData: true, purchases: 0 })
     expect(m.months[3]).toMatchObject({ cents: 0, noData: false })
@@ -92,14 +116,19 @@ describe('buildMerchantModel', () => {
       tx('2026-11-06', -1000, 'Zara 1005', { confirmed: false, is_refund: true }),
     ]
     const m = buildMerchantModel({ ...base, key: 'zara', transactions: t })
-    expect(m.categories.map(c => c.name)).toEqual(['Clothing', 'Food - Essential'])
+    expect(m.categories.map((c) => c.name)).toEqual(['Clothing', 'Food - Essential'])
     expect(m.topCategoryId).toBe(2)
     expect(m.unsorted).toBe(1)
-    expect(m.waiting.map(w => w.description)).toEqual(['Zara 1004'])
+    expect(m.waiting.map((w) => w.description)).toEqual(['Zara 1004'])
   })
 
   it('finds a rule that covers the whole key, not one that pins part of it', () => {
-    const rule = (id: number, pattern: string): Rule => ({ id, pattern, category_id: 1, category_name: 'Food - Essential' })
+    const rule = (id: number, pattern: string): Rule => ({
+      id,
+      pattern,
+      category_id: 1,
+      category_name: 'Food - Essential',
+    })
     expect(coveringRule('bol.com bestelling', [rule(1, 'bol.com bestelling 1048293771')])).toBeNull()
     expect(coveringRule('bol.com bestelling', [rule(1, 'bol.com')])?.id).toBe(1)
   })
@@ -116,8 +145,11 @@ describe('rankMerchants', () => {
       tx('2026-09-06', -7000, 'Gamma'),
     ]
     const month = rankMerchants(t, cats, { from: '2026-10-24', to: '2026-11-23' })
-    expect(month.map(m => [m.name, m.cents, m.purchases])).toEqual([['Albert Heijn', 7000, 2], ['Zara', 5000, 1]])
-    expect(rankMerchants(t, cats, null).map(m => m.name)).toEqual(['Albert Heijn', 'Gamma', 'Zara'])
+    expect(month.map((m) => [m.name, m.cents, m.purchases])).toEqual([
+      ['Albert Heijn', 7000, 2],
+      ['Zara', 5000, 1],
+    ])
+    expect(rankMerchants(t, cats, null).map((m) => m.name)).toEqual(['Albert Heijn', 'Gamma', 'Zara'])
   })
 })
 
@@ -129,10 +161,16 @@ vi.mock('../api', () => ({
   api: {
     getTransactions: vi.fn(() => Promise.resolve(store.txs)),
     getCategories: vi.fn(() => Promise.resolve(cats)),
-    getPace: vi.fn(() => Promise.resolve({
-      month: '2026-11', current_month: '2026-11', status: 'ok', start_date: '2026-10-24', end_date: '2026-11-23',
-      behind_months: ['2026-11'],
-    })),
+    getPace: vi.fn(() =>
+      Promise.resolve({
+        month: '2026-11',
+        current_month: '2026-11',
+        status: 'ok',
+        start_date: '2026-10-24',
+        end_date: '2026-11-23',
+        behind_months: ['2026-11'],
+      }),
+    ),
     getSettings: vi.fn(() => Promise.resolve({ financial_month_start_day: '24' })),
     getRules: vi.fn(() => Promise.resolve(store.rules)),
     createRule: vi.fn(() => Promise.resolve({})),
@@ -143,14 +181,19 @@ vi.mock('../api', () => ({
 const wrap = (ui: React.ReactElement) =>
   render(
     <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
-      <MemoryRouter><MerchantSheetProvider>{ui}</MerchantSheetProvider></MemoryRouter>
+      <MemoryRouter>
+        <MerchantSheetProvider>{ui}</MerchantSheetProvider>
+      </MemoryRouter>
     </QueryClientProvider>,
   )
 
 describe('merchant sheet', () => {
-  beforeEach(() => { vi.clearAllMocks(); store.rules = [] })
+  beforeEach(() => {
+    vi.clearAllMocks()
+    store.rules = []
+  })
 
-  const open = async (description: string) => {
+  const open = (description: string) => {
     wrap(<MerchantName description={description} />)
     fireEvent.click(screen.getByRole('button', { name: /spend and history/ }))
     return screen.findByRole('dialog')

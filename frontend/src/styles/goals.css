@@ -22,13 +22,17 @@
   text-align: left;
   font-size: 0.9rem;
   color: var(--ink);
-  transition: transform var(--press-out), opacity var(--press-out);
+  transition:
+    transform var(--press-out),
+    opacity var(--press-out);
 }
 
 .goal-btn:is(:active, .is-pressed) {
   opacity: 0.7;
   transform: scale(0.99);
-  transition: transform var(--press-in), opacity var(--press-in);
+  transition:
+    transform var(--press-in),
+    opacity var(--press-in);
 }
 
 .goal-top {

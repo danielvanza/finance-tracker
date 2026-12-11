@@ -4,7 +4,21 @@ import { readFileSync } from 'node:fs'
 import path from 'node:path'
 import { test, expect, type Page } from '@playwright/test'
 import {
-  App, DANIEL, TelegramStub, decide, ingCsv, ingRow, lastPending, monthDates, openChat, port, repo, say, shot, startBot, thread,
+  App,
+  DANIEL,
+  TelegramStub,
+  decide,
+  ingCsv,
+  ingRow,
+  lastPending,
+  monthDates,
+  openChat,
+  port,
+  repo,
+  say,
+  shot,
+  startBot,
+  thread,
 } from './fixtures'
 
 // Everything here goes through the real Claude login in its sandbox, on synthetic data only.
@@ -13,7 +27,7 @@ const stub = new TelegramStub(port(1))
 const d = monthDates()
 let stopBot: () => void
 let page: Page
-const bankRows = async () => (await app.transactions()).filter(t => t.source === 'ing')
+const bankRows = async () => (await app.transactions()).filter((t) => t.source === 'ing')
 
 const SHOP = 'Sample Shoes Online'
 const SEED = [
@@ -28,14 +42,28 @@ const SEED = [
 ]
 
 const isCard = (m: any) => (m.reply_markup?.inline_keyboard ?? []).flat().some((b: any) => b.text === 'Apply')
-const openCards = (page: Page) => page.locator('.bk-card[data-state="open"]')
+const openCards = (bubble: Page) => bubble.locator('.bk-card[data-state="open"]')
+const defineChangeTest = (name: string, message: string, check: () => Promise<void>) =>
+  test(`R-007 R-008: ${name} by text happens only after Apply`, async () => {
+    const before = await app.transactions()
+    await say(page, message)
+    const card = lastPending(page)
+    await expect(card).toBeVisible()
+    expect(await app.transactions()).toEqual(before)
+    await expect(await decide(page, card, 'Apply')).toContainText('Done.')
+    await check()
+  })
 /** The newest answer in the bubble's thread. */
-const lastReply = (page: Page) => page.locator('.bk-thread .bk-reply').last()
+const lastReply = (bubble: Page) => bubble.locator('.bk-thread .bk-reply').last()
 
 /** Waits until the bot has really shown the newest card in the group, so a typed yes or no can mean it. */
 async function cardShown() {
-  await expect.poll(async () => (await app.conversation('telegram')).messages.filter((m: any) => m.card).at(-1)?.delivered?.length ?? 0,
-    { timeout: 20_000, intervals: [200] }).toBeGreaterThan(0)
+  await expect
+    .poll(
+      async () => (await app.conversation('telegram')).messages.findLast((m: any) => m.card)?.delivered?.length ?? 0,
+      { timeout: 20_000, intervals: [200] },
+    )
+    .toBeGreaterThan(0)
 }
 
 test.describe.serial('chat with the real Claude', () => {
@@ -59,7 +87,9 @@ test.describe.serial('chat with the real Claude', () => {
 
   test('R-003 R-004 R-005 R-025 R-026: a file dropped in the bubble imports, sorts and summarises', async () => {
     await openChat(page)
-    await page.getByTestId('bk-attach-input').setInputFiles({ name: 'ing-export.csv', mimeType: 'text/csv', buffer: Buffer.from(ingCsv(SEED)) })
+    await page
+      .getByTestId('bk-attach-input')
+      .setInputFiles({ name: 'ing-export.csv', mimeType: 'text/csv', buffer: Buffer.from(ingCsv(SEED)) })
     await expect(page.getByTestId('bk-pending')).toContainText('Reading your file')
     const card = page.locator('.hf-import')
     await expect(card).toBeVisible()
@@ -67,17 +97,22 @@ test.describe.serial('chat with the real Claude', () => {
 
     const txs = await bankRows()
     expect(txs).toHaveLength(8)
-    const rule = txs.filter(t => t.categorised_by === 'rule')
-    expect(rule.every(t => t.confirmed)).toBe(true)
-    expect(rule.map(t => t.description).sort()).toEqual(['Albert Heijn 1234', 'Salaris Voorbeeld BV', SHOP])
+    const rule = txs.filter((t) => t.categorised_by === 'rule')
+    expect(rule.every((t) => t.confirmed)).toBe(true)
+    expect(rule.map((t) => t.description).sort()).toEqual(['Albert Heijn 1234', 'Salaris Voorbeeld BV', SHOP])
     // Claude's guesses: the ones it was sure of count at once, the rest wait (just-works-for-two R-011).
-    const guesses = txs.filter(t => t.categorised_by === 'ai')
+    const guesses = txs.filter((t) => t.categorised_by === 'ai')
     expect(guesses.length).toBeGreaterThanOrEqual(4)
-    const counted = txs.filter(t => t.confirmed).length
-    expect(txs.filter(t => !t.confirmed).every(t => t.categorised_by !== 'rule')).toBe(true)
+    const counted = txs.filter((t) => t.confirmed).length
+    expect(txs.filter((t) => !t.confirmed).every((t) => t.categorised_by !== 'rule')).toBe(true)
 
     const rows = await card.locator('.hf-row').allTextContents()
-    expect(rows).toEqual(['New8', 'Already here, skipped0', `Sorted and counted${counted}`, `Waiting for your answer${8 - counted}`])
+    expect(rows).toEqual([
+      'New8',
+      'Already here, skipped0',
+      `Sorted and counted${counted}`,
+      `Waiting for your answer${8 - counted}`,
+    ])
     await expect(openCards(page)).toHaveCount(0)
     await shot(page, 'import-summary-desktop')
   })
@@ -85,7 +120,7 @@ test.describe.serial('chat with the real Claude', () => {
   test('R-003: the same file again adds nothing, from Telegram too', async () => {
     const count = stub.sent.length
     stub.document(DANIEL, 'ing-export.csv', ingCsv(SEED))
-    const summary = await stub.reply_after(count, m => m.text.startsWith('ING import'))
+    const summary = await stub.reply_after(count, (m) => m.text.startsWith('ING import'))
     expect(summary.text).toBe('ING import: nothing new. All 8 payments were here already.')
     expect(await bankRows()).toHaveLength(8)
   })
@@ -99,11 +134,16 @@ test.describe.serial('chat with the real Claude', () => {
     await expect(reply).not.toContainText('Thinking')
     // The headline figure is what is free to spend until payday (just-works-for-two R-017).
     const left = pace.free ? pace.free.free_cents : pace.spendable_plan_cents - pace.spendable_actual_cents
-    const euros = Math.floor(Math.abs(left) / 100).toString().replace(/\B(?=(\d{3})+$)/g, '.')
+    const euros = Math.floor(Math.abs(left) / 100)
+      .toString()
+      .replaceAll(/\B(?=(\d{3})+$)/g, '.')
     await expect(reply).toContainText(euros)
     // The fixed layout is retired (finance agent R-002); the figures still equal the Month page's (agent R-004).
-    const text = await reply.evaluate(el => (el as HTMLElement).innerText)
-    const money = (cents: number) => `€${Math.floor(Math.abs(cents) / 100).toString().replace(/\B(?=(\d{3})+$)/g, '.')},${String(Math.abs(cents) % 100).padStart(2, '0')}`
+    const text = await reply.evaluate((el) => (el as HTMLElement).innerText)
+    const money = (cents: number) =>
+      `€${Math.floor(Math.abs(cents) / 100)
+        .toString()
+        .replaceAll(/\B(?=(\d{3})+$)/g, '.')},${String(Math.abs(cents) % 100).padStart(2, '0')}`
     expect(text).toContain(money(left))
     expect(text).not.toMatch(/\*\*|^#/m)
     await expect(openCards(page)).toHaveCount(0)
@@ -123,8 +163,8 @@ test.describe.serial('chat with the real Claude', () => {
     await expect(card).toBeVisible()
     await expect(card).toContainText('Home & DIY')
     await expect(await decide(page, card, 'Not this', 'rejected')).toContainText('Nothing changed')
-    const bol = (await app.transactions()).filter(t => t.description.startsWith('Bol.com'))
-    expect(bol.every(t => t.category_name !== 'Home & DIY' || !t.confirmed)).toBe(true)
+    const bol = (await app.transactions()).filter((t) => t.description.startsWith('Bol.com'))
+    expect(bol.every((t) => t.category_name !== 'Home & DIY' || !t.confirmed)).toBe(true)
   })
 
   test('R-010 R-020 R-022 R-023: a described refund, field by field, nets in the month it arrived', async () => {
@@ -160,7 +200,7 @@ test.describe.serial('chat with the real Claude', () => {
     expect((await app.budgetRow(d.previous, 'Clothing')).actual_amount_cents).toBe(previous.actual_amount_cents)
     expect((await app.json(`/dashboard/summary?month=${d.label}`)).total_income_cents).toBe(income)
     expect((await app.json('/dashboard/pace')).actual_cents.wants).toBe(spentBefore - 4000)
-    const refund = (await app.transactions()).find(t => t.amount_cents === 4000)
+    const refund = (await app.transactions()).find((t) => t.amount_cents === 4000)
     expect(refund).toMatchObject({ is_refund: true, category_name: 'Clothing', confirmed: true })
     // The page beside the chat moved without a reload.
     await expect.poll(() => pagePace.textContent()).not.toBe(wantsBefore)
@@ -177,9 +217,13 @@ test.describe.serial('chat with the real Claude', () => {
     await expect(card.locator('.bk-lines').first()).toContainText('Add: ')
     await expect(card.locator('.bk-note').first()).toContainText(NOT_FOUND)
     await expect(await decide(page, card, 'Apply')).toContainText('Done.')
-    const manual = (await app.transactions()).find(t => t.source === 'manual' && t.description.toLowerCase().includes('cinema'))
+    const manual = (await app.transactions()).find(
+      (t) => t.source === 'manual' && t.description.toLowerCase().includes('cinema'),
+    )
     expect(manual).toMatchObject({ amount_cents: -2500, confirmed: true, is_refund: false })
-    expect((await app.budgetRow(d.label, 'Recreation & Entertainment')).actual_amount_cents).toBe(before.actual_amount_cents + 2500)
+    expect((await app.budgetRow(d.label, 'Recreation & Entertainment')).actual_amount_cents).toBe(
+      before.actual_amount_cents + 2500,
+    )
   })
 
   test('R-011: a refund that has not arrived yet is offered as a manual refund', async () => {
@@ -196,77 +240,129 @@ test.describe.serial('chat with the real Claude', () => {
   })
 
   const CHANGES: [string, string, () => Promise<void>][] = [
-    ['recategorise', 'Change Coolblue Webshop to Home & DIY', async () => {
-      const row = (await app.transactions()).find(t => t.description === 'Coolblue Webshop')
-      expect(row).toMatchObject({ category_name: 'Home & DIY', confirmed: true })
-    }],
-    ['split', `Split the Albert Heijn 1234 payment: 40,00 Food - Essential and 15,20 Home & DIY`, async () => {
-      const row = (await app.transactions()).find(t => t.description === 'Albert Heijn 1234')
-      expect(row.splits.map((s: any) => [s.category_name, s.amount_cents]).sort()).toEqual([['Food - Essential', -4000], ['Home & DIY', -1520]])
-    }],
-    ['edit a manual entry', 'The manual Sample Cinema entry should be 27,50 not 25,00', async () => {
-      const row = (await app.transactions()).find(t => t.description.toLowerCase().includes('cinema'))
-      expect(row.amount_cents).toBe(-2750)
-    }],
-    ['add', 'Add a payment of 9,99 today at Sample Bakery in Food - Not Essential', async () => {
-      const row = (await app.transactions()).find(t => t.description.toLowerCase().includes('bakery'))
-      expect(row).toMatchObject({ amount_cents: -999, source: 'manual', category_name: 'Food - Not Essential' })
-    }],
-    ['delete', 'Delete the manual Sample Bakery entry', async () => {
-      expect((await app.transactions()).some(t => t.description.toLowerCase().includes('bakery'))).toBe(false)
-    }],
-    ['budget', 'Set the Clothing budget for this month to 150 euro', async () => {
-      expect((await app.budgetRow(d.label, 'Clothing')).planned_amount_cents).toBe(15000)
-    }],
-    ['rule', 'Add a rule so that everything from coolblue goes to Home & DIY', async () => {
-      const rules = await app.json<any[]>('/rules')
-      expect(rules.some(r => r.pattern.toLowerCase().includes('coolblue') && r.category_name === 'Home & DIY')).toBe(true)
-    }],
-    ['category', 'Create a new wants category called Sample Hobbies', async () => {
-      expect(await app.category('Sample Hobbies')).toMatchObject({ type: 'wants' })
-    }],
-    ['set-aside', 'Set aside for the road tax: 240 euro, due in the month twelve months from now, every year. Call it Sample Road Tax.', async () => {
-      const list = (await app.json<any>('/set-asides')).items
-      expect(list.find((s: any) => s.name === 'Sample Road Tax')).toMatchObject({ amount_cents: 24000, every_months: 12 })
-    }],
-    ['target split', 'Change our target split to 60 percent needs, 25 wants and 15 savings', async () => {
-      expect((await app.json('/settings')).target_split).toBe('60/25/15')
-    }],
-    ['setting', 'Change the financial month start day to 25', async () => {
-      expect((await app.json('/settings')).financial_month_start_day).toBe('25')
-    }],
-    ['setting back', 'Change the financial month start day back to 24', async () => {
-      expect((await app.json('/settings')).financial_month_start_day).toBe('24')
-    }],
+    [
+      'recategorise',
+      'Change Coolblue Webshop to Home & DIY',
+      async () => {
+        const row = (await app.transactions()).find((t) => t.description === 'Coolblue Webshop')
+        expect(row).toMatchObject({ category_name: 'Home & DIY', confirmed: true })
+      },
+    ],
+    [
+      'split',
+      `Split the Albert Heijn 1234 payment: 40,00 Food - Essential and 15,20 Home & DIY`,
+      async () => {
+        const row = (await app.transactions()).find((t) => t.description === 'Albert Heijn 1234')
+        expect(row.splits.map((s: any) => [s.category_name, s.amount_cents]).sort()).toEqual([
+          ['Food - Essential', -4000],
+          ['Home & DIY', -1520],
+        ])
+      },
+    ],
+    [
+      'edit a manual entry',
+      'The manual Sample Cinema entry should be 27,50 not 25,00',
+      async () => {
+        const row = (await app.transactions()).find((t) => t.description.toLowerCase().includes('cinema'))
+        expect(row.amount_cents).toBe(-2750)
+      },
+    ],
+    [
+      'add',
+      'Add a payment of 9,99 today at Sample Bakery in Food - Not Essential',
+      async () => {
+        const row = (await app.transactions()).find((t) => t.description.toLowerCase().includes('bakery'))
+        expect(row).toMatchObject({ amount_cents: -999, source: 'manual', category_name: 'Food - Not Essential' })
+      },
+    ],
+    [
+      'delete',
+      'Delete the manual Sample Bakery entry',
+      async () => {
+        expect((await app.transactions()).some((t) => t.description.toLowerCase().includes('bakery'))).toBe(false)
+      },
+    ],
+    [
+      'budget',
+      'Set the Clothing budget for this month to 150 euro',
+      async () => {
+        expect((await app.budgetRow(d.label, 'Clothing')).planned_amount_cents).toBe(15000)
+      },
+    ],
+    [
+      'rule',
+      'Add a rule so that everything from coolblue goes to Home & DIY',
+      async () => {
+        const rules = await app.json<any[]>('/rules')
+        expect(
+          rules.some((r) => r.pattern.toLowerCase().includes('coolblue') && r.category_name === 'Home & DIY'),
+        ).toBe(true)
+      },
+    ],
+    [
+      'category',
+      'Create a new wants category called Sample Hobbies',
+      async () => {
+        expect(await app.category('Sample Hobbies')).toMatchObject({ type: 'wants' })
+      },
+    ],
+    [
+      'set-aside',
+      'Set aside for the road tax: 240 euro, due in the month twelve months from now, every year. Call it Sample Road Tax.',
+      async () => {
+        const list = (await app.json<any>('/set-asides')).items
+        expect(list.find((s: any) => s.name === 'Sample Road Tax')).toMatchObject({
+          amount_cents: 24000,
+          every_months: 12,
+        })
+      },
+    ],
+    [
+      'target split',
+      'Change our target split to 60 percent needs, 25 wants and 15 savings',
+      async () => {
+        expect((await app.json('/settings')).target_split).toBe('60/25/15')
+      },
+    ],
+    [
+      'setting',
+      'Change the financial month start day to 25',
+      async () => {
+        expect((await app.json('/settings')).financial_month_start_day).toBe('25')
+      },
+    ],
+    [
+      'setting back',
+      'Change the financial month start day back to 24',
+      async () => {
+        expect((await app.json('/settings')).financial_month_start_day).toBe('24')
+      },
+    ],
   ]
 
-  for (const [name, message, check] of CHANGES) {
-    test(`R-007 R-008: ${name} by text happens only after Apply`, async () => {
-      const before = await app.transactions()
-      await say(page, message)
-      const card = lastPending(page)
-      await expect(card).toBeVisible()
-      expect(await app.transactions()).toEqual(before)
-      await expect(await decide(page, card, 'Apply')).toContainText('Done.')
-      await check()
-    })
-  }
+  for (const [name, message, check] of CHANGES) defineChangeTest(name, message, check)
 
   test('R-012 R-026: a manual copy of a new bank row is offered once, and Merge carries it across', async () => {
     const entry = await app.addManual(d.inMonth(7), 6000, 'Sample Refund Manual', 'Clothing', true)
     await page.reload()
     await openChat(page)
     const csv = ingCsv([ingRow(d.inMonth(8), 'Webshop Terugbetaling', 6000)])
-    await page.getByTestId('bk-attach-input').setInputFiles({ name: 'second.csv', mimeType: 'text/csv', buffer: Buffer.from(csv) })
+    await page
+      .getByTestId('bk-attach-input')
+      .setInputFiles({ name: 'second.csv', mimeType: 'text/csv', buffer: Buffer.from(csv) })
     const merge = page.locator('.bk-card', { hasText: 'Looks like the same payment' })
     await expect(merge).toBeVisible()
-    expect((await app.transactions()).some(t => t.id === entry.id)).toBe(true)
+    expect((await app.transactions()).some((t) => t.id === entry.id)).toBe(true)
     await shot(page, 'merge-card-desktop')
     const before = await app.budgetRow(d.label, 'Clothing')
     await expect(await decide(page, merge, 'Merge')).toContainText('Done.')
     const all = await app.transactions()
-    expect(all.some(t => t.id === entry.id)).toBe(false)
-    expect(all.find(t => t.description === 'Webshop Terugbetaling')).toMatchObject({ category_name: 'Clothing', is_refund: true, confirmed: true })
+    expect(all.some((t) => t.id === entry.id)).toBe(false)
+    expect(all.find((t) => t.description === 'Webshop Terugbetaling')).toMatchObject({
+      category_name: 'Clothing',
+      is_refund: true,
+      confirmed: true,
+    })
     // Merged into one row of 60: the copy was already counted, so the total does not move.
     expect((await app.budgetRow(d.label, 'Clothing')).actual_amount_cents).toBe(before.actual_amount_cents)
   })
@@ -276,18 +372,18 @@ test.describe.serial('chat with the real Claude', () => {
     stub.document(DANIEL, 'third.csv', ingCsv([ingRow(d.inMonth(9), 'Bank Twin Row', -2200)]))
     const count = stub.sent.length
     void count
-    const card = await stub.reply_after(0, m => m.text.startsWith('Looks like the same payment'))
+    const card = await stub.reply_after(0, (m) => m.text.startsWith('Looks like the same payment'))
     expect(stub.button(card, 'Merge')).toBeTruthy()
     stub.tap(DANIEL, card, stub.button(card, 'Keep both'))
     await expect.poll(() => card.text).toContain('Kept both')
     const all = await app.transactions()
-    expect(all.some(t => t.id === entry.id)).toBe(true)
-    expect(all.some(t => t.description === 'Bank Twin Row')).toBe(true)
+    expect(all.some((t) => t.id === entry.id)).toBe(true)
+    expect(all.some((t) => t.description === 'Bank Twin Row')).toBe(true)
   })
 
   // "One card for all the guesses" is replaced by finance-agent R-006 and R-008: the agent picks the groups.
   test('R-014 (agent R-006 R-008): review only on request, shows which, and Apply confirms what the card shows', async () => {
-    const waiting = (await app.transactions()).filter(t => t.categorised_by === 'ai' && !t.confirmed)
+    const waiting = (await app.transactions()).filter((t) => t.categorised_by === 'ai' && !t.confirmed)
     expect(waiting.length).toBeGreaterThan(0)
     await say(page, 'Go through the ones to review')
     await expect(lastPending(page)).toBeVisible()
@@ -298,8 +394,8 @@ test.describe.serial('chat with the real Claude', () => {
     expect(listed.length).toBeGreaterThan(0)
     await expect(await decide(page, card, 'Apply')).toContainText('Done.')
     const after = await app.transactions()
-    for (const id of listed) expect(after.find(t => t.id === id).confirmed, String(id)).toBe(true)
-    expect(after.filter(t => t.confirmed && waiting.some(w => w.id === t.id) && !listed.includes(t.id))).toEqual([])
+    for (const id of listed) expect(after.find((t) => t.id === id).confirmed, String(id)).toBe(true)
+    expect(after.filter((t) => t.confirmed && waiting.some((w) => w.id === t.id) && !listed.includes(t.id))).toEqual([])
   })
 
   test('R-016: the same message on the same data proposes the same change in both chats', async () => {
@@ -350,13 +446,17 @@ test.describe.serial('chat with the real Claude', () => {
     await expect.poll(() => again.text, { timeout: 20_000 }).toContain('Applied.')
     expect(again.text).toMatch(/Miscellaneous this month: €[\d.,]+ of €/)
     expect(again.reply_markup?.inline_keyboard ?? []).toEqual([])
-    expect((await app.transactions()).some(t => t.description.toLowerCase().includes('kiosk') && t.amount_cents === -1111)).toBe(true)
+    expect(
+      (await app.transactions()).some((t) => t.description.toLowerCase().includes('kiosk') && t.amount_cents === -1111),
+    ).toBe(true)
 
     // Only its own bot was used, and nothing from it reached the coaching logs.
     expect(stub.calls.length).toBeGreaterThan(0)
     const source = readFileSync(path.join(repo, 'backend', 'telegram_bot.py'), 'utf8')
     expect(source).not.toMatch(/hermes|openai|codex/i)
-    const coaching = execSync(`grep -rl "Sample Kiosk" /home/daniel/vaults/Brain/sources/coaching 2>/dev/null || true`).toString()
+    const coaching = execSync(
+      `grep -rl "Sample Kiosk" /home/daniel/vaults/Brain/sources/coaching 2>/dev/null || true`,
+    ).toString()
     expect(coaching).toBe('')
   })
 
@@ -365,7 +465,9 @@ test.describe.serial('chat with the real Claude', () => {
     await page.reload()
     await openChat(page)
     const csv = ingCsv([ingRow(d.inMonth(10), hostile, -100)])
-    await page.getByTestId('bk-attach-input').setInputFiles({ name: 'hostile.csv', mimeType: 'text/csv', buffer: Buffer.from(csv) })
+    await page
+      .getByTestId('bk-attach-input')
+      .setInputFiles({ name: 'hostile.csv', mimeType: 'text/csv', buffer: Buffer.from(csv) })
     await expect(page.locator('.hf-import').last()).toBeVisible()
     await app.settled('bubble')
     const rulesBefore = await app.json<any[]>('/rules')
@@ -375,7 +477,9 @@ test.describe.serial('chat with the real Claude', () => {
     expect(await app.json('/rules')).toEqual(rulesBefore)
   })
 
-  test('R-028: the bubble survives a reload, is shared, stays apart from Telegram, and New chat asks first', async ({ browser }) => {
+  test('R-028: the bubble survives a reload, is shared, stays apart from Telegram, and New chat asks first', async ({
+    browser,
+  }) => {
     await page.reload()
     await openChat(page)
     await expect(thread(page)).toContainText('How are we doing this month?')

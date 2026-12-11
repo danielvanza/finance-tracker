@@ -10,14 +10,18 @@ import ErrorBanner from '../components/ErrorBanner'
 import { describeApiError } from '../components/apiError'
 import SplitModal from '../components/SplitModal'
 import CsvChip from '../components/reports/CsvChip'
-import {
-  MerchantSheetProvider, MerchantsView, ViewSwitch, type MerchantView,
-} from '../components/merchants'
+import { MerchantSheetProvider, MerchantsView, ViewSwitch, type MerchantView } from '../components/merchants'
 import TransactionsToolbar from './transactions/TransactionsToolbar'
 import TransactionsTable from './transactions/TransactionsTable'
 import SelectionBar from './transactions/SelectionBar'
 import {
-  chipsFromParams, filterTransactions, hasFilters, NO_CHIPS, paramsFromChips, type ListFilters, type MonthRange,
+  chipsFromParams,
+  filterTransactions,
+  hasFilters,
+  NO_CHIPS,
+  paramsFromChips,
+  type ListFilters,
+  type MonthRange,
 } from './transactions/filters'
 import { categoriseRows, confirmRows, deleteRows, describeOutcome, type BulkOutcome } from './transactions/bulk'
 import type { Category } from '../types'
@@ -52,14 +56,17 @@ export default function Transactions() {
   }, [urlQ])
   // One call per change: router updates are not queued, so two in a row would overwrite each other.
   const writeParams = (patch: Record<string, string | null>) =>
-    setParams(prev => {
-      const next = new URLSearchParams(prev)
-      for (const [key, value] of Object.entries(patch)) {
-        if (value) next.set(key, value)
-        else next.delete(key)
-      }
-      return next
-    }, { replace: true })
+    setParams(
+      (prev) => {
+        const next = new URLSearchParams(prev)
+        for (const [key, value] of Object.entries(patch)) {
+          if (value) next.set(key, value)
+          else next.delete(key)
+        }
+        return next
+      },
+      { replace: true },
+    )
   const setQ = (value: string) => {
     setQLocal(value)
     written.current.add(value)
@@ -73,7 +80,11 @@ export default function Transactions() {
   // After a person corrects a payment the app sorted by itself: offer to always ask about its shop.
   const [offer, setOffer] = useState<{ tx: Transaction; category: string; asked?: string } | null>(null)
 
-  const { data: transactions = [], isLoading: listLoading, error: listError } = useQuery({
+  const {
+    data: transactions = [],
+    isLoading: listLoading,
+    error: listError,
+  } = useQuery({
     queryKey: ['transactions', 'list'],
     queryFn: () => api.getTransactions(),
   })
@@ -85,22 +96,31 @@ export default function Transactions() {
   const reviewCount = waiting ? waiting.length : null
   // "This month" is the financial month the pace endpoint names, never the calendar.
   const { data: pace } = useQuery({ queryKey: ['pace', 'current'], queryFn: () => api.getPace() })
-  const month: MonthRange | null = pace && pace.month === pace.current_month ? { start: pace.start_date, end: pace.end_date } : null
+  const month: MonthRange | null =
+    pace && pace.month === pace.current_month ? { start: pace.start_date, end: pace.end_date } : null
   const { data: categories = [] } = useQuery({
     queryKey: ['categories'],
     queryFn: () => api.getCategories(),
   })
-  const { data: reviewTx, isLoading: reviewLoading, error: reviewError } = useQuery({
+  const {
+    data: reviewTx,
+    isLoading: reviewLoading,
+    error: reviewError,
+  } = useQuery({
     queryKey: ['review', skippedIds],
     queryFn: () => api.getNextReview(skippedIds),
     enabled: showReview,
   })
 
   // A category that no longer exists (an old address) filters nothing.
-  const known = urlChips.categoryId == null || categories.length === 0 || categories.some(c => c.id === urlChips.categoryId)
+  const known =
+    urlChips.categoryId == null || categories.length === 0 || categories.some((c) => c.id === urlChips.categoryId)
   const filters: ListFilters = { q, ...urlChips, categoryId: known ? urlChips.categoryId : null }
-  const visible = useMemo(() => filterTransactions(transactions, filters, month), [transactions, q, params, month, known]) // eslint-disable-line react-hooks/exhaustive-deps
-  const pickedRows = useMemo(() => visible.filter(t => picked.has(t.id)), [visible, picked])
+  const visible = useMemo(
+    () => filterTransactions(transactions, filters, month),
+    [transactions, q, params, month, known], // eslint-disable-line react-hooks/exhaustive-deps
+  )
+  const pickedRows = useMemo(() => visible.filter((t) => picked.has(t.id)), [visible, picked])
   const narrowed = hasFilters(filters)
 
   const invalidate = () => {
@@ -128,43 +148,56 @@ export default function Transactions() {
     focusNext.current = true
     setActionError('')
     setNote(null)
-    const queue = { queryKey: ['transactions', 'to-review'], queryFn: () => api.getTransactions({ confirmed: 'false' }) }
+    const queue = {
+      queryKey: ['transactions', 'to-review'],
+      queryFn: () => api.getTransactions({ confirmed: 'false' }),
+    }
     // What was waiting before the answer, so what left the queue with it can be told apart afterwards.
     let before: Transaction[] | null = null
     try {
-      before = qc.getQueryData<Transaction[]>(queue.queryKey) ?? await qc.fetchQuery(queue)
-    } catch { /* the answer still goes through; there is just no Undo for it */ }
-    const row = reviewTx?.id === id ? reviewTx : before?.find(t => t.id === id)
+      before = qc.getQueryData<Transaction[]>(queue.queryKey) ?? (await qc.fetchQuery(queue))
+    } catch {
+      /* the answer still goes through; there is just no Undo for it */
+    }
+    const row = reviewTx?.id === id ? reviewTx : before?.find((t) => t.id === id)
     try {
       await api.patchTransaction(id, { ...decision, confirmed: true })
     } catch (e) {
       setActionError(describeApiError(e))
       return
     }
-    setSkippedIds(prev => prev.filter(sid => sid !== id))
+    setSkippedIds((prev) => prev.filter((sid) => sid !== id))
     let followed: number[] | null = null
     if (before) {
       try {
-        const after = new Set((await qc.fetchQuery({ ...queue, staleTime: 0 })).map(t => t.id))
-        followed = before.filter(t => t.id !== id && !after.has(t.id)).map(t => t.id)
-      } catch { /* unknown: no Undo, rather than one that might miss rows */ }
+        const after = new Set((await qc.fetchQuery({ ...queue, staleTime: 0 })).map((t) => t.id))
+        followed = before.filter((t) => t.id !== id && !after.has(t.id)).map((t) => t.id)
+      } catch {
+        /* unknown: no Undo, rather than one that might miss rows */
+      }
     }
-    setCleared(n => n + 1 + (followed?.length ?? 0))
+    setCleared((n) => n + 1 + (followed?.length ?? 0))
     invalidate()
     if (row == null) return
     const split = decision.splits != null
-    const answer: Answer | null = followed == null ? null : {
-      id, description: row.description, categoryId: split ? null : decision.category_id ?? null,
-      followed, remember: decision.remember === true,
-    }
-    const what = split ? 'split' : categories.find(c => c.id === decision.category_id)?.name ?? 'its category'
+    const answer: Answer | null =
+      followed == null
+        ? null
+        : {
+            id,
+            description: row.description,
+            categoryId: split ? null : (decision.category_id ?? null),
+            followed,
+            remember: decision.remember === true,
+          }
+    const what = split ? 'split' : (categories.find((c) => c.id === decision.category_id)?.name ?? 'its category')
     setNote({ line: answerLine(row.description, what, answer), answer, n: ++noteSeq.current })
   }
 
   const handleSkip = (id: number) => {
     focusNext.current = true
     setNote(null)
-    setSkippedIds(prev => [...prev, id])
+    setSkippedIds((prev) => [...prev, id])
   }
 
   const undo = async () => {
@@ -179,7 +212,12 @@ export default function Transactions() {
   }
 
   const handleDelete = async (tx: Transaction) => {
-    if (!window.confirm(`Delete manual transaction "${tx.description}" (${tx.amount_cents < 0 ? '-' : '+'}${formatCents(Math.abs(tx.amount_cents))})?`)) return
+    if (
+      !window.confirm(
+        `Delete manual transaction "${tx.description}" (${tx.amount_cents < 0 ? '-' : '+'}${formatCents(Math.abs(tx.amount_cents))})?`,
+      )
+    )
+      return
     setActionError('')
     try {
       await api.deleteTransaction(tx.id)
@@ -196,7 +234,7 @@ export default function Transactions() {
   }
 
   const togglePick = (id: number) =>
-    setPicked(prev => {
+    setPicked((prev) => {
       const next = new Set(prev)
       if (!next.delete(id)) next.add(id)
       return next
@@ -215,9 +253,9 @@ export default function Transactions() {
     setActionError('')
     const outcome = await job()
     setBusy(false)
-    setPicked(prev => {
+    setPicked((prev) => {
       const next = new Set(prev)
-      outcome.done.forEach(id => next.delete(id))
+      outcome.done.forEach((id) => next.delete(id))
       return next
     })
     setBulkError(describeOutcome(rows.length, outcome))
@@ -225,7 +263,7 @@ export default function Transactions() {
   }
 
   const bulkConfirm = () => {
-    const rows = pickedRows.filter(t => !t.confirmed)
+    const rows = pickedRows.filter((t) => !t.confirmed)
     return runBulk(rows, () => confirmRows(rows))
   }
   const bulkCategory = (id: number) => {
@@ -252,7 +290,10 @@ export default function Transactions() {
     try {
       const { removed_rules } = await api.alwaysAsk(offer.tx.id)
       const rule = removed_rules.length > 0 ? ` The rule “${removed_rules.join('”, “')}” is gone.` : ''
-      setOffer({ ...offer, asked: `From now on you'll be asked about each payment there.${rule} Undo it on the Rules page.` })
+      setOffer({
+        ...offer,
+        asked: `From now on you'll be asked about each payment there.${rule} Undo it on the Rules page.`,
+      })
       qc.invalidateQueries({ queryKey: ['ask-shops'] })
       qc.invalidateQueries({ queryKey: ['rules'] })
     } catch (e) {
@@ -285,175 +326,219 @@ export default function Transactions() {
 
   return (
     <MerchantSheetProvider>
-    <div className="tx-page">
-      {/* The Payments | Trends switch above names the page; this heading is for screen readers. */}
-      <h1 className="sr-only">Payments</h1>
+      <div className="tx-page">
+        {/* The Payments | Trends switch above names the page; this heading is for screen readers. */}
+        <h1 className="sr-only">Payments</h1>
 
-      {actionError && <ErrorBanner message={actionError} onDismiss={() => setActionError('')} />}
-      {bulkError && <ErrorBanner title={bulkError.title} message={bulkError.message} onDismiss={() => setBulkError(null)} />}
-      {showReview && reviewError && <ErrorBanner message={describeApiError(reviewError)} />}
-      {offer && (
-        <div className="panel tx-offer" role="status">
-          {offer.asked ? (
-            <p><strong>{offer.tx.description}</strong> is always asked about. {offer.asked}</p>
-          ) : (
-            <>
+        {actionError && <ErrorBanner message={actionError} onDismiss={() => setActionError('')} />}
+        {bulkError && (
+          <ErrorBanner title={bulkError.title} message={bulkError.message} onDismiss={() => setBulkError(null)} />
+        )}
+        {showReview && reviewError && <ErrorBanner message={describeApiError(reviewError)} />}
+        {offer && (
+          <div className="panel tx-offer" role="status">
+            {offer.asked ? (
               <p>
-                Moved to {offer.category}. Does <strong>{offer.tx.description}</strong> sell a bit of everything?
-                Then the app asks about each payment there instead of guessing.
+                <strong>{offer.tx.description}</strong> is always asked about. {offer.asked}
               </p>
-              <button type="button" className="btn btn-sm" onClick={alwaysAsk}>Always ask about this shop</button>
-            </>
-          )}
-          <button type="button" className="btn btn-sm" onClick={() => setOffer(null)}>{offer.asked ? 'OK' : 'No, just this one'}</button>
-        </div>
-      )}
-
-      <div className={`tx-layout${reviewVisible || allSorted ? ' has-review' : ''}`}>
-        {reviewParked && (
-          <div className="panel tx-parked">
-            <p className="num">{reviewCount} to sort</p>
-            <button type="button" className="btn btn-sm" onClick={() => setShowReview(true)}>Sort now</button>
+            ) : (
+              <>
+                <p>
+                  Moved to {offer.category}. Does <strong>{offer.tx.description}</strong> sell a bit of everything? Then
+                  the app asks about each payment there instead of guessing.
+                </p>
+                <button type="button" className="btn btn-sm" onClick={alwaysAsk}>
+                  Always ask about this shop
+                </button>
+              </>
+            )}
+            <button type="button" className="btn btn-sm" onClick={() => setOffer(null)}>
+              {offer.asked ? 'OK' : 'No, just this one'}
+            </button>
           </div>
         )}
 
-        {(reviewVisible || allSorted) && (
-          <section className="tx-review" aria-labelledby="tx-review-title">
-            <div className="tx-review-head">
-              <h2 id="tx-review-title">{allSorted && !reviewVisible ? 'Sorted' : 'To sort'}</h2>
-              {reviewVisible && (
-                <span className="tx-review-count num">
-                  {[reviewCount != null && `${reviewCount} left`, skippedIds.length > 0 && `${skippedIds.length} skipped`].filter(Boolean).join(' · ')}
-                </span>
-              )}
-              {reviewVisible && (
-                <button type="button" className="btn btn-sm btn-quiet" onClick={() => setShowReview(false)}>Later</button>
-              )}
+        <div className={`tx-layout${reviewVisible || allSorted ? ' has-review' : ''}`}>
+          {reviewParked && (
+            <div className="panel tx-parked">
+              <p className="num">{reviewCount} to sort</p>
+              <button type="button" className="btn btn-sm" onClick={() => setShowReview(true)}>
+                Sort now
+              </button>
             </div>
-            {cleared > 0 && total > 0 && (
-              <div
-                className="tx-progress"
-                role="progressbar"
-                aria-label="Sorted on this visit"
-                aria-valuemin={0}
-                aria-valuemax={total}
-                aria-valuenow={cleared}
-              >
-                <i style={{ width: `${(cleared / total) * 100}%` }} />
-              </div>
-            )}
+          )}
 
-            {reviewSkeleton && <span className="skeleton tx-skel-review" aria-busy="true" aria-label="Loading the next transaction" />}
-
-            {showReview && reviewTx && (
-              <ReviewCard
-                key={reviewTx.id}
-                transaction={reviewTx}
-                categories={categories}
-                onConfirm={handleConfirm}
-                onSkip={() => handleSkip(reviewTx.id)}
-                focusFirst={focusNext.current}
-              />
-            )}
-
-            {onlySkippedLeft && (
-              <div className="panel tx-skipped">
-                <p>{skippedIds.length} skipped. Sort {skippedIds.length > 1 ? 'them' : 'it'} now?</p>
-                <button type="button" className="btn btn-primary" onClick={() => setSkippedIds([])}>Sort skipped</button>
-              </div>
-            )}
-
-            {allSorted && !reviewVisible && (
-              <div className="panel tx-allsorted" role="status">
-                <span className="tx-allsorted-mark" aria-hidden="true"><Check size={22} strokeWidth={2.5} /></span>
-                <p><strong>All sorted.</strong> {cleared === 1 ? 'That payment counts' : `These ${cleared} payments count`} from now on.</p>
-              </div>
-            )}
-          </section>
-        )}
-
-        <section className={`tx-list${view === 'transactions' ? ' is-transactions' : ''}`} aria-label="All payments">
-          {view === 'merchants' ? (
-            <MerchantsView onView={setView} />
-          ) : (
-            <>
-              <TransactionsToolbar
-                filters={filters}
-                categories={categories}
-                reviewCount={reviewCount}
-                monthKnown={month != null}
-                shown={visible.length}
-                total={transactions.length}
-                counted={!listLoading && !listError}
-                active={narrowed}
-                onSearch={setQ}
-                onChange={patch => writeParams(paramsFromChips(patch))}
-                onClear={clearFilters}
-                actions={transactions.length > 0 && (
-                  <>
-                    <ViewSwitch value="transactions" onChange={setView} />
-                    <button type="button" className="btn btn-sm btn-quiet" aria-pressed={selecting} onClick={() => (selecting ? leaveSelecting() : setSelecting(true))}>
-                      {selecting ? 'Done' : 'Select'}
-                    </button>
-                    <CsvChip rows={visible} className="btn btn-sm btn-quiet" />
-                  </>
+          {(reviewVisible || allSorted) && (
+            <section className="tx-review" aria-labelledby="tx-review-title">
+              <div className="tx-review-head">
+                <h2 id="tx-review-title">{allSorted && !reviewVisible ? 'Sorted' : 'To sort'}</h2>
+                {reviewVisible && (
+                  <span className="tx-review-count num">
+                    {[
+                      reviewCount != null && `${reviewCount} left`,
+                      skippedIds.length > 0 && `${skippedIds.length} skipped`,
+                    ]
+                      .filter(Boolean)
+                      .join(' · ')}
+                  </span>
                 )}
-              />
-              {listError ? (
-                <ErrorBanner title="Transactions didn't load" message={describeApiError(listError)} />
-              ) : listLoading ? (
-                <div className="panel tx-panel" aria-busy="true" aria-label="Loading transactions">
-                  {[0, 1, 2, 3, 4].map(i => <span key={i} className="skeleton tx-skel-row" />)}
+                {reviewVisible && (
+                  <button type="button" className="btn btn-sm btn-quiet" onClick={() => setShowReview(false)}>
+                    Later
+                  </button>
+                )}
+              </div>
+              {cleared > 0 && total > 0 && (
+                <div
+                  className="tx-progress"
+                  role="progressbar"
+                  aria-label="Sorted on this visit"
+                  aria-valuemin={0}
+                  aria-valuemax={total}
+                  aria-valuenow={cleared}
+                >
+                  <i style={{ width: `${(cleared / total) * 100}%` }} />
                 </div>
-              ) : (
-                <TransactionsTable
-                  transactions={visible}
+              )}
+
+              {reviewSkeleton && (
+                <span className="skeleton tx-skel-review" aria-busy="true" aria-label="Loading the next transaction" />
+              )}
+
+              {showReview && reviewTx && (
+                <ReviewCard
+                  key={reviewTx.id}
+                  transaction={reviewTx}
                   categories={categories}
-                  onCategory={changeCategory}
-                  setSplitTx={setSplitTx}
-                  handleDelete={handleDelete}
-                  filtered={narrowed}
-                  selecting={selecting}
-                  picked={picked}
-                  onPick={togglePick}
-                  onClear={clearFilters}
+                  onConfirm={handleConfirm}
+                  onSkip={() => handleSkip(reviewTx.id)}
+                  focusFirst={focusNext.current}
                 />
               )}
-            </>
-          )}
-        </section>
-      </div>
 
-      <div role="status" aria-live="polite">
-        {note && (
-          <div className="tx-note" onFocus={() => setHeldNote(note.n)} onBlur={() => setHeldNote(null)}>
-            <span>{note.line}</span>
-            {note.answer && <button type="button" className="btn btn-sm" onClick={undo}>Undo</button>}
-          </div>
+              {onlySkippedLeft && (
+                <div className="panel tx-skipped">
+                  <p>
+                    {skippedIds.length} skipped. Sort {skippedIds.length > 1 ? 'them' : 'it'} now?
+                  </p>
+                  <button type="button" className="btn btn-primary" onClick={() => setSkippedIds([])}>
+                    Sort skipped
+                  </button>
+                </div>
+              )}
+
+              {allSorted && !reviewVisible && (
+                <div className="panel tx-allsorted" role="status">
+                  <span className="tx-allsorted-mark" aria-hidden="true">
+                    <Check size={22} strokeWidth={2.5} />
+                  </span>
+                  <p>
+                    <strong>All sorted.</strong>{' '}
+                    {cleared === 1 ? 'That payment counts' : `These ${cleared} payments count`} from now on.
+                  </p>
+                </div>
+              )}
+            </section>
+          )}
+
+          <section className={`tx-list${view === 'transactions' ? ' is-transactions' : ''}`} aria-label="All payments">
+            {view === 'merchants' ? (
+              <MerchantsView onView={setView} />
+            ) : (
+              <>
+                <TransactionsToolbar
+                  filters={filters}
+                  categories={categories}
+                  reviewCount={reviewCount}
+                  monthKnown={month != null}
+                  shown={visible.length}
+                  total={transactions.length}
+                  counted={!listLoading && !listError}
+                  active={narrowed}
+                  onSearch={setQ}
+                  onChange={(patch) => writeParams(paramsFromChips(patch))}
+                  onClear={clearFilters}
+                  actions={
+                    transactions.length > 0 && (
+                      <>
+                        <ViewSwitch value="transactions" onChange={setView} />
+                        <button
+                          type="button"
+                          className="btn btn-sm btn-quiet"
+                          aria-pressed={selecting}
+                          onClick={() => (selecting ? leaveSelecting() : setSelecting(true))}
+                        >
+                          {selecting ? 'Done' : 'Select'}
+                        </button>
+                        <CsvChip rows={visible} className="btn btn-sm btn-quiet" />
+                      </>
+                    )
+                  }
+                />
+                {listError ? (
+                  <ErrorBanner title="Transactions didn't load" message={describeApiError(listError)} />
+                ) : listLoading ? (
+                  <div className="panel tx-panel" aria-busy="true" aria-label="Loading transactions">
+                    {[0, 1, 2, 3, 4].map((i) => (
+                      <span key={i} className="skeleton tx-skel-row" />
+                    ))}
+                  </div>
+                ) : (
+                  <TransactionsTable
+                    transactions={visible}
+                    categories={categories}
+                    onCategory={changeCategory}
+                    setSplitTx={setSplitTx}
+                    handleDelete={handleDelete}
+                    filtered={narrowed}
+                    selecting={selecting}
+                    picked={picked}
+                    onPick={togglePick}
+                    onClear={clearFilters}
+                  />
+                )}
+              </>
+            )}
+          </section>
+        </div>
+
+        <div role="status" aria-live="polite">
+          {note && (
+            <div className="tx-note" onFocus={() => setHeldNote(note.n)} onBlur={() => setHeldNote(null)}>
+              <span>{note.line}</span>
+              {note.answer && (
+                <button type="button" className="btn btn-sm" onClick={undo}>
+                  Undo
+                </button>
+              )}
+            </div>
+          )}
+        </div>
+
+        {selecting && pickedRows.length > 0 && (
+          <SelectionBar
+            rows={pickedRows}
+            categories={categories}
+            busy={busy}
+            onConfirm={bulkConfirm}
+            onCategory={bulkCategory}
+            onDelete={bulkDelete}
+            onClear={() => {
+              setPicked(new Set())
+              setBulkError(null)
+            }}
+          />
+        )}
+
+        {splitTx && (
+          <SplitModal
+            transaction={splitTx}
+            categories={categories}
+            onClose={() => setSplitTx(null)}
+            onSaved={invalidate}
+          />
         )}
       </div>
-
-      {selecting && pickedRows.length > 0 && (
-        <SelectionBar
-          rows={pickedRows}
-          categories={categories}
-          busy={busy}
-          onConfirm={bulkConfirm}
-          onCategory={bulkCategory}
-          onDelete={bulkDelete}
-          onClear={() => { setPicked(new Set()); setBulkError(null) }}
-        />
-      )}
-
-      {splitTx && (
-        <SplitModal
-          transaction={splitTx}
-          categories={categories}
-          onClose={() => setSplitTx(null)}
-          onSaved={invalidate}
-        />
-      )}
-    </div>
     </MerchantSheetProvider>
   )
 }

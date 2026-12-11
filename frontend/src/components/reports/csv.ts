@@ -12,7 +12,7 @@ const decimalComma = (cents: number) => centsToInputString(cents).replace('.', '
 function field(value: string, isText = true) {
   // A text that starts like a formula would run in a spreadsheet: a leading apostrophe keeps it text.
   const safe = isText && /^[=+\-@\t\r]/.test(value) ? `'${value}` : value
-  return /[;"\r\n]/.test(safe) ? `"${safe.replace(/"/g, '""')}"` : safe
+  return /[;"\r\n]/.test(safe) ? `"${safe.replaceAll('"', '""')}"` : safe
 }
 
 const line = (cells: string[]) => cells.join(SEPARATOR)
@@ -24,10 +24,10 @@ const line = (cells: string[]) => cells.join(SEPARATOR)
  * Text that begins with = + - @ gets a leading apostrophe, so a description can never run as a formula.
  */
 export function toCsv(rows: readonly CsvTransaction[]): string {
-  const body = rows.map(t => {
-    const parts = t.splits.map(s => s.category_name ?? '').filter(Boolean)
+  const body = rows.map((t) => {
+    const parts = t.splits.map((s) => s.category_name ?? '').filter(Boolean)
     const category = t.splits.length > 0 ? parts.join(' + ') : (t.category_name ?? '')
-    const split = t.splits.map(s => `${s.category_name ?? 'No category'} ${decimalComma(s.amount_cents)}`).join(' + ')
+    const split = t.splits.map((s) => `${s.category_name ?? 'No category'} ${decimalComma(s.amount_cents)}`).join(' + ')
     return line([
       t.date,
       field(t.description),
@@ -49,14 +49,13 @@ export function downloadText(text: string, filename: string, type = 'text/csv;ch
   const a = document.createElement('a')
   a.href = url
   a.download = filename
-  document.body.appendChild(a)
+  document.body.append(a)
   a.click()
   a.remove()
   window.setTimeout(() => URL.revokeObjectURL(url), 1000)
 }
 
-export const downloadCsv = (rows: readonly CsvTransaction[], filename: string) =>
-  downloadText(toCsv(rows), filename)
+export const downloadCsv = (rows: readonly CsvTransaction[], filename: string) => downloadText(toCsv(rows), filename)
 
 /** A file name for today's export, e.g. "finances-transactions-2026-11-09.csv". */
 export const csvFilename = (what: string, date = new Date()) =>

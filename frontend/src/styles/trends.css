@@ -93,7 +93,11 @@
   margin-right: 0.45rem;
   vertical-align: -0.05rem;
   border-radius: 3px;
-  background: repeating-linear-gradient(135deg, var(--series-needs) 0 2px, color-mix(in srgb, var(--series-needs) 45%, var(--card)) 2px 4px);
+  background: repeating-linear-gradient(
+    135deg,
+    var(--series-needs) 0 2px,
+    color-mix(in srgb, var(--series-needs) 45%, var(--card)) 2px 4px
+  );
 }
 
 /* The whole month: one sentence, then in / spent / saved / left on one ledger line. */

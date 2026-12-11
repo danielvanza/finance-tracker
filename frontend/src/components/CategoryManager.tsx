@@ -39,19 +39,17 @@ export default function CategoryManager() {
     qc.invalidateQueries({ queryKey: ['rules'] })
   }
 
-  const groups = GROUP_ORDER
-    .map(type => ({
-      type,
-      items: categories.filter(c => c.type === type).sort((a, b) => a.sort_order - b.sort_order),
-    }))
-    .filter(g => g.items.length > 0)
+  const groups = GROUP_ORDER.map((type) => ({
+    type,
+    items: categories.filter((c) => c.type === type).sort((a, b) => a.sort_order - b.sort_order),
+  })).filter((g) => g.items.length > 0)
 
   const saveName = async (cat: Category) => {
     const raw = editedNames[cat.id]
     if (raw == null) return
     const trimmed = raw.trim()
     if (!trimmed || trimmed === cat.name) {
-      setEditedNames(prev => withoutKey(prev, cat.id))
+      setEditedNames((prev) => withoutKey(prev, cat.id))
       return
     }
     try {
@@ -60,7 +58,7 @@ export default function CategoryManager() {
       setError(describeApiError(e))
       return
     }
-    setEditedNames(prev => withoutKey(prev, cat.id))
+    setEditedNames((prev) => withoutKey(prev, cat.id))
     invalidate()
   }
 
@@ -72,9 +70,17 @@ export default function CategoryManager() {
       await api.patchCategory(cat.id, { type })
     } catch (e) {
       const inUse = e instanceof ApiError && e.status === 422 && (e.detail ?? '').includes('in use')
-      if (!inUse) { setError(describeApiError(e)); return }
+      if (!inUse) {
+        setError(describeApiError(e))
+        return
+      }
       const label = TYPE_META[type as keyof typeof TYPE_META].label
-      if (!window.confirm(`"${cat.name}" already has payments or rules. Count it as ${label} from now on? Everything in it, in past months too, then counts as ${label}.`)) return
+      if (
+        !window.confirm(
+          `"${cat.name}" already has payments or rules. Count it as ${label} from now on? Everything in it, in past months too, then counts as ${label}.`,
+        )
+      )
+        return
       try {
         await api.patchCategory(cat.id, { type, force: true })
       } catch (again) {
@@ -100,19 +106,25 @@ export default function CategoryManager() {
   const add = async () => {
     setError('')
     const trimmed = newName.trim()
-    if (!trimmed) { setError('Name is required'); return }
+    if (!trimmed) {
+      setError('Name is required')
+      return
+    }
     try {
       await api.createCategory({ name: trimmed, type: newType })
     } catch (e) {
-      setError(describeApiError(e)); return
+      setError(describeApiError(e))
+      return
     }
-    setNewName(''); setNewType('needs'); setShowAdd(false)
+    setNewName('')
+    setNewType('needs')
+    setShowAdd(false)
     invalidate()
   }
 
   const handleDrop = async (group: { type: string; items: Category[] }, target: Category) => {
     if (draggedId == null || draggedId === target.id) return
-    const ids = group.items.map(c => c.id)
+    const ids = group.items.map((c) => c.id)
     const from = ids.indexOf(draggedId)
     if (from === -1) return
     const to = ids.indexOf(target.id)
@@ -131,7 +143,9 @@ export default function CategoryManager() {
     <section className="section">
       <h2>Categories</h2>
 
-      {categoriesQuery.isLoading && <span className="skeleton setup-skeleton" aria-busy="true" aria-label="Loading categories" />}
+      {categoriesQuery.isLoading && (
+        <span className="skeleton setup-skeleton" aria-busy="true" aria-label="Loading categories" />
+      )}
       {categoriesQuery.isError && <ErrorBanner message={describeApiError(categoriesQuery.error)} />}
 
       {categoriesQuery.isSuccess && (
@@ -140,40 +154,49 @@ export default function CategoryManager() {
 
           {categories.length === 0 && <p className="empty">No categories yet.</p>}
           {categories.length > 0 && (
-            <button type="button" className="btn cat-toggle" aria-expanded={listOpen} onClick={() => setListOpen(v => !v)}>
+            <button
+              type="button"
+              className="btn cat-toggle"
+              aria-expanded={listOpen}
+              onClick={() => setListOpen((v) => !v)}
+            >
               {listOpen ? 'Hide categories' : `Show all ${categories.length} categories`}
             </button>
           )}
 
-          {groups.map(group => (
+          {groups.map((group) => (
             <div className="setup-group" key={group.type}>
               <h3>{TYPE_META[group.type].label}</h3>
-              {group.items.map(cat => (
+              {group.items.map((cat) => (
                 <div
                   key={cat.id}
                   className="setup-cat"
                   draggable
                   onDragStart={() => setDraggedId(cat.id)}
-                  onDragOver={e => e.preventDefault()}
+                  onDragOver={(e) => e.preventDefault()}
                   onDrop={() => handleDrop(group, cat)}
                 >
                   <GripVertical size={16} className="setup-grip" aria-label={`Reorder ${cat.name}`} />
                   <input
                     className="setup-name"
                     value={editedNames[cat.id] ?? cat.name}
-                    onChange={e => setEditedNames(prev => ({ ...prev, [cat.id]: e.target.value }))}
+                    onChange={(e) => setEditedNames((prev) => ({ ...prev, [cat.id]: e.target.value }))}
                     onBlur={() => saveName(cat)}
-                    onKeyDown={e => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur() }}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter') (e.target as HTMLInputElement).blur()
+                    }}
                     aria-label={`${cat.name} name`}
                   />
                   <select
                     className="field setup-type"
                     value={cat.type}
-                    onChange={e => changeType(cat, e.target.value)}
+                    onChange={(e) => changeType(cat, e.target.value)}
                     aria-label={`${cat.name} counts as`}
                   >
-                    {GROUP_ORDER.map(type => (
-                      <option key={type} value={type}>{TYPE_META[type].label}</option>
+                    {GROUP_ORDER.map((type) => (
+                      <option key={type} value={type}>
+                        {TYPE_META[type].label}
+                      </option>
                     ))}
                   </select>
                   <button
@@ -189,41 +212,58 @@ export default function CategoryManager() {
             </div>
           ))}
 
-          {error && <p role="alert" className="setup-error">{error}</p>}
+          {error && (
+            <p role="alert" className="setup-error">
+              {error}
+            </p>
+          )}
 
           {showAdd ? (
             <div className="setup-add-form">
               <div className="setup-form">
                 <div className="form-row">
-                  <label className="lab" htmlFor="new-category-name">Name</label>
+                  <label className="lab" htmlFor="new-category-name">
+                    Name
+                  </label>
                   <input
                     id="new-category-name"
                     className="field"
                     value={newName}
-                    onChange={e => setNewName(e.target.value)}
+                    onChange={(e) => setNewName(e.target.value)}
                     placeholder="e.g. Pet Care"
                   />
                 </div>
                 <div className="form-row">
-                  <label className="lab" htmlFor="new-category-type">Type</label>
+                  <label className="lab" htmlFor="new-category-type">
+                    Type
+                  </label>
                   <select
                     id="new-category-type"
                     className="field"
                     value={newType}
-                    onChange={e => setNewType(e.target.value)}
+                    onChange={(e) => setNewType(e.target.value)}
                   >
-                    {GROUP_ORDER.map(type => (
-                      <option key={type} value={type}>{TYPE_META[type].label}</option>
+                    {GROUP_ORDER.map((type) => (
+                      <option key={type} value={type}>
+                        {TYPE_META[type].label}
+                      </option>
                     ))}
                   </select>
                 </div>
               </div>
               <div className="setup-form-actions">
-                <button type="button" className="btn" onClick={add}>Add category</button>
+                <button type="button" className="btn" onClick={add}>
+                  Add category
+                </button>
                 <button
                   type="button"
                   className="btn"
-                  onClick={() => { setShowAdd(false); setError(''); setNewName(''); setNewType('needs') }}
+                  onClick={() => {
+                    setShowAdd(false)
+                    setError('')
+                    setNewName('')
+                    setNewType('needs')
+                  }}
                 >
                   Cancel
                 </button>

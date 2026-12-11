@@ -1,18 +1,19 @@
+import re
+from datetime import date
+
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
+
 import guesses
 import runtime_settings
+import spend_service
 from categorizer.claude_cli import CLAUDE_MODELS
 from db import get_db
-from datetime import date
 from financial_month import anchor_month
 from models import MonthStart, Setting
 from schemas import MonthStartIn, SettingPatch
-import spend_service
 
 router = APIRouter(prefix="/settings", tags=["settings"])
-
-import re
 
 
 def _is_split(value: str) -> bool:
@@ -68,14 +69,16 @@ def list_month_starts(db: Session = Depends(get_db)):
 @router.put("/month-starts/{year}/{month}")
 def set_month_start(year: int, month: int, body: MonthStartIn, db: Session = Depends(get_db)):
     """Make financial month year-month begin on start_date, which must fall in the calendar month the usual
-    start day would put it in (the one before the label, or the label itself when the start day is 1)."""
+    start day would put it in (the one before the label, or the label itself when the start day is 1).
+    """
     if not 1 <= month <= 12 or not 2000 <= year <= 2100:
         raise HTTPException(status_code=422, detail="That is not a month")
     anchor = anchor_month(year, month, int(spend_service.get_start_day(db)))
     if (body.start_date.year, body.start_date.month) != anchor:
         raise HTTPException(
             status_code=422,
-            detail=f"This month can only begin in {date(*anchor, 1):%B %Y}, between the 1st and the {_last_day(*anchor)}th")
+            detail=f"This month can only begin in {date(*anchor, 1):%B %Y}, between the 1st and the {_last_day(*anchor)}th",
+        )
     row = db.get(MonthStart, (year, month))
     if row is None:
         db.add(MonthStart(year=year, month=month, start_date=body.start_date))

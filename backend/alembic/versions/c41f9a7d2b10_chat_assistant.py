@@ -3,8 +3,9 @@
 Revision ID: c41f9a7d2b10
 Revises: afe0635828ba
 """
-from alembic import op
+
 import sqlalchemy as sa
+from alembic import op
 
 revision = "c41f9a7d2b10"
 down_revision = "afe0635828ba"
@@ -33,8 +34,10 @@ def upgrade() -> None:
         sa.Column("id", sa.Integer(), primary_key=True),
         sa.Column("channel", sa.String(), nullable=False),
         sa.Column(
-            "message_id", sa.Integer(),
-            sa.ForeignKey("chat_messages.id", ondelete="CASCADE"), nullable=False,
+            "message_id",
+            sa.Integer(),
+            sa.ForeignKey("chat_messages.id", ondelete="CASCADE"),
+            nullable=False,
         ),
         sa.Column("op", sa.String(), nullable=False),
         sa.Column("args", sa.JSON(), nullable=False),

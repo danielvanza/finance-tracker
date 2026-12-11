@@ -31,8 +31,8 @@ interface Props {
 }
 
 const KIND_META: Record<PositiveKind, { label: string; hint: string }> = {
-  income:   { label: 'Income',   hint: 'Salary, interest, gifts: money the household gained.' },
-  refund:   { label: 'Refund',   hint: 'Money back on an earlier expense: reduces that category.' },
+  income: { label: 'Income', hint: 'Salary, interest, gifts: money the household gained.' },
+  refund: { label: 'Refund', hint: 'Money back on an earlier expense: reduces that category.' },
   transfer: { label: 'Transfer', hint: "Between the household's own accounts: left out of totals." },
 }
 
@@ -63,7 +63,12 @@ export default function ReviewCard({ transaction: tx, categories, onConfirm, onS
   const [remember, setRemember] = useState(false)
   const cardRef = useRef<HTMLDivElement>(null)
   const alive = useRef(true)
-  useEffect(() => () => { alive.current = false }, [])
+  useEffect(
+    () => () => {
+      alive.current = false
+    },
+    [],
+  )
 
   useEffect(() => {
     if (!focusFirst) return
@@ -76,7 +81,7 @@ export default function ReviewCard({ transaction: tx, categories, onConfirm, onS
 
   const initialKind: PositiveKind = useMemo(() => {
     if (tx.is_refund) return 'refund'
-    const cat = categories.find(c => c.id === tx.category_id)
+    const cat = categories.find((c) => c.id === tx.category_id)
     if (cat?.type === 'exclude') return 'transfer'
     if (cat && cat.type !== 'income') return 'refund'
     return 'income'
@@ -84,19 +89,26 @@ export default function ReviewCard({ transaction: tx, categories, onConfirm, onS
   const [kind, setKind] = useState<PositiveKind>(initialKind)
 
   const forKind = (k: PositiveKind) =>
-    k === 'income' ? categories.filter(c => c.type === 'income')
-      : k === 'transfer' ? categories.filter(c => c.type === 'exclude')
-      : categories.filter(c => ['needs', 'wants', 'savings'].includes(c.type))
+    k === 'income'
+      ? categories.filter((c) => c.type === 'income')
+      : k === 'transfer'
+        ? categories.filter((c) => c.type === 'exclude')
+        : categories.filter((c) => ['needs', 'wants', 'savings'].includes(c.type))
   const filteredCategories = useMemo(
-    () => (isPositive ? forKind(kind) : categories.filter(c => c.type !== 'income')),
+    () => (isPositive ? forKind(kind) : categories.filter((c) => c.type !== 'income')),
     [categories, isPositive, kind], // eslint-disable-line react-hooks/exhaustive-deps
   )
 
-  const [selectedCategory, setSelectedCategory] = useState<number | null>(tx.category_id ?? (isPositive ? filteredCategories[0]?.id ?? null : null))
+  const [selectedCategory, setSelectedCategory] = useState<number | null>(
+    tx.category_id ?? (isPositive ? (filteredCategories[0]?.id ?? null) : null),
+  )
   const [splitRows, setSplitRows] = useState<SplitRow[]>(() =>
     tx.splits.length > 0
-      ? tx.splits.map(s => ({ category_id: s.category_id, amount: centsToInputString(Math.abs(s.amount_cents)) }))
-      : [{ category_id: null, amount: '' }, { category_id: null, amount: '' }]
+      ? tx.splits.map((s) => ({ category_id: s.category_id, amount: centsToInputString(Math.abs(s.amount_cents)) }))
+      : [
+          { category_id: null, amount: '' },
+          { category_id: null, amount: '' },
+        ],
   )
 
   const changeKind = (k: PositiveKind) => {
@@ -134,9 +146,16 @@ export default function ReviewCard({ transaction: tx, categories, onConfirm, onS
   const confirmOther = () => {
     if (!canConfirm) return
     if (mode === 'split') {
-      answer({ is_refund: isRefund, splits: splitRows.map(r => ({ category_id: r.category_id!, amount_cents: parseToCents(r.amount)! * sign })) })
+      answer({
+        is_refund: isRefund,
+        splits: splitRows.map((r) => ({ category_id: r.category_id!, amount_cents: parseToCents(r.amount)! * sign })),
+      })
     } else {
-      answer({ category_id: selectedCategory ?? undefined, is_refund: isRefund, ...(remember && !isRefund ? { remember: true } : {}) })
+      answer({
+        category_id: selectedCategory ?? undefined,
+        is_refund: isRefund,
+        ...(remember && !isRefund ? { remember: true } : {}),
+      })
     }
   }
 
@@ -178,7 +197,9 @@ export default function ReviewCard({ transaction: tx, categories, onConfirm, onS
 
       {mode === 'pick' && (
         <>
-          <p className="rev-ask" id={`rev-ask-${tx.id}`}>{isAi ? 'Claude wasn’t sure. Which is it?' : 'Which is it?'}</p>
+          <p className="rev-ask" id={`rev-ask-${tx.id}`}>
+            {isAi ? 'Claude wasn’t sure. Which is it?' : 'Which is it?'}
+          </p>
           <div className="rev-choices" role="group" aria-labelledby={`rev-ask-${tx.id}`}>
             {options.map((o, i) => (
               <button
@@ -191,16 +212,26 @@ export default function ReviewCard({ transaction: tx, categories, onConfirm, onS
               >
                 <span className="rev-choice-name">{o.label}</span>
                 {i === 0 && isAi && <span className="rev-choice-note">Claude’s guess</span>}
-                {chosen === i
-                  ? <Check className="rev-choice-tick" size={18} aria-hidden="true" />
-                  : <kbd className="rev-key" aria-hidden="true">{KEYS[i]}</kbd>}
+                {chosen === i ? (
+                  <Check className="rev-choice-tick" size={18} aria-hidden="true" />
+                ) : (
+                  <kbd className="rev-key" aria-hidden="true">
+                    {KEYS[i]}
+                  </kbd>
+                )}
               </button>
             ))}
           </div>
           <div className="rev-more">
-            <button type="button" className="btn btn-sm" disabled={busy} onClick={() => setMode('other')}>Something else…</button>
-            <button type="button" className="btn btn-sm" disabled={busy} onClick={() => setMode('split')}>Split</button>
-            <button type="button" className="btn btn-sm" disabled={busy} onClick={onSkip} aria-keyshortcuts="S">Skip</button>
+            <button type="button" className="btn btn-sm" disabled={busy} onClick={() => setMode('other')}>
+              Something else…
+            </button>
+            <button type="button" className="btn btn-sm" disabled={busy} onClick={() => setMode('split')}>
+              Split
+            </button>
+            <button type="button" className="btn btn-sm" disabled={busy} onClick={onSkip} aria-keyshortcuts="S">
+              Skip
+            </button>
           </div>
         </>
       )}
@@ -211,7 +242,7 @@ export default function ReviewCard({ transaction: tx, categories, onConfirm, onS
             <div className="form-row">
               <span className="lab">What is this money?</span>
               <div role="radiogroup" aria-label="Incoming money kind" className="seg seg-fill">
-                {(Object.keys(KIND_META) as PositiveKind[]).map(k => (
+                {(Object.keys(KIND_META) as PositiveKind[]).map((k) => (
                   <button key={k} type="button" role="radio" aria-checked={kind === k} onClick={() => changeKind(k)}>
                     {KIND_META[k].label}
                   </button>
@@ -229,7 +260,7 @@ export default function ReviewCard({ transaction: tx, categories, onConfirm, onS
                 categories={filteredCategories}
                 rows={splitRows}
                 onChange={setSplitRows}
-                seededRefunds={tx.splits.map(s => s.is_refund)}
+                seededRefunds={tx.splits.map((s) => s.is_refund)}
               />
             ) : (
               <CategorySelect categories={filteredCategories} value={selectedCategory} onChange={setSelectedCategory} />
@@ -240,16 +271,23 @@ export default function ReviewCard({ transaction: tx, categories, onConfirm, onS
             <button type="button" className="btn btn-primary" onClick={confirmOther} disabled={!canConfirm || busy}>
               {mode === 'split' ? 'Confirm split' : isRefund ? 'Confirm refund' : 'Confirm category'}
             </button>
-            {options.length > 0
-              ? <button type="button" className="btn" onClick={() => setMode('pick')} disabled={busy}><ChevronLeft size={15} aria-hidden="true" />Back</button>
-              : <button type="button" className="btn" onClick={onSkip} disabled={busy}>Skip</button>}
+            {options.length > 0 ? (
+              <button type="button" className="btn" onClick={() => setMode('pick')} disabled={busy}>
+                <ChevronLeft size={15} aria-hidden="true" />
+                Back
+              </button>
+            ) : (
+              <button type="button" className="btn" onClick={onSkip} disabled={busy}>
+                Skip
+              </button>
+            )}
           </div>
         </div>
       )}
 
       {showRemember && (
         <label className="rev-remember">
-          <input type="checkbox" role="switch" checked={remember} onChange={e => setRemember(e.target.checked)} />
+          <input type="checkbox" role="switch" checked={remember} onChange={(e) => setRemember(e.target.checked)} />
           <span>Remember {shop} for next time</span>
         </label>
       )}

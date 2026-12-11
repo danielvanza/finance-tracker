@@ -1,10 +1,12 @@
-import pytest
 from datetime import date
+
+import pytest
 from fastapi.testclient import TestClient
+
 from db import get_db
 from main import app
+from models import Budget, Category, Rule, Transaction, TransactionSplit
 from seed import run_seed
-from models import Category, Budget, Transaction, TransactionSplit, Rule
 
 
 @pytest.fixture
@@ -96,10 +98,17 @@ def test_delete_unused_category(client, db):
 
 def test_delete_blocked_by_transaction(client, db):
     cat = _cat(db, "Fun Account")
-    db.add(Transaction(
-        date=date(2026, 1, 1), amount=10, description="x", source="manual",
-        category_id=cat.id, confirmed=True, import_hash="h1",
-    ))
+    db.add(
+        Transaction(
+            date=date(2026, 1, 1),
+            amount=10,
+            description="x",
+            source="manual",
+            category_id=cat.id,
+            confirmed=True,
+            import_hash="h1",
+        )
+    )
     db.commit()
     r = client.delete(f"/categories/{cat.id}")
     assert r.status_code == 422
@@ -110,8 +119,13 @@ def test_delete_blocked_by_split(client, db):
     cat = _cat(db, "Fun Account")
     other = _cat(db, "DEGIRO")
     txn = Transaction(
-        date=date(2026, 1, 1), amount=10, description="x", source="manual",
-        category_id=other.id, confirmed=True, import_hash="h2",
+        date=date(2026, 1, 1),
+        amount=10,
+        description="x",
+        source="manual",
+        category_id=other.id,
+        confirmed=True,
+        import_hash="h2",
     )
     db.add(txn)
     db.flush()

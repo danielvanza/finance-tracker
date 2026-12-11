@@ -10,7 +10,7 @@ import '../../styles/merchants.css'
  */
 export default function MerchantName({ description }: { description: string }) {
   const { open, available } = useMerchantSheet()
-  if (!available) return <>{description}</>
+  if (!available) return description
   const { name } = merchantFor(description)
   const raw = description.trim()
   return (

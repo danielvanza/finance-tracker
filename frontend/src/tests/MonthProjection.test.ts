@@ -3,7 +3,9 @@ import { categoryStatus, elapsedShare, paymentsByCategory } from '../pages/month
 import type { Pace, Transaction } from '../types'
 
 // Day 17 of 31, plan 5.350, files reach yesterday. Rent (1.868) and a second big payment sit in the first days.
-const spentPerDay = [99.35, 0, 1868.14, 92.5, 212.64, 14.69, 32.37, 40.64, 1217.99, 31.3, 109.67, 82.75, 0, 67.63, 57.86, 35.68]
+const spentPerDay = [
+  99.35, 0, 1868.14, 92.5, 212.64, 14.69, 32.37, 40.64, 1217.99, 31.3, 109.67, 82.75, 0, 67.63, 57.86, 35.68,
+]
 const cumulative = (amounts: number[]) => {
   let sum = 0
   return amounts.map((a, i) => ({ date: `2026-10-${24 + i}`, cumulative_cents: (sum += Math.round(a * 100)) }))
@@ -11,14 +13,31 @@ const cumulative = (amounts: number[]) => {
 const pace = (over: Partial<Pace> = {}): Pace => {
   const daily = cumulative(spentPerDay)
   return {
-    month: '2026-11', current_month: '2026-11', status: 'ok',
-    start_date: '2026-10-24', end_date: '2026-11-23', today: '2026-11-09',
-    days_total: 31, day_number: 17, days_left: 14,
+    month: '2026-11',
+    current_month: '2026-11',
+    status: 'ok',
+    start_date: '2026-10-24',
+    end_date: '2026-11-23',
+    today: '2026-11-09',
+    days_total: 31,
+    day_number: 17,
+    days_left: 14,
     plan_cents: { needs: 0, wants: 0, savings: 0 },
     actual_cents: { needs: 0, wants: 0, savings: 0 },
-    spendable_plan_cents: 535000, spendable_actual_cents: daily[daily.length - 1].cumulative_cents,
-    pace_delta_cents: 0, daily, data_through: '2026-11-08',
-    last_import_by_bank: [], behind_months: [], to_review: 0, to_review_in_month: 0, free: null, money_in_cents: 0, ordinary_day: null, newest_bank_date: null, ...over,
+    spendable_plan_cents: 535000,
+    spendable_actual_cents: daily.at(-1)?.cumulative_cents ?? 0,
+    pace_delta_cents: 0,
+    daily,
+    data_through: '2026-11-08',
+    last_import_by_bank: [],
+    behind_months: [],
+    to_review: 0,
+    to_review_in_month: 0,
+    free: null,
+    money_in_cents: 0,
+    ordinary_day: null,
+    newest_bank_date: null,
+    ...over,
   }
 }
 
@@ -32,17 +51,38 @@ describe('elapsedShare', () => {
 
 describe('paymentsByCategory', () => {
   const tx = (over: Partial<Transaction>): Transaction => ({
-    id: 1, date: '2026-11-01', description: 'x', amount_cents: -1000, source: 'ing', category_id: 5, category_name: 'A',
-    confirmed: true, categorised_by: 'rule', ai_confidence: null, is_refund: false, set_aside_id: null, set_aside_name: null, splits: [], ...over,
+    id: 1,
+    date: '2026-11-01',
+    description: 'x',
+    amount_cents: -1000,
+    source: 'ing',
+    category_id: 5,
+    category_name: 'A',
+    confirmed: true,
+    categorised_by: 'rule',
+    ai_confidence: null,
+    is_refund: false,
+    set_aside_id: null,
+    set_aside_name: null,
+    splits: [],
+    ...over,
   })
 
   it('counts payments, parts of a split by their own category, and not refunds or income', () => {
     const counts = paymentsByCategory([
-      tx({}), tx({ id: 2 }), tx({ id: 3, amount_cents: 500, is_refund: true }), tx({ id: 4, amount_cents: 250000, category_id: 9 }),
-      tx({ id: 5, category_id: null, amount_cents: -3000, splits: [
-        { id: 1, category_id: 5, category_name: 'A', amount_cents: -1000, is_refund: false },
-        { id: 2, category_id: 6, category_name: 'B', amount_cents: -2000, is_refund: false },
-      ] }),
+      tx({}),
+      tx({ id: 2 }),
+      tx({ id: 3, amount_cents: 500, is_refund: true }),
+      tx({ id: 4, amount_cents: 250000, category_id: 9 }),
+      tx({
+        id: 5,
+        category_id: null,
+        amount_cents: -3000,
+        splits: [
+          { id: 1, category_id: 5, category_name: 'A', amount_cents: -1000, is_refund: false },
+          { id: 2, category_id: 6, category_name: 'B', amount_cents: -2000, is_refund: false },
+        ],
+      }),
     ])
     expect(counts).toEqual({ 5: 3, 6: 1 })
   })

@@ -1,13 +1,15 @@
-from unittest.mock import patch, MagicMock
-from decimal import Decimal
-from datetime import date
-from pathlib import Path
 import time as time_module
-from categorizer.rules import apply_rules
-from categorizer.ai import _strip_markdown_fences, batch_categorise_with_ai
+from datetime import date
+from decimal import Decimal
+from pathlib import Path
+from unittest.mock import MagicMock, patch
+
 import categorizer.ai
-from models import Rule, Category
+from categorizer.ai import _strip_markdown_fences, batch_categorise_with_ai
+from categorizer.rules import apply_rules
 from importers.base import ParsedTransaction
+from models import Category, Rule
+
 
 def make_tx(description):
     return ParsedTransaction(
@@ -17,6 +19,7 @@ def make_tx(description):
         source="ing",
         import_hash=f"hash-{description}",
     )
+
 
 def test_rule_matches_by_substring(db):
     cat = Category(name="Food", type="needs", sort_order=1)
@@ -29,6 +32,7 @@ def test_rule_matches_by_substring(db):
     assert result is not None
     assert result.id == cat.id
 
+
 def test_rule_match_is_case_insensitive(db):
     cat = Category(name="Food", type="needs", sort_order=1)
     db.add(cat)
@@ -38,21 +42,26 @@ def test_rule_match_is_case_insensitive(db):
     result = apply_rules(make_tx("ziggo internet"), db)
     assert result is not None
 
+
 def test_rule_returns_none_when_no_match(db):
     result = apply_rules(make_tx("Unknown Merchant XYZ"), db)
     assert result is None
+
 
 def test_strip_markdown_fences_json_block():
     raw = '```json\n{"category": "Food", "confidence": 0.9}\n```'
     assert _strip_markdown_fences(raw) == '{"category": "Food", "confidence": 0.9}'
 
+
 def test_strip_markdown_fences_plain_block():
     raw = '```\n{"category": "Food", "confidence": 0.9}\n```'
     assert _strip_markdown_fences(raw) == '{"category": "Food", "confidence": 0.9}'
 
+
 def test_strip_markdown_fences_no_fences():
     raw = '{"category": "Food", "confidence": 0.9}'
     assert _strip_markdown_fences(raw) == '{"category": "Food", "confidence": 0.9}'
+
 
 def test_rule_skips_income_category_for_expense(db):
     """An expense transaction should NOT match a rule pointing to an income category."""
@@ -75,8 +84,11 @@ def test_rule_matches_income_category_for_positive_amount(db):
     db.commit()
 
     tx = ParsedTransaction(
-        date=date(2026, 3, 1), amount=Decimal("3400.00"),
-        description="Salaris Maart", source="ing", import_hash="hash-pos-1",
+        date=date(2026, 3, 1),
+        amount=Decimal("3400.00"),
+        description="Salaris Maart",
+        source="ing",
+        import_hash="hash-pos-1",
     )
     result = apply_rules(tx, db)
     assert result is not None
@@ -92,8 +104,11 @@ def test_rule_skips_expense_category_for_income(db):
     db.commit()
 
     tx = ParsedTransaction(
-        date=date(2026, 3, 1), amount=Decimal("50.00"),
-        description="Refund Albert Heijn", source="ing", import_hash="hash-pos-2",
+        date=date(2026, 3, 1),
+        amount=Decimal("50.00"),
+        description="Refund Albert Heijn",
+        source="ing",
+        import_hash="hash-pos-2",
     )
     result = apply_rules(tx, db)
     assert result is None
@@ -127,13 +142,14 @@ def test_ai_categoriser_filters_categories_by_sign_expense(db):
     mock_response = MagicMock()
     mock_response.content = [MagicMock(text='[{"index": 0, "category": "Food - Essential", "confidence": 0.9}]')]
 
-    with patch("categorizer.ai.anthropic.Anthropic") as MockClient:
-        MockClient.return_value.messages.create.return_value = mock_response
+    with patch("categorizer.ai.anthropic.Anthropic") as mock_client:
+        mock_client.return_value.messages.create.return_value = mock_response
         from categorizer.ai import batch_categorise_with_ai
-        result = batch_categorise_with_ai([make_tx("Albert Heijn")], db)
+
+        batch_categorise_with_ai([make_tx("Albert Heijn")], db)
 
     # Verify the prompt only contained expense categories
-    call_args = MockClient.return_value.messages.create.call_args
+    call_args = mock_client.return_value.messages.create.call_args
     prompt = call_args.kwargs["messages"][0]["content"]
     assert "Food - Essential" in prompt
     assert "Salary" not in prompt
@@ -150,16 +166,20 @@ def test_ai_categoriser_filters_categories_by_sign_income(db):
     mock_response.content = [MagicMock(text='[{"index": 0, "category": "Salary", "confidence": 0.95}]')]
 
     income_tx = ParsedTransaction(
-        date=date(2026, 3, 1), amount=Decimal("3400.00"),
-        description="Salaris Maart", source="ing", import_hash="hash-ai-income",
+        date=date(2026, 3, 1),
+        amount=Decimal("3400.00"),
+        description="Salaris Maart",
+        source="ing",
+        import_hash="hash-ai-income",
     )
 
-    with patch("categorizer.ai.anthropic.Anthropic") as MockClient:
-        MockClient.return_value.messages.create.return_value = mock_response
+    with patch("categorizer.ai.anthropic.Anthropic") as mock_client:
+        mock_client.return_value.messages.create.return_value = mock_response
         from categorizer.ai import batch_categorise_with_ai
+
         result = batch_categorise_with_ai([income_tx], db)
 
-    call_args = MockClient.return_value.messages.create.call_args
+    call_args = mock_client.return_value.messages.create.call_args
     prompt = call_args.kwargs["messages"][0]["content"]
     # The categories it may choose from are the income ones; spending ones are only named as what a refund could be of.
     assert "Categories: Salary\n" in prompt
@@ -177,12 +197,13 @@ def test_ai_categoriser_includes_sign_in_prompt(db):
     mock_response = MagicMock()
     mock_response.content = [MagicMock(text='[{"index": 0, "category": "Food - Essential", "confidence": 0.9}]')]
 
-    with patch("categorizer.ai.anthropic.Anthropic") as MockClient:
-        MockClient.return_value.messages.create.return_value = mock_response
+    with patch("categorizer.ai.anthropic.Anthropic") as mock_client:
+        mock_client.return_value.messages.create.return_value = mock_response
         from categorizer.ai import batch_categorise_with_ai
+
         batch_categorise_with_ai([make_tx("Albert Heijn")], db)
 
-    call_args = MockClient.return_value.messages.create.call_args
+    call_args = mock_client.return_value.messages.create.call_args
     prompt = call_args.kwargs["messages"][0]["content"]
     # Money going out and money coming in are asked about separately, with the amount.
     assert prompt.startswith("Sort each payment below")
@@ -194,11 +215,11 @@ def test_ai_client_configured_with_timeout_and_retries(db):
     mock_response = MagicMock()
     mock_response.content = [MagicMock(text='[{"index": 0, "category": "Food - Essential", "confidence": 0.9}]')]
 
-    with patch("categorizer.ai.anthropic.Anthropic") as MockClient:
-        MockClient.return_value.messages.create.return_value = mock_response
+    with patch("categorizer.ai.anthropic.Anthropic") as mock_client:
+        mock_client.return_value.messages.create.return_value = mock_response
         batch_categorise_with_ai([make_tx("Albert Heijn")], db)
 
-    _, constructor_kwargs = MockClient.call_args
+    _, constructor_kwargs = mock_client.call_args
     assert constructor_kwargs["timeout"] == categorizer.ai.AI_TIMEOUT_SECONDS
     assert constructor_kwargs["max_retries"] == categorizer.ai.AI_MAX_RETRIES
 
@@ -216,12 +237,14 @@ def test_time_budget_stops_new_batches(db):
         mock_response.content = [MagicMock(text="[]")]
         return mock_response
 
-    with patch("categorizer.ai.anthropic.Anthropic") as MockClient, \
-         patch.object(categorizer.ai, "AI_TIME_BUDGET_SECONDS", 0.05):
-        MockClient.return_value.messages.create.side_effect = slow_create
+    with (
+        patch("categorizer.ai.anthropic.Anthropic") as mock_client,
+        patch.object(categorizer.ai, "AI_TIME_BUDGET_SECONDS", 0.05),
+    ):
+        mock_client.return_value.messages.create.side_effect = slow_create
         result = batch_categorise_with_ai(txs, db)
 
-    assert MockClient.return_value.messages.create.call_count == 1
+    assert mock_client.return_value.messages.create.call_count == 1
     # Only first-batch indices (0..49) can appear; later batches (50+) must be absent
     for idx in result:
         assert idx < 50
@@ -239,19 +262,27 @@ def test_ai_categoriser_is_shown_what_the_payer_typed(db):
     mock_response = MagicMock()
     mock_response.content = [MagicMock(text="[]")]
     typed = ParsedTransaction(
-        date=date(2026, 3, 1), amount=Decimal("-300.00"), description="J Jansen", source="ing", import_hash="h1",
+        date=date(2026, 3, 1),
+        amount=Decimal("-300.00"),
+        description="J Jansen",
+        source="ing",
+        import_hash="h1",
         note='Name: J Jansen Description: Terug voor "vliegtickets" IBAN: NL00INGB0000000000 Value date: 01/03/2026',
     )
     card = ParsedTransaction(
-        date=date(2026, 3, 1), amount=Decimal("-12.00"), description="Sample Shop", source="ing", import_hash="h2",
+        date=date(2026, 3, 1),
+        amount=Decimal("-12.00"),
+        description="Sample Shop",
+        source="ing",
+        import_hash="h2",
         note="Card sequence no.: 001 01/03/2026 12:34 Transaction: A1B2C3 Term: AB1234 Value date: 02/03/2026",
     )
 
-    with patch("categorizer.ai.anthropic.Anthropic") as MockClient:
-        MockClient.return_value.messages.create.return_value = mock_response
+    with patch("categorizer.ai.anthropic.Anthropic") as mock_client:
+        mock_client.return_value.messages.create.return_value = mock_response
         batch_categorise_with_ai([typed, card], db)
 
-    prompt = MockClient.return_value.messages.create.call_args.kwargs["messages"][0]["content"]
+    prompt = mock_client.return_value.messages.create.call_args.kwargs["messages"][0]["content"]
     assert '0: "J Jansen" (€300.00) note: "Terug voor \'vliegtickets\'"\n' in prompt
     assert prompt.count("NL00INGB") == 0
     assert '1: "Sample Shop" (€12.00)\n' in prompt

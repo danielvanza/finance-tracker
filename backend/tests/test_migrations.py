@@ -14,7 +14,7 @@ import pytest
 from alembic import command
 from alembic.config import Config
 from alembic.script import ScriptDirectory
-from sqlalchemy import create_engine
+from sqlalchemy import create_engine, func, select, table
 from sqlalchemy.orm import sessionmaker
 
 BACKEND_DIR = Path(__file__).resolve().parents[1]
@@ -53,9 +53,7 @@ def scratch_db(tmp_path, monkeypatch) -> Path:
 def _table_names(db_path: Path) -> set[str]:
     con = sqlite3.connect(db_path)
     try:
-        rows = con.execute(
-            "SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%'"
-        ).fetchall()
+        rows = con.execute("SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%'").fetchall()
         return {row[0] for row in rows}
     finally:
         con.close()
@@ -80,14 +78,15 @@ def _foreign_keys(db_path: Path, table: str) -> dict[str, tuple]:
 
 
 def _row_counts(db_path: Path) -> dict[str, int]:
-    con = sqlite3.connect(db_path)
+    engine = create_engine(f"sqlite:///{db_path}")
     try:
-        return {
-            table: con.execute(f"SELECT COUNT(*) FROM {table}").fetchone()[0]
-            for table in sorted(BASELINE_TABLES)
-        }
+        with engine.connect() as con:
+            return {
+                name: con.execute(select(func.count()).select_from(table(name))).scalar_one()
+                for name in sorted(BASELINE_TABLES)
+            }
     finally:
-        con.close()
+        engine.dispose()
 
 
 def _version_row(db_path: Path) -> str:
@@ -104,8 +103,15 @@ def test_fresh_upgrade_creates_baseline_schema(scratch_db):
 
     # The chat's tables came and went: its history lives in the bot kit's own store since c5e8b2a7d913.
     assert _table_names(scratch_db) == BASELINE_TABLES | {
-        "alembic_version", "ask_shops", "removed_bank_rows", "applied_changes", "reminders", "added_bills",
-        "bill_changes", "exports", "month_starts",
+        "alembic_version",
+        "ask_shops",
+        "removed_bank_rows",
+        "applied_changes",
+        "reminders",
+        "added_bills",
+        "bill_changes",
+        "exports",
+        "month_starts",
     }
     assert _version_row(scratch_db) == _head_revision(cfg)
 
@@ -139,9 +145,7 @@ def test_fresh_upgrade_creates_baseline_schema(scratch_db):
         unique_col_sets = set()
         for idx_row in con.execute("PRAGMA index_list('budgets')").fetchall():
             if idx_row[2]:  # "unique" flag
-                cols = tuple(
-                    r[2] for r in con.execute(f"PRAGMA index_info('{idx_row[1]}')").fetchall()
-                )
+                cols = tuple(r[2] for r in con.execute(f"PRAGMA index_info('{idx_row[1]}')").fetchall())
                 unique_col_sets.add(cols)
         assert ("category_id", "month") in unique_col_sets
     finally:
@@ -182,12 +186,12 @@ def test_stamp_makes_existing_schema_upgrade_a_noop(scratch_db):
     from models import (
         Budget,
         Category,
+        CategoryType,
         Rule,
         Setting,
         Transaction,
-        TransactionSplit,
-        CategoryType,
         TransactionSource,
+        TransactionSplit,
     )
 
     # Legacy path per plan D5: build a DB whose schema already equals baseline
@@ -196,8 +200,8 @@ def test_stamp_makes_existing_schema_upgrade_a_noop(scratch_db):
     command.upgrade(cfg, "head")
 
     engine = create_engine(f"sqlite:///{scratch_db}")
-    Session = sessionmaker(bind=engine)
-    session = Session()
+    session_factory = sessionmaker(bind=engine)
+    session = session_factory()
     category = Category(name="Groceries", type=CategoryType.needs, sort_order=0)
     session.add(category)
     session.flush()
@@ -212,9 +216,7 @@ def test_stamp_makes_existing_schema_upgrade_a_noop(scratch_db):
             import_hash="hash-legacy-1",
         )
     )
-    session.add(
-        TransactionSplit(transaction_id=1, category_id=category.id, amount=Decimal("-125.00"))
-    )
+    session.add(TransactionSplit(transaction_id=1, category_id=category.id, amount=Decimal("-125.00")))
     session.add(Rule(pattern="legacy", category_id=category.id))
     session.add(Budget(category_id=category.id, month=None, planned_amount=Decimal("300.00")))
     session.add(Setting(key="theme", value="dark"))

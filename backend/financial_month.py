@@ -1,3 +1,4 @@
+import time
 from datetime import date, timedelta
 
 
@@ -5,7 +6,8 @@ class MonthStarts(int):
     """A start day (1-28) that also carries the dates chosen for single months.
 
     `overrides` maps a label (year, month) to the date that financial month begins. It works wherever a plain
-    start day is accepted; the two functions below use the overrides when present."""
+    start day is accepted; the two functions below use the overrides when present.
+    """
 
     def __new__(cls, day: int, overrides: dict[tuple[int, int], date] | None = None):
         obj = super().__new__(cls, day)
@@ -49,6 +51,7 @@ def get_financial_month_range(year: int, month: int, start_day: int) -> tuple[da
 
     Raises:
         ValueError: If start_day is not between 1 and 28.
+
     """
     if not 1 <= start_day <= 28:
         raise ValueError("start_day must be between 1 and 28")
@@ -73,6 +76,7 @@ def label_month_for_date(d: date, start_day: int) -> tuple[int, int]:
 
     Raises:
         ValueError: If start_day is not between 1 and 28.
+
     """
     if not 1 <= start_day <= 28:
         raise ValueError("start_day must be between 1 and 28")
@@ -91,3 +95,9 @@ def label_month_for_date(d: date, start_day: int) -> tuple[int, int]:
         if start <= d <= end:
             return label
     return guess
+
+
+def parse_month(text: str) -> tuple[int, int]:
+    """Read "2026-03" as (2026, 3). Raises ValueError (TypeError for a non-string) when it is not a month."""
+    first = date(*time.strptime(text, "%Y-%m")[:3])
+    return first.year, first.month

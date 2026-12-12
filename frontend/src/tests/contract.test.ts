@@ -1,17 +1,16 @@
 import { describe, expect, it } from 'vitest'
 import { existsSync, readFileSync } from 'node:fs'
 import path from 'node:path'
-import { fileURLToPath } from 'node:url'
 
 // Repo root: this file lives at frontend/src/tests/contract.test.ts
-const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..', '..')
+const repoRoot = path.resolve(import.meta.dirname, '..', '..', '..')
 const contractJsonPath = path.join(repoRoot, 'contracts', 'api-contracts.json')
 const backendSeamsPath = path.join(repoRoot, 'backend', 'tests', 'test_contract_seams.py')
 
 // Suppression guard (mirrors backend/tests/test_contract_seams.py): if the
 // contract substrate or the backend seam suite is deleted, this suite refuses
 // to pass silently — the module-level throw fails every test in this file.
-const missing = [contractJsonPath, backendSeamsPath].filter(p => !existsSync(p))
+const missing = [contractJsonPath, backendSeamsPath].filter((p) => !existsSync(p))
 if (missing.length > 0) {
   throw new Error(`suppression guard: contract substrate removed (missing: ${missing.join(', ')})`)
 }
@@ -26,16 +25,16 @@ interface ParsedCall {
 // builder idioms used by getTransactions/getNextReview; cut literal query
 // strings. Result is comparable to contract paths modulo placeholder names.
 function normaliseUrl(template: string): string {
-  let url = template.replace(/\$\{BASE\}/g, '')
-  url = url.replace(/\$\{\s*q\s*\?\s*'\?' \+ q\s*:\s*''\s*\}/g, '')
-  url = url.replace(/\$\{params\}/g, '')
-  url = url.replace(/\$\{[^}]*\}/g, '{param}')
+  let url = template.replaceAll('${BASE}', '')
+  url = url.replaceAll(/\$\{\s*q\s*\?\s*'\?' \+ q\s*:\s*''\s*\}/g, '')
+  url = url.replaceAll('${params}', '')
+  url = url.replaceAll(/\$\{[^}]*\}/g, '{param}')
   const q = url.indexOf('?')
   if (q !== -1) url = url.slice(0, q)
   return url
 }
 
-const canonPath = (p: string): string => p.replace(/\{[^}]+\}/g, '{}')
+const canonPath = (p: string): string => p.replaceAll(/\{[^}]+\}/g, '{}')
 
 function parseApiCalls(source: string): ParsedCall[] {
   const anchor = source.indexOf('export const api = {')
@@ -90,8 +89,9 @@ describe('frontend/backend API contract seams', () => {
   const calls = parseApiCalls(apiTs)
 
   it('parses a plausible number of api.* calls from api.ts', () => {
-    expect(calls.length, `parsed ${calls.length} calls: ${calls.map(c => c.name).join(', ')}`)
-      .toBeGreaterThanOrEqual(20)
+    expect(calls.length, `parsed ${calls.length} calls: ${calls.map((c) => c.name).join(', ')}`).toBeGreaterThanOrEqual(
+      20,
+    )
   })
 
   it('every api.ts call maps to a declared contract endpoint', () => {
@@ -101,7 +101,7 @@ describe('frontend/backend API contract seams', () => {
       if (!decl) {
         problems.push(
           `call api.${call.name} (${call.method} ${call.path}) has no contract endpoint ` +
-          `declaring frontend_caller "api.${call.name}"`,
+            `declaring frontend_caller "api.${call.name}"`,
         )
         continue
       }
@@ -112,11 +112,11 @@ describe('frontend/backend API contract seams', () => {
         problems.push(`api.${call.name}: path ${call.path} != declared ${decl.path} (${decl.id})`)
       }
     }
-    expect(problems, problems.join('\n')).toEqual([])
+    expect(problems.join('\n')).toBe('')
   })
 
   it('every declared frontend caller exists in api.ts with matching method+path', () => {
-    const parsed = new Map(calls.map(c => [c.name, c]))
+    const parsed = new Map(calls.map((c) => [c.name, c]))
     const problems: string[] = []
     for (const [name, decl] of declared) {
       const call = parsed.get(name)
@@ -127,10 +127,10 @@ describe('frontend/backend API contract seams', () => {
       if (call.method !== decl.method || canonPath(call.path) !== canonPath(decl.path)) {
         problems.push(
           `api.${name}: ${call.method} ${call.path} diverges from contract ${decl.id} ` +
-          `(${decl.method} ${decl.path})`,
+            `(${decl.method} ${decl.path})`,
         )
       }
     }
-    expect(problems, problems.join('\n')).toEqual([])
+    expect(problems.join('\n')).toBe('')
   })
 })

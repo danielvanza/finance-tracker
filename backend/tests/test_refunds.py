@@ -1,10 +1,12 @@
+from datetime import date
+from decimal import Decimal
+
 import pytest
 from fastapi.testclient import TestClient
-from decimal import Decimal
-from datetime import date
+
 from db import get_db
 from main import app
-from models import Transaction, Category
+from models import Category, Transaction
 from seed import run_seed
 
 
@@ -20,12 +22,24 @@ def _cat(db, name):
     return db.query(Category).filter_by(name=name).first()
 
 
-def _add_tx(db, amount, category=None, confirmed=True, is_refund=False,
-            tx_date=date(2026, 3, 1), description="tx", import_hash=None):
+def _add_tx(
+    db,
+    amount,
+    category=None,
+    confirmed=True,
+    is_refund=False,
+    tx_date=date(2026, 3, 1),
+    description="tx",
+    import_hash=None,
+):
     tx = Transaction(
-        date=tx_date, amount=Decimal(amount), description=description,
-        source="ing", category_id=category.id if category else None,
-        confirmed=confirmed, is_refund=is_refund,
+        date=tx_date,
+        amount=Decimal(amount),
+        description=description,
+        source="ing",
+        category_id=category.id if category else None,
+        confirmed=confirmed,
+        is_refund=is_refund,
         import_hash=import_hash or f"hash-{amount}-{description}",
     )
     db.add(tx)
@@ -36,8 +50,7 @@ def _add_tx(db, amount, category=None, confirmed=True, is_refund=False,
 def test_mark_positive_as_refund_of_expense_category(client, db):
     food = _cat(db, "Food - Essential")
     tx = _add_tx(db, "150.00", confirmed=False)
-    r = client.patch(f"/transactions/{tx.id}",
-                     json={"category_id": food.id, "is_refund": True, "confirmed": True})
+    r = client.patch(f"/transactions/{tx.id}", json={"category_id": food.id, "is_refund": True, "confirmed": True})
     assert r.status_code == 200
     body = r.json()
     assert body["is_refund"] is True
@@ -47,16 +60,14 @@ def test_mark_positive_as_refund_of_expense_category(client, db):
 def test_refund_rejected_for_negative_amount(client, db):
     food = _cat(db, "Food - Essential")
     tx = _add_tx(db, "-150.00", confirmed=False)
-    r = client.patch(f"/transactions/{tx.id}",
-                     json={"category_id": food.id, "is_refund": True})
+    r = client.patch(f"/transactions/{tx.id}", json={"category_id": food.id, "is_refund": True})
     assert r.status_code == 422
 
 
 def test_refund_rejected_for_income_category(client, db):
     salary = _cat(db, "Salary")
     tx = _add_tx(db, "150.00", confirmed=False)
-    r = client.patch(f"/transactions/{tx.id}",
-                     json={"category_id": salary.id, "is_refund": True})
+    r = client.patch(f"/transactions/{tx.id}", json={"category_id": salary.id, "is_refund": True})
     assert r.status_code == 422
 
 
@@ -110,4 +121,3 @@ def test_salary_and_transfers_unaffected(client, db):
     data = r.json()
     assert data["total_income_cents"] == 300000
     assert data["total_expenses_cents"] == 0
-

@@ -6,8 +6,9 @@ Revises: d9a4c7e2b5f1
 added_bills: a fixed bill the payments do not show (new, or paid in a way the app cannot see repeat).
 bill_changes: a new amount and/or day for a fixed bill found from repeating payments, by its key.
 """
-from alembic import op
+
 import sqlalchemy as sa
+from alembic import op
 
 revision = "b3d9e1f4a6c2"
 down_revision = "d9a4c7e2b5f1"

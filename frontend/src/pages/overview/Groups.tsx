@@ -33,24 +33,41 @@ function Bar({ actual, plan, tone, today }: { actual: number; plan: number; tone
  * Needs, wants and savings against their plans, each with only the categories heading over:
  * well ahead of the month and on course to finish above plan (already over is in Needs you).
  */
-export default function Groups({ pace, rows, categories, payments, elapsed }: {
+export default function Groups({
+  pace,
+  rows,
+  categories,
+  payments,
+  elapsed,
+}: {
   pace: Pace
   rows: BudgetRow[]
   categories: Category[]
   payments: Record<number, number> | null
   elapsed: number | null
 }) {
-  const typeOf = new Map(categories.map(c => [c.id, c.type]))
-  const today = pace.month === pace.current_month && pace.day_number !== null ? (pace.day_number - 0.5) / pace.days_total : null
+  const typeOf = new Map(categories.map((c) => [c.id, c.type]))
+  const today =
+    pace.month === pace.current_month && pace.day_number !== null ? (pace.day_number - 0.5) / pace.days_total : null
   // Up to three categories heading over, across the groups, in group order.
-  const heading = KINDS.flatMap(({ type }) => type === 'savings' ? [] : rows
-    .filter(r => typeOf.get(r.category_id) === type && r.planned_amount_cents > 0)
-    .map(r => {
-      const status = payments ? categoryStatus(r.actual_amount_cents ?? 0, r.planned_amount_cents, payments[r.category_id] ?? 0, elapsed) : null
-      return status?.kind === 'ahead' ? { r, type, note: `heading for ${formatEuros(status.endCents)}` } : null
-    })
-    .filter(x => x !== null))
-    .slice(0, 3)
+  const heading = KINDS.flatMap(({ type }) =>
+    type === 'savings'
+      ? []
+      : rows
+          .filter((r) => typeOf.get(r.category_id) === type && r.planned_amount_cents > 0)
+          .map((r) => {
+            const status = payments
+              ? categoryStatus(
+                  r.actual_amount_cents ?? 0,
+                  r.planned_amount_cents,
+                  payments[r.category_id] ?? 0,
+                  elapsed,
+                )
+              : null
+            return status?.kind === 'ahead' ? { r, type, note: `heading for ${formatEuros(status.endCents)}` } : null
+          })
+          .filter((x) => x !== null),
+  ).slice(0, 3)
 
   return (
     <section className="ov-card ov-groups" aria-labelledby="groups">
@@ -63,9 +80,13 @@ export default function Groups({ pace, rows, categories, payments, elapsed }: {
           const tone = toneOf(actual, plan, elapsed, saving)
           const left = plan - actual
           const words = saving
-            ? left > 0 ? `${formatEuros(left)} to go` : 'All saved'
-            : left >= 0 ? `${formatEuros(left)} left` : `${formatEuros(-left)} over`
-          const looks = heading.filter(h => h.type === type)
+            ? left > 0
+              ? `${formatEuros(left)} to go`
+              : 'All saved'
+            : left >= 0
+              ? `${formatEuros(left)} left`
+              : `${formatEuros(-left)} over`
+          const looks = heading.filter((h) => h.type === type)
           return (
             <li key={type} className="ov-group">
               <div className="ov-group-head">
@@ -73,7 +94,9 @@ export default function Groups({ pace, rows, categories, payments, elapsed }: {
                 <span className={`ov-group-left is-${tone}`}>{words}</span>
               </div>
               <Bar actual={actual} plan={plan} tone={tone} today={today} />
-              <small className="ov-group-of num">{formatEuros(actual)} of {formatEuros(plan)}</small>
+              <small className="ov-group-of num">
+                {formatEuros(actual)} of {formatEuros(plan)}
+              </small>
               {looks.length > 0 && (
                 <ul className="ov-looks">
                   {looks.map(({ r, note }) => (

@@ -34,11 +34,12 @@ export function describeGoal(g: Goal): { says: string; facts: string } {
       return { says: `Was due ${by}`, facts: `${togo} · ${at}` }
     }
     case 'open': {
-      const sentence = g.pace_cents === null
-        ? 'A pace shows after two months of saving'
-        : g.reach && saving(g)
-          ? `Saving about ${aMonth(g.pace_cents!)}, so about ${monthLabel(g.reach)}`
-          : 'Nothing added lately'
+      const sentence =
+        g.pace_cents === null
+          ? 'A pace shows after two months of saving'
+          : g.reach && saving(g)
+            ? `Saving about ${aMonth(g.pace_cents!)}, so about ${monthLabel(g.reach)}`
+            : 'Nothing added lately'
       return { says: 'No date set', facts: sentence }
     }
   }

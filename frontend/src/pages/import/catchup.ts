@@ -17,11 +17,11 @@ export interface CatchupPath {
 /** The picking-up path, or null when every bank is within a week and the month has data. Read from the page-open snapshot. */
 export function catchupPath(snapshot: Pace): CatchupPath | null {
   const last = lastDates(snapshot)
-  const banks = SOURCES.filter(s => last[s] && daysBefore(last[s] as string, snapshot.today) >= CATCHUP_DAYS).sort((a, b) =>
-    (last[a] as string).localeCompare(last[b] as string),
+  const banks = SOURCES.filter((s) => last[s] && daysBefore(last[s] as string, snapshot.today) >= CATCHUP_DAYS).sort(
+    (a, b) => (last[a] as string).localeCompare(last[b] as string),
   )
-  if (!banks.length && snapshot.status === 'ok') return null
-  return { banks, from: banks.length ? (last[banks[0]] as string) : null, empty: snapshot.status === 'empty' }
+  if (banks.length === 0 && snapshot.status === 'ok') return null
+  return { banks, from: banks.length > 0 ? (last[banks[0]] as string) : null, empty: snapshot.status === 'empty' }
 }
 
 export interface CatchupProgress {
@@ -38,7 +38,9 @@ export function catchupProgress(path: CatchupPath, pace: Pace | null, imported: 
   const done = path.empty
     ? [imported.length > 0 || (pace != null && pace.status !== 'empty')]
     : path.banks.map(
-        s => imported.includes(s) || (pace != null && last[s] != null && daysBefore(last[s] as string, pace.today) < CATCHUP_DAYS),
+        (s) =>
+          imported.includes(s) ||
+          (pace != null && last[s] != null && daysBefore(last[s] as string, pace.today) < CATCHUP_DAYS),
       )
   const open = done.indexOf(false)
   if (open !== -1) return { done, current: open, next: path.empty ? null : path.banks[open] }

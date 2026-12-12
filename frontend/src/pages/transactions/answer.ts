@@ -33,23 +33,31 @@ export function undoneLine(answer: Answer, reverted: number): string {
  * answer left it (confirmed, in that category; a shop's followers still sorted by the shop's answer), so
  * a change made since by a person, an import or the bot is never undone. One PATCH per row, as bulk.ts does.
  */
-export async function undoAnswer(answer: Answer): Promise<{ reverted: number; problem?: { title: string; message: string } }> {
+export async function undoAnswer(
+  answer: Answer,
+): Promise<{ reverted: number; problem?: { title: string; message: string } }> {
   let rows
   try {
     rows = await api.getTransactions()
   } catch (e) {
-    return { reverted: 0, problem: { title: 'Nothing was undone', message: `The payments could not be checked. ${describeApiError(e)}` } }
+    return {
+      reverted: 0,
+      problem: { title: 'Nothing was undone', message: `The payments could not be checked. ${describeApiError(e)}` },
+    }
   }
-  const byId = new Map(rows.map(t => [t.id, t]))
+  const byId = new Map(rows.map((t) => [t.id, t]))
   const main = byId.get(answer.id)
   const mainIntact = !!main && main.confirmed && (answer.categoryId == null || main.category_id === answer.categoryId)
-  const followers = answer.categoryId == null ? [] : answer.followed.filter(id => {
-    const t = byId.get(id)
-    return !!t && t.confirmed && t.category_id === answer.categoryId && t.categorised_by === 'rule'
-  })
+  const followers =
+    answer.categoryId == null
+      ? []
+      : answer.followed.filter((id) => {
+          const t = byId.get(id)
+          return !!t && t.confirmed && t.category_id === answer.categoryId && t.categorised_by === 'rule'
+        })
   const ids = [...(mainIntact ? [answer.id] : []), ...followers]
-  const results = await Promise.allSettled(ids.map(id => api.patchTransaction(id, { confirmed: false })))
-  const reverted = results.filter(r => r.status === 'fulfilled').length
+  const results = await Promise.allSettled(ids.map((id) => api.patchTransaction(id, { confirmed: false })))
+  const reverted = results.filter((r) => r.status === 'fulfilled').length
   const total = 1 + answer.followed.length
   if (reverted === total) return { reverted }
   const left = total - reverted
@@ -57,8 +65,9 @@ export async function undoAnswer(answer: Answer): Promise<{ reverted: number; pr
   const message = `${left} ${plural ? 'was' : 'were'} changed since or didn't save, so ${plural ? 'it was' : 'they were'} left as ${plural ? 'it is' : 'they are'}.`
   return {
     reverted,
-    problem: reverted === 0
-      ? { title: 'Nothing was undone', message }
-      : { title: `${reverted} of ${total} put back in the queue`, message },
+    problem:
+      reverted === 0
+        ? { title: 'Nothing was undone', message }
+        : { title: `${reverted} of ${total} put back in the queue`, message },
   }
 }

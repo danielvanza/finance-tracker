@@ -11,7 +11,7 @@ export interface Suggestion {
 export function descriptionKey(description: string): string {
   const tokens = description.toLowerCase().trim().split(/\s+/)
   while (tokens.length > 0) {
-    const t = tokens[tokens.length - 1]
+    const t = tokens.at(-1) ?? ''
     if (/\d/.test(t) || !/[\p{L}\p{N}]/u.test(t)) tokens.pop()
     else break
   }
@@ -40,15 +40,17 @@ export function findSuggestions(
     cats.set(t.category_id, (cats.get(t.category_id) ?? 0) + 1)
     byKey.set(key, cats)
   }
-  const patterns = rules.map(r => r.pattern.toLowerCase().trim()).filter(Boolean)
+  const patterns = rules.map((r) => r.pattern.toLowerCase().trim()).filter(Boolean)
   const found: Suggestion[] = []
   for (const [pattern, cats] of byKey) {
     if (cats.size !== 1 || dismissed.has(pattern)) continue
     const [[categoryId, count]] = [...cats]
-    if (count < MIN_CHOSEN || patterns.some(p => pattern.includes(p))) continue
+    if (count < MIN_CHOSEN || patterns.some((p) => pattern.includes(p))) continue
     found.push({
-      pattern, categoryId, count,
-      inReview: inReview.filter(t => t.description.toLowerCase().includes(pattern)).length,
+      pattern,
+      categoryId,
+      count,
+      inReview: inReview.filter((t) => t.description.toLowerCase().includes(pattern)).length,
     })
   }
   return found

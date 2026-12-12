@@ -26,9 +26,14 @@ def _cat(db, name):
 
 def _tx(db, when, euros, category, *, source="ing", confirmed=True, key=None, is_refund=False):
     tx = Transaction(
-        date=when, amount=Decimal(euros), description="x", source=source,
-        category_id=category.id if category else None, confirmed=confirmed,
-        import_hash=key or f"{when}-{euros}-{source}-{confirmed}", is_refund=is_refund,
+        date=when,
+        amount=Decimal(euros),
+        description="x",
+        source=source,
+        category_id=category.id if category else None,
+        confirmed=confirmed,
+        import_hash=key or f"{when}-{euros}-{source}-{confirmed}",
+        is_refund=is_refund,
     )
     db.add(tx)
     db.commit()
@@ -85,7 +90,7 @@ def test_pace_counts_needs_and_wants_through_the_last_bank_day(db, client):
     savings = _cat(db, "DEGIRO")
     _tx(db, date(2026, 3, 24), "-20.00", needs)
     _tx(db, date(2026, 3, 26), "-5.00", wants)
-    _tx(db, date(2026, 3, 26), "-100.00", savings)   # savings: not spendable
+    _tx(db, date(2026, 3, 26), "-100.00", savings)  # savings: not spendable
     _tx(db, date(2026, 3, 26), "-40.00", needs, confirmed=False)  # waiting for review
 
     body = client.get("/dashboard/pace").json()
@@ -105,10 +110,12 @@ def test_refunds_and_splits_net_like_every_other_total(db, client):
     wants = _cat(db, "Miscellaneous")
     _tx(db, date(2026, 3, 25), "10.00", needs, is_refund=True)
     split = _tx(db, date(2026, 3, 25), "-30.00", None, key="split")
-    db.add_all([
-        TransactionSplit(transaction_id=split.id, category_id=needs.id, amount=Decimal("-20.00")),
-        TransactionSplit(transaction_id=split.id, category_id=wants.id, amount=Decimal("-10.00")),
-    ])
+    db.add_all(
+        [
+            TransactionSplit(transaction_id=split.id, category_id=needs.id, amount=Decimal("-20.00")),
+            TransactionSplit(transaction_id=split.id, category_id=wants.id, amount=Decimal("-10.00")),
+        ]
+    )
     db.commit()
 
     body = client.get("/dashboard/pace?month=2026-04").json()
@@ -133,7 +140,7 @@ def test_bad_month_is_rejected(client):
 def _plan_only(db, client, label, amounts):
     """A plan of exactly these amounts: the seeded defaults for the month are zeroed first."""
     client.get("/dashboard/pace", params={"month": f"{label[0]}-{label[1]:02d}"})
-    db.query(Budget).filter_by(month=date(*label, 1)).update({"planned_amount": Decimal("0")})
+    db.query(Budget).filter_by(month=date(*label, 1)).update({"planned_amount": Decimal(0)})
     db.commit()
     _set_plan(db, label, amounts)
 
@@ -141,6 +148,7 @@ def _plan_only(db, client, label, amounts):
 def _spread(db, start, daily_euros, category):
     """One payment a day from `start`, one amount per day."""
     from datetime import timedelta
+
     for i, euros in enumerate(daily_euros):
         _tx(db, start + timedelta(days=i), euros, category, key=f"spread-{i}-{category.name}")
 
@@ -177,8 +185,28 @@ def test_saved_money_has_left_the_pot_and_replaces_the_planned_savings(db, clien
 def test_average_day_uses_finished_days_and_skips_big_payment_days(db, client):
     _plan_only(db, client, (2026, 4), {"Utilities": "400.00", "Miscellaneous": "100.00"})  # plan 500: big is 50 or more
     needs = _cat(db, "Utilities")
-    _spread(db, date(2026, 3, 24), ["-10.00", "-20.00", "-300.00", "-10.00", "-20.00", "-10.00", "-20.00", "-10.00",
-                                     "-10.00", "-20.00", "-10.00", "-20.00", "-10.00", "-20.00", "-10.00"], needs)  # 24 Mar - 7 Apr
+    _spread(
+        db,
+        date(2026, 3, 24),
+        [
+            "-10.00",
+            "-20.00",
+            "-300.00",
+            "-10.00",
+            "-20.00",
+            "-10.00",
+            "-20.00",
+            "-10.00",
+            "-10.00",
+            "-20.00",
+            "-10.00",
+            "-20.00",
+            "-10.00",
+            "-20.00",
+            "-10.00",
+        ],
+        needs,
+    )  # 24 Mar - 7 Apr
     _tx(db, date(2026, 4, 8), "-45.00", needs, key="today")  # today's part day must not count
     body = client.get("/dashboard/pace").json()
     assert body["data_through"] == "2026-04-08"

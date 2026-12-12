@@ -7,7 +7,13 @@ import './shell-entries.css'
 export function FindButtons({ onOpen }: { onOpen: () => void }) {
   return (
     <>
-      <button type="button" className="find-chip" aria-label="Find or do anything" aria-keyshortcuts="Control+K Meta+K" onClick={onOpen}>
+      <button
+        type="button"
+        className="find-chip"
+        aria-label="Find or do anything"
+        aria-keyshortcuts="Control+K Meta+K"
+        onClick={onOpen}
+      >
         <Search size={18} aria-hidden="true" />
       </button>
       <button type="button" className="find-well" aria-keyshortcuts="Control+K Meta+K" onClick={onOpen}>

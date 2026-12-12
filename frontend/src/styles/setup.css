@@ -260,7 +260,7 @@
   .setup-adj {
     display: grid;
     grid-template-columns: minmax(0, 1fr) auto auto;
-    grid-template-areas: "name pause del" "meta meta meta";
+    grid-template-areas: 'name pause del' 'meta meta meta';
     gap: 0.15rem 0.6rem;
   }
 
@@ -395,8 +395,12 @@
 }
 
 @media (min-width: 721px) {
-  .rules-table th:nth-child(2) { width: 40%; }
-  .rules-table th:nth-child(3) { width: 1%; }
+  .rules-table th:nth-child(2) {
+    width: 40%;
+  }
+  .rules-table th:nth-child(3) {
+    width: 1%;
+  }
 }
 
 @media (max-width: 720px) {
@@ -418,20 +422,37 @@
 /* Rules on a phone: one hairline between rules (the shared td hairline is dropped), the category quiet
    beneath the pattern, and Edit with the trash icon in one column. */
 @media (max-width: 720px) {
-  .rules-table > tbody > tr > td:not(:only-child) { border-top: 0; }
+  .rules-table > tbody > tr > td:not(:only-child) {
+    border-top: 0;
+  }
   .rules-table > tbody > tr:not(:has(> td:only-child)) {
     grid-template-columns: minmax(0, 1fr) auto;
-    grid-template-areas: "pattern actions" "cat actions";
+    grid-template-areas: 'pattern actions' 'cat actions';
     border-top: 1px solid var(--line);
   }
-  .rules-table > tbody > tr:first-child:not(:has(> td:only-child)) { border-top: 0; }
-  .rules-table > tbody > tr.is-editing:not(:has(> td:only-child)) {
-    grid-template-areas: "pattern pattern" "cat actions";
+  .rules-table > tbody > tr:first-child:not(:has(> td:only-child)) {
+    border-top: 0;
   }
-  .rules-table > tbody > tr > td:nth-child(1):not(:only-child) { grid-area: pattern; overflow-wrap: anywhere; }
-  .rules-table > tbody > tr > td:nth-child(2) { grid-area: cat; font-size: 0.85rem; color: var(--quiet); }
-  .rules-table code { display: inline-block; overflow-wrap: anywhere; }
-  .rules-table > tbody > tr > td:nth-child(3) { grid-area: actions; align-self: center; }
+  .rules-table > tbody > tr.is-editing:not(:has(> td:only-child)) {
+    grid-template-areas: 'pattern pattern' 'cat actions';
+  }
+  .rules-table > tbody > tr > td:nth-child(1):not(:only-child) {
+    grid-area: pattern;
+    overflow-wrap: anywhere;
+  }
+  .rules-table > tbody > tr > td:nth-child(2) {
+    grid-area: cat;
+    font-size: 0.85rem;
+    color: var(--quiet);
+  }
+  .rules-table code {
+    display: inline-block;
+    overflow-wrap: anywhere;
+  }
+  .rules-table > tbody > tr > td:nth-child(3) {
+    grid-area: actions;
+    align-self: center;
+  }
 }
 
 .setup-rule-form .cs-trigger {
@@ -554,7 +575,9 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .bud-fold svg { transition: none; }
+  .bud-fold svg {
+    transition: none;
+  }
 }
 
 /* Rules: the rest of the list unfolds under the first six. */
@@ -771,7 +794,9 @@
   min-height: 2.25rem;
   padding-block: 0.25rem;
   padding-inline: 0.5rem 1.4rem;
-  background-position: calc(100% - 0.85rem) 55%, calc(100% - 0.55rem) 55%;
+  background-position:
+    calc(100% - 0.85rem) 55%,
+    calc(100% - 0.55rem) 55%;
   font-size: 0.8125rem;
 }
 

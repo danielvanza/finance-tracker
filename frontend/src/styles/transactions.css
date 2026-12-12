@@ -8,14 +8,20 @@
 /* Press behaviour for this area's own pressables (the same pattern as press.css). */
 .cs-trigger,
 .tx-close {
-  transition: transform var(--press-out), box-shadow var(--press-out), background-color var(--press-out);
+  transition:
+    transform var(--press-out),
+    box-shadow var(--press-out),
+    background-color var(--press-out);
 }
 
 :is(.cs-trigger, .tx-close):is(:active, .is-pressed):not(:disabled) {
   background: var(--press-tint);
   box-shadow: var(--press-held);
   transform: scale(0.975);
-  transition: transform var(--press-in), box-shadow var(--press-in), background-color var(--press-in);
+  transition:
+    transform var(--press-in),
+    box-shadow var(--press-in),
+    background-color var(--press-in);
 }
 
 /* Layout: the queue to sort leads when there is one, the list follows. */
@@ -379,7 +385,11 @@
   background: var(--card);
   box-shadow: var(--raise-sm);
   cursor: pointer;
-  transition: transform var(--press-out), box-shadow var(--press-out), background-color var(--press-out), color var(--press-out);
+  transition:
+    transform var(--press-out),
+    box-shadow var(--press-out),
+    background-color var(--press-out),
+    color var(--press-out);
 }
 
 .rev-choice-name {
@@ -406,14 +416,19 @@
 
 @media (hover: hover) {
   .rev-choice:hover:not(:disabled) {
-    box-shadow: 0 2px 6px -2px var(--shade-lg), 0 0 0 1.5px color-mix(in srgb, var(--accent) 55%, transparent);
+    box-shadow:
+      0 2px 6px -2px var(--shade-lg),
+      0 0 0 1.5px color-mix(in srgb, var(--accent) 55%, transparent);
     transform: translateY(-1px);
   }
 }
 
 .rev-choice:is(:active, .is-pressed):not(:disabled) {
   transform: scale(0.98);
-  transition: transform var(--press-in), box-shadow var(--press-in), background-color var(--press-in);
+  transition:
+    transform var(--press-in),
+    box-shadow var(--press-in),
+    background-color var(--press-in);
 }
 
 .rev-choice:disabled {
@@ -425,7 +440,10 @@
 }
 
 .rev-choice.is-chosen {
-  transition: transform var(--press-out), background-color var(--press-in), color var(--press-in);
+  transition:
+    transform var(--press-out),
+    background-color var(--press-in),
+    color var(--press-in);
   color: var(--on-accent);
   background: var(--accent);
   box-shadow: none;
@@ -1235,21 +1253,58 @@
       'date cat cat actions';
   }
 
-  .tx-table > tbody > tr > td:nth-child(1):not(:only-child) { grid-area: date; align-self: center; color: var(--quiet); font-size: 0.8rem; }
-  .tx-table > tbody > tr > td:nth-child(2) { grid-area: desc; width: auto; overflow: visible; }
-  .tx-desc-text.is-button { min-height: var(--tap); align-content: start; }
-  .tx-desc-merchant { align-items: flex-start; }
+  .tx-table > tbody > tr > td:nth-child(1):not(:only-child) {
+    grid-area: date;
+    align-self: center;
+    color: var(--quiet);
+    font-size: 0.8rem;
+  }
+  .tx-table > tbody > tr > td:nth-child(2) {
+    grid-area: desc;
+    width: auto;
+    overflow: visible;
+  }
+  .tx-desc-text.is-button {
+    min-height: var(--tap);
+    align-content: start;
+  }
+  .tx-desc-merchant {
+    align-items: flex-start;
+  }
   /* A tag beside the name sits on the name's own line, not centred on its 44 px target. */
-  .tx-desc-merchant > .tx-tag { margin: 0.15rem 0 0; }
-  .tx-sorted { margin-top: 0.15rem; }
-  .tx-desc-merchant .mer-open { justify-content: flex-start; }
-  .tx-desc-merchant .mer-open:not(:has(.mer-raw)) { margin-bottom: -0.6rem; } /* the 44 px target, not its empty half, takes room */
-  .tx-table > tbody > tr > td:nth-child(3) { grid-area: amount; align-self: start; }
-  .tx-table > tbody > tr > td:nth-child(4) { grid-area: cat; }
-  .tx-table > tbody > tr > td:nth-child(5) { grid-area: status; justify-self: end; align-self: start; } /* how it was sorted + source; the confidence is on the review card */
-  .tx-table > tbody > tr > td:nth-child(6) { grid-area: actions; justify-self: end; align-self: center; }
+  .tx-desc-merchant > .tx-tag {
+    margin: 0.15rem 0 0;
+  }
+  .tx-sorted {
+    margin-top: 0.15rem;
+  }
+  .tx-desc-merchant .mer-open {
+    justify-content: flex-start;
+  }
+  .tx-desc-merchant .mer-open:not(:has(.mer-raw)) {
+    margin-bottom: -0.6rem;
+  } /* the 44 px target, not its empty half, takes room */
+  .tx-table > tbody > tr > td:nth-child(3) {
+    grid-area: amount;
+    align-self: start;
+  }
+  .tx-table > tbody > tr > td:nth-child(4) {
+    grid-area: cat;
+  }
+  .tx-table > tbody > tr > td:nth-child(5) {
+    grid-area: status;
+    justify-self: end;
+    align-self: start;
+  } /* how it was sorted + source; the confidence is on the review card */
+  .tx-table > tbody > tr > td:nth-child(6) {
+    grid-area: actions;
+    justify-self: end;
+    align-self: center;
+  }
 
-  .tx-conf { display: none; }
+  .tx-conf {
+    display: none;
+  }
 
   .tx-chip {
     overflow-wrap: anywhere;
@@ -1276,13 +1331,43 @@
       'pick date cat cat actions';
   }
 
-  .tx-table.has-pick > tbody > tr > td:nth-child(1) { grid-area: pick; align-self: center; }
-  .tx-table.has-pick > tbody > tr > td:nth-child(2):not(:only-child) { grid-area: date; align-self: center; color: var(--quiet); font-size: 0.8rem; width: auto; overflow: visible; }
-  .tx-table.has-pick > tbody > tr > td:nth-child(3) { grid-area: desc; width: auto; overflow: visible; align-self: start; }
-  .tx-table.has-pick > tbody > tr > td:nth-child(4) { grid-area: amount; align-self: start; }
-  .tx-table.has-pick > tbody > tr > td:nth-child(5) { grid-area: cat; justify-self: stretch; align-self: center; }
-  .tx-table.has-pick > tbody > tr > td:nth-child(6) { grid-area: status; justify-self: end; align-self: start; }
-  .tx-table.has-pick > tbody > tr > td:nth-child(7) { grid-area: actions; justify-self: end; align-self: center; }
+  .tx-table.has-pick > tbody > tr > td:nth-child(1) {
+    grid-area: pick;
+    align-self: center;
+  }
+  .tx-table.has-pick > tbody > tr > td:nth-child(2):not(:only-child) {
+    grid-area: date;
+    align-self: center;
+    color: var(--quiet);
+    font-size: 0.8rem;
+    width: auto;
+    overflow: visible;
+  }
+  .tx-table.has-pick > tbody > tr > td:nth-child(3) {
+    grid-area: desc;
+    width: auto;
+    overflow: visible;
+    align-self: start;
+  }
+  .tx-table.has-pick > tbody > tr > td:nth-child(4) {
+    grid-area: amount;
+    align-self: start;
+  }
+  .tx-table.has-pick > tbody > tr > td:nth-child(5) {
+    grid-area: cat;
+    justify-self: stretch;
+    align-self: center;
+  }
+  .tx-table.has-pick > tbody > tr > td:nth-child(6) {
+    grid-area: status;
+    justify-self: end;
+    align-self: start;
+  }
+  .tx-table.has-pick > tbody > tr > td:nth-child(7) {
+    grid-area: actions;
+    justify-self: end;
+    align-self: center;
+  }
 }
 
 @media (min-width: 721px) {

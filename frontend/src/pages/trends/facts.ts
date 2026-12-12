@@ -25,7 +25,10 @@ function keptFact(last: FactRow, before: FactRow | undefined): Fact | null {
   if (share === null) return null
   const lastName = monthName(last.month, 'long')
   if (keptCents(last) < 0) {
-    return { label: 'Kept', text: `Needs and wants came to ${formatEuros(-keptCents(last))} more than income in ${lastName}.` }
+    return {
+      label: 'Kept',
+      text: `Needs and wants came to ${formatEuros(-keptCents(last))} more than income in ${lastName}.`,
+    }
   }
   const was = before ? keptShare(before) : null
   const beforeName = before ? monthName(before.month, 'long') : ''
@@ -45,15 +48,16 @@ function savedFact(last: FactRow, before: FactRow | undefined): Fact | null {
   const lead = now > 0 ? `${formatEuros(now)} went into savings` : 'Nothing went into savings'
   if (!before) return { label: 'Saved', text: `${lead} in ${lastName}.` }
   const beforeName = monthName(before.month, 'long')
-  if (Math.abs(now - was) <= Math.abs(was) / 100) return { label: 'Saved', text: `${lead}, the same as in ${beforeName}.` }
+  if (Math.abs(now - was) <= Math.abs(was) / 100)
+    return { label: 'Saved', text: `${lead}, the same as in ${beforeName}.` }
   return { label: 'Saved', text: `${lead}, ${now > was ? 'up' : 'down'} from ${formatEuros(was)} in ${beforeName}.` }
 }
 
 /** What was kept and saved in the latest finished month, against the finished month before it. */
 export function trendFacts(rows: FactRow[]): Fact[] {
-  const finished = rows.filter(r => r.hasData && r.finished)
-  const last = finished[finished.length - 1]
+  const finished = rows.filter((r) => r.hasData && r.finished)
+  const last = finished.at(-1)
   if (!last) return []
-  const before = finished[finished.length - 2]
+  const before = finished.at(-2)
   return [keptFact(last, before), savedFact(last, before)].filter((f): f is Fact => f !== null)
 }

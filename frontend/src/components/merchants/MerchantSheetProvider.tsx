@@ -6,7 +6,10 @@ import MerchantSheet from './MerchantSheet'
 /** Holds the one merchant sheet for a page. Wrap the page; anything inside can call useMerchantSheet().open. */
 export default function MerchantSheetProvider({ children }: { children: ReactNode }) {
   const [shop, setShop] = useState<{ key: string; name: string } | null>(null)
-  const control = useMemo(() => ({ open: (description: string) => setShop(merchantFor(description)), available: true }), [])
+  const control = useMemo(
+    () => ({ open: (description: string) => setShop(merchantFor(description)), available: true }),
+    [],
+  )
   const close = useCallback(() => setShop(null), [])
   return (
     <MerchantSheetContext.Provider value={control}>

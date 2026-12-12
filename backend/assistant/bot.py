@@ -18,6 +18,8 @@ bubble. This module is what is finance's own:
 - how each of finance's messages appears in the conversation Claude is given, the starter buttons, the chart
   pictures, and the quiet hours.
 """
+
+import functools
 import json
 import logging
 import os
@@ -25,6 +27,21 @@ import re
 import threading
 from datetime import datetime, timedelta
 
+from botkit import (
+    ActionContext,
+    Applied,
+    Bot,
+    ChangeContext,
+    ChangeError,
+    ChangeKind,
+    Ctx,
+    Incoming,
+    Preview,
+    Stale,
+    ToModel,
+    Tool,
+    ToolContext,
+)
 from sqlalchemy import func
 
 import clock
@@ -34,13 +51,9 @@ import import_service
 import voice
 from assistant import actions, charts, queries, questions, source, web
 from assistant.prompts import SYSTEM_PROMPT, WRAP_UP
-from botkit import (
-    ActionContext, Applied, Bot, ChangeContext, ChangeError, ChangeKind, Ctx, Incoming, Preview, Stale, Tool, ToModel,
-    ToolContext,
-)
 from categorizer import claude_cli
 from db import SessionLocal, bot_store_path
-from importers.ing import BadFile, parse_ing
+from importers.ing import BadFileError, parse_ing
 from models import Transaction
 
 logger = logging.getLogger(__name__)
@@ -58,19 +71,36 @@ UNREADABLE_PICTURE = "I could not read that picture. Send it as a photo, or type
 UNHEARD = "I could not make that out. Could you say it again, or type it? Nothing changed."
 TOO_LONG = "That voice note is too long for me. Keep it under two minutes, or type it. Nothing changed."
 SHOW_ALL_WORDS = {
-    "show all", "show everything", "show them all", "show all rows", "show the rows", "all rows", "list them",
-    "list them all", "list all", "show me all", "show me everything",
+    "show all",
+    "show everything",
+    "show them all",
+    "show all rows",
+    "show the rows",
+    "all rows",
+    "list them",
+    "list them all",
+    "list all",
+    "show me all",
+    "show me everything",
 }
-MERGE_LABELS = {"heading": "Looks like the same payment", "apply": "Merge", "reject": "Keep both", "rejected": "Kept both. Nothing changed."}
+MERGE_LABELS = {
+    "heading": "Looks like the same payment",
+    "apply": "Merge",
+    "reject": "Keep both",
+    "rejected": "Kept both. Nothing changed.",
+}
 
 
 # ---- The tools ------------------------------------------------------------------------------------
 
 _MONTH = r"^\d{4}-(0[1-9]|1[0-2])$"
-DOING = {"type": "string", "description": (
-    "What you are doing, in a few plain words the person sees in the live log, such as "
-    "'Checking groceries over the last six months'. No query text, table or column names."
-)}
+DOING = {
+    "type": "string",
+    "description": (
+        "What you are doing, in a few plain words the person sees in the live log, such as "
+        "'Checking groceries over the last six months'. No query text, table or column names."
+    ),
+}
 
 
 def _month_overview(args: dict, ctx: ToolContext):
@@ -89,7 +119,7 @@ def _for_claude(result: dict) -> dict:
 
 
 def _views(ctx: ToolContext) -> queries.Views:
-    """This reply's private copy of the ledger, built on its first query and closed when the reply ends."""
+    """The private copy of the ledger for this reply, built on its first query and closed when the reply ends."""
     views = ctx.state.get("views")
     if views is None:
         views = queries.Views()
@@ -107,8 +137,9 @@ def _run_query(args: dict, ctx: ToolContext):
     results = ctx.state.setdefault("results", [])
     fresh = [views.run(f"q{len(results) + i + 1}", sql) for i, sql in enumerate(args["queries"])]
     results += fresh
-    return json.dumps({"coverage": views.coverage_note(), "results": [_for_claude(r) for r in fresh]},
-                      ensure_ascii=False)
+    return json.dumps(
+        {"coverage": views.coverage_note(), "results": [_for_claude(r) for r in fresh]}, ensure_ascii=False
+    )
 
 
 def _show_chart(args: dict, ctx: ToolContext):
@@ -119,7 +150,7 @@ def _show_chart(args: dict, ctx: ToolContext):
         if chart is None:
             return "There is only one number there, so say it rather than draw it.", True
         charts.render(chart)  # proves it can be drawn before the words promise it
-    except charts.ChartProblem as e:
+    except charts.ChartError as e:
         return f"That chart cannot be drawn: {e}.", True
     except Exception as e:  # whatever goes wrong with a picture, the words still go out
         logger.warning("[chat] a chart could not be made: %s", type(e).__name__)
@@ -167,163 +198,247 @@ def _export_file(args: dict, ctx: ToolContext):
     if "error" in found:
         return f"{NO_FILE}. {found['error']} Fix the query and make the file again.", True
     if not found["rows"]:
-        return (f"{NO_FILE}: nothing matched that query. Check it, or tell the person nothing was found "
-                "(the coverage of the data may explain why)."), True
+        return (
+            f"{NO_FILE}: nothing matched that query. Check it, or tell the person nothing was found "
+            "(the coverage of the data may explain why)."
+        ), True
     content = exports.to_csv(found["columns"], found["rows"])
     try:
         with SessionLocal() as db:
             saved = exports.save(db, args.get("filename") or args.get("title") or "", content)
-            export = {"id": saved.id, "filename": saved.filename, "rows": found["row_count"],
-                      "columns": [exports.header(c) for c in found["columns"]], "cut_off": found["cut_off"]}
+            export = {
+                "id": saved.id,
+                "filename": saved.filename,
+                "rows": found["row_count"],
+                "columns": [exports.header(c) for c in found["columns"]],
+                "cut_off": found["cut_off"],
+            }
     except Exception:
         logger.exception("[chat] saving a file failed")
         return f"{NO_FILE}: it could not be saved. Say so plainly.", True
     if args.get("title"):
         export["title"] = str(args["title"])[:120]
     ctx.attach(export=export)  # the last file made in a reply is the one sent
-    told = (f"The file {export['filename']} holds {export['rows']} rows with the columns "
-            f"{', '.join(export['columns'])}, and will be sent with your reply.")
+    told = (
+        f"The file {export['filename']} holds {export['rows']} rows with the columns "
+        f"{', '.join(export['columns'])}, and will be sent with your reply."
+    )
     if found["cut_off"]:
-        told += (f" It was cut off at {EXPORT_ROW_CAP} rows, so it does not hold everything: say so, or make "
-                 "smaller files, such as one per year.")
+        told += (
+            f" It was cut off at {EXPORT_ROW_CAP} rows, so it does not hold everything: say so, or make "
+            "smaller files, such as one per year."
+        )
     return told
 
 
 TOOLS = [
-    Tool("month_overview", (
-        "One financial month exactly as the Month page shows it: what is free to spend until payday and per day, the "
-        "fixed bills still to come and set-asides it allows for, against plan by now, needs, wants and savings, and "
-        "each budget category spent against planned, with category ids. Use it for any "
-        "question about how a month stands; its figures are the ones people compare with the page."
-    ), {
-        "type": "object",
-        "properties": {
-            "doing": DOING,
-            "month": {"type": ["string", "null"], "pattern": _MONTH,
-                      "description": "YYYY-MM, or leave out for the current financial month."},
+    Tool(
+        "month_overview",
+        (
+            "One financial month exactly as the Month page shows it: what is free to spend until payday and per day, the "
+            "fixed bills still to come and set-asides it allows for, against plan by now, needs, wants and savings, and "
+            "each budget category spent against planned, with category ids. Use it for any "
+            "question about how a month stands; its figures are the ones people compare with the page."
+        ),
+        {
+            "type": "object",
+            "properties": {
+                "doing": DOING,
+                "month": {
+                    "type": ["string", "null"],
+                    "pattern": _MONTH,
+                    "description": "YYYY-MM, or leave out for the current financial month.",
+                },
+            },
+            "required": ["doing"],
         },
-        "required": ["doing"],
-    }, _month_overview, step="Looking at the month"),
-    Tool("run_query", (
-        "Read anything in the household's finances with read-only SQLite SELECTs, as often as you need: history, "
-        "single rows and their ids, payments waiting for an answer, plans, rules, set-asides and savings goals. "
-        f"Each result has at most {queries.ROW_CAP} rows; one marked cut_off is incomplete, so narrow it with WHERE, "
-        "GROUP BY, LIMIT and OFFSET. Work sums, differences and averages out in SQL. Name numeric columns for their "
-        "unit: *_cents, *_eur, *_pct or *_count. Every response also says where the data has gaps. Nothing can be "
-        "changed through this tool and these are the only tables:\n" + queries.SCHEMA
-    ), {
-        "type": "object",
-        "properties": {
-            "doing": DOING,
-            "queries": {"type": "array", "items": {"type": "string"}, "minItems": 1, "maxItems": 3,
-                        "description": "One to three SQLite SELECT statements."},
+        _month_overview,
+        step="Looking at the month",
+    ),
+    Tool(
+        "run_query",
+        (
+            "Read anything in the household's finances with read-only SQLite SELECTs, as often as you need: history, "
+            "single rows and their ids, payments waiting for an answer, plans, rules, set-asides and savings goals. "
+            f"Each result has at most {queries.ROW_CAP} rows; one marked cut_off is incomplete, so narrow it with WHERE, "
+            "GROUP BY, LIMIT and OFFSET. Work sums, differences and averages out in SQL. Name numeric columns for their "
+            "unit: *_cents, *_eur, *_pct or *_count. Every response also says where the data has gaps. Nothing can be "
+            "changed through this tool and these are the only tables:\n" + queries.SCHEMA
+        ),
+        {
+            "type": "object",
+            "properties": {
+                "doing": DOING,
+                "queries": {
+                    "type": "array",
+                    "items": {"type": "string"},
+                    "minItems": 1,
+                    "maxItems": 3,
+                    "description": "One to three SQLite SELECT statements.",
+                },
+            },
+            "required": ["doing", "queries"],
         },
-        "required": ["doing", "queries"],
-    }, _run_query, step="Looking through the history"),
-    Tool("show_chart", (
-        "Show a chart under your reply, drawn by the app from one run_query result. Use it when a picture helps, and "
-        "always when the person asks to see, show, chart, plot or graph something. Quote the same figures in your "
-        "words. The last chart you ask for in a reply is the one shown."
-    ), {
-        "type": "object",
-        "properties": {
-            "query": {"type": "string", "description": "The id of a run_query result to draw, such as q3."},
-            "type": {"type": "string", "enum": ["line", "bars"]},
-            "x": {"type": "string", "description": "Column for the x axis, usually month."},
-            "y": {"type": "string", "description": "Numeric column to draw, ending in _cents, _eur, _pct or _count."},
-            "series": {"type": ["string", "null"],
-                       "description": "Column that splits the lines or bars, such as category."},
-            "title": {"type": "string", "description": "Plain words, no figures."},
+        _run_query,
+        step="Looking through the history",
+    ),
+    Tool(
+        "show_chart",
+        (
+            "Show a chart under your reply, drawn by the app from one run_query result. Use it when a picture helps, and "
+            "always when the person asks to see, show, chart, plot or graph something. Quote the same figures in your "
+            "words. The last chart you ask for in a reply is the one shown."
+        ),
+        {
+            "type": "object",
+            "properties": {
+                "query": {"type": "string", "description": "The id of a run_query result to draw, such as q3."},
+                "type": {"type": "string", "enum": ["line", "bars"]},
+                "x": {"type": "string", "description": "Column for the x axis, usually month."},
+                "y": {
+                    "type": "string",
+                    "description": "Numeric column to draw, ending in _cents, _eur, _pct or _count.",
+                },
+                "series": {
+                    "type": ["string", "null"],
+                    "description": "Column that splits the lines or bars, such as category.",
+                },
+                "title": {"type": "string", "description": "Plain words, no figures."},
+            },
+            "required": ["query", "type", "x", "y"],
         },
-        "required": ["query", "type", "x", "y"],
-    }, _show_chart, step="Drawing a chart"),
-    Tool("web_lookup", (
-        "Look up public information on the web: a separate search reads public pages and answers with their addresses "
-        "and dates. Use it for public facts the household's data cannot answer, such as a municipality's taxes and "
-        "when they are charged, energy or insurance price changes, or tax rules. Only the question leaves this "
-        "machine, so it must be a public question that holds nothing from the household's data: no amounts, names, "
-        "account numbers or payment descriptions. It takes up to two minutes."
-    ), {
-        "type": "object",
-        "properties": {
-            "doing": DOING,
-            "question": {"type": "string", "maxLength": web.MAX_QUESTION, "description": (
-                "One self-contained public question, in any language, such as "
-                "'Gemeente Enschede gemeentelijke belastingen 2027 aanslag datum termijnen'."
-            )},
+        _show_chart,
+        step="Drawing a chart",
+    ),
+    Tool(
+        "web_lookup",
+        (
+            "Look up public information on the web: a separate search reads public pages and answers with their addresses "
+            "and dates. Use it for public facts the household's data cannot answer, such as a municipality's taxes and "
+            "when they are charged, energy or insurance price changes, or tax rules. Only the question leaves this "
+            "machine, so it must be a public question that holds nothing from the household's data: no amounts, names, "
+            "account numbers or payment descriptions. It takes up to two minutes."
+        ),
+        {
+            "type": "object",
+            "properties": {
+                "doing": DOING,
+                "question": {
+                    "type": "string",
+                    "maxLength": web.MAX_QUESTION,
+                    "description": (
+                        "One self-contained public question, in any language, such as "
+                        "'Gemeente Enschede gemeentelijke belastingen 2027 aanslag datum termijnen'."
+                    ),
+                },
+            },
+            "required": ["doing", "question"],
         },
-        "required": ["doing", "question"],
-    }, _web_lookup, step="Looking it up on the web"),
-    Tool("search_code", (
-        "Find text in the app's own source code (Python backend, TypeScript screens), ignoring case, to explain how "
-        "something in the app is worked out or behaves. Leave text empty for the list of files. It holds code only, "
-        "none of the household's data."
-    ), {
-        "type": "object",
-        "properties": {
-            "doing": DOING,
-            "text": {"type": "string", "description": "Plain text, not a pattern, such as 'free_cents' or 'set_aside'."},
+        _web_lookup,
+        step="Looking it up on the web",
+    ),
+    Tool(
+        "search_code",
+        (
+            "Find text in the app's own source code (Python backend, TypeScript screens), ignoring case, to explain how "
+            "something in the app is worked out or behaves. Leave text empty for the list of files. It holds code only, "
+            "none of the household's data."
+        ),
+        {
+            "type": "object",
+            "properties": {
+                "doing": DOING,
+                "text": {
+                    "type": "string",
+                    "description": "Plain text, not a pattern, such as 'free_cents' or 'set_aside'.",
+                },
+            },
+            "required": ["doing"],
         },
-        "required": ["doing"],
-    }, _search_code, step="Checking how the app works"),
-    Tool("read_code", (
-        f"Read one file of the app's source code, up to {source.MAX_LINES} numbered lines at a time."
-    ), {
-        "type": "object",
-        "properties": {
-            "doing": DOING,
-            "path": {"type": "string", "description": "A path as search_code gives it."},
-            "start": {"type": "integer", "minimum": 1, "description": "First line to read; 1 when left out."},
+        _search_code,
+        step="Checking how the app works",
+    ),
+    Tool(
+        "read_code",
+        (f"Read one file of the app's source code, up to {source.MAX_LINES} numbered lines at a time."),
+        {
+            "type": "object",
+            "properties": {
+                "doing": DOING,
+                "path": {"type": "string", "description": "A path as search_code gives it."},
+                "start": {"type": "integer", "minimum": 1, "description": "First line to read; 1 when left out."},
+            },
+            "required": ["doing", "path"],
         },
-        "required": ["doing", "path"],
-    }, _read_code, step="Checking how the app works"),
-    Tool("export_file", (
-        "Make a spreadsheet file (CSV) from one read-only SQLite SELECT on the same tables as run_query, sent to the "
-        f"person with your reply. Use it when they ask for a file, spreadsheet, CSV, Excel or export. It holds up to "
-        f"{EXPORT_ROW_CAP} rows, with text uncut. Name the columns for the household with AS, in plain lower-case "
-        "words such as date, description, category, note, amount_cents; every *_cents column becomes euros with a "
-        "decimal comma, named *_eur. Order the rows the way a person would read them, usually by date. The last file "
-        "you make in a reply is the one sent. Nothing can be changed through this tool."
-    ), {
-        "type": "object",
-        "properties": {
-            "doing": DOING,
-            "query": {"type": "string", "description": "One SQLite SELECT statement."},
-            "filename": {"type": "string", "description": (
-                "The file's name in a few plain words, such as 'Groceries 2026'; no folders. .csv is added.")},
-            "title": {"type": "string", "description": "What the file holds, in plain words, such as 'Groceries this year'."},
+        _read_code,
+        step="Checking how the app works",
+    ),
+    Tool(
+        "export_file",
+        (
+            "Make a spreadsheet file (CSV) from one read-only SQLite SELECT on the same tables as run_query, sent to the "
+            f"person with your reply. Use it when they ask for a file, spreadsheet, CSV, Excel or export. It holds up to "
+            f"{EXPORT_ROW_CAP} rows, with text uncut. Name the columns for the household with AS, in plain lower-case "
+            "words such as date, description, category, note, amount_cents; every *_cents column becomes euros with a "
+            "decimal comma, named *_eur. Order the rows the way a person would read them, usually by date. The last file "
+            "you make in a reply is the one sent. Nothing can be changed through this tool."
+        ),
+        {
+            "type": "object",
+            "properties": {
+                "doing": DOING,
+                "query": {"type": "string", "description": "One SQLite SELECT statement."},
+                "filename": {
+                    "type": "string",
+                    "description": (
+                        "The file's name in a few plain words, such as 'Groceries 2026'; no folders. .csv is added."
+                    ),
+                },
+                "title": {
+                    "type": "string",
+                    "description": "What the file holds, in plain words, such as 'Groceries this year'.",
+                },
+            },
+            "required": ["doing", "query", "filename"],
         },
-        "required": ["doing", "query", "filename"],
-    }, _export_file, step="Making a file"),
+        _export_file,
+        step="Making a file",
+    ),
 ]
 
 
 # ---- Cards ----------------------------------------------------------------------------------------
 
+
 def card_preview(raw: dict) -> Preview:
     """A card from the app's own preview (changes, purchase, budget effect): its lines in the app's words, and
-    everything a chat needs to show it in `data` (docs/bot.md)."""
+    everything a chat needs to show it in `data` (docs/bot.md).
+    """
     plain = actions.plain(raw)
     effect = raw.get("effect", [])
-    return Preview(lines=plain["lines"], data={
-        "changes": raw["changes"],
-        "purchase": raw.get("purchase"),
-        "effect": effect,
-        "effect_lines": actions.plain_effect(effect, False),
-        "summed_up": plain["summed_up"],
-        "rows": plain["rows"],
-        "payments": plain["payments"],
-        # For a chat that keeps a long card short: its count, its lines without the shops, and one sentence for
-        # once it is applied.
-        "head": plain.get("head"),
-        "short_lines": plain.get("short_lines"),
-        "applied_line": plain.get("applied_line"),
-    })
+    return Preview(
+        lines=plain["lines"],
+        data={
+            "changes": raw["changes"],
+            "purchase": raw.get("purchase"),
+            "effect": effect,
+            "effect_lines": actions.plain_effect(effect, False),
+            "summed_up": plain["summed_up"],
+            "rows": plain["rows"],
+            "payments": plain["payments"],
+            # For a chat that keeps a long card short: its count, its lines without the shops, and one sentence for
+            # once it is applied.
+            "head": plain.get("head"),
+            "short_lines": plain.get("short_lines"),
+            "applied_line": plain.get("applied_line"),
+        },
+    )
 
 
 def applied_result(fresh: dict) -> dict:
     """What an applied card says besides its lines: what was saved, its budget effect as it stands now, and (added
-    by `_after_apply`) how many payments still wait and the offer to remember the shops it sorted."""
+    by `_after_apply`) how many payments still wait and the offer to remember the shops it sorted.
+    """
     return {
         "applied_text": actions.applied_text(fresh["changes"]),
         "effect": fresh["effect"],
@@ -337,8 +452,10 @@ def _names_date(text: str, tx: Transaction) -> bool:
     dutch = ["jan", "feb", "mrt", "apr", "mei", "jun", "jul", "aug", "sep", "okt", "nov", "dec"][month - 1]
     lowered = text.lower()
     patterns = [
-        rf"\b{day}(st|nd|rd|th)?\s*(of\s+)?({english}|{dutch})", rf"\b({english}|{dutch})[a-z]*\s+{day}\b",
-        rf"\b0?{day}[-/.]0?{month}\b", tx.date.isoformat(),
+        rf"\b{day}(st|nd|rd|th)?\s*(of\s+)?({english}|{dutch})",
+        rf"\b({english}|{dutch})[a-z]*\s+{day}\b",
+        rf"\b0?{day}[-/.]0?{month}\b",
+        tx.date.isoformat(),
     ]
     return any(re.search(p, lowered) for p in patterns)
 
@@ -348,14 +465,19 @@ def _shop(description: str) -> tuple[str, ...]:
 
 
 _TARGET_KEYS = {
-    "transaction.update": ["id"], "transaction.split": ["id"], "transaction.delete": ["id"],
-    "refund.book": ["refund_id", "purchase_id"], "refund.add": ["purchase_id"], "set_aside.pay": ["transaction_id"],
+    "transaction.update": ["id"],
+    "transaction.split": ["id"],
+    "transaction.delete": ["id"],
+    "refund.book": ["refund_id", "purchase_id"],
+    "refund.add": ["purchase_id"],
+    "set_aside.pay": ["transaction_id"],
 }
 
 
 def _asked(ctx: ChangeContext) -> tuple[str, set]:
     """What the person said that asked for a change, and every payment offered in the run of "which one?" answers
-    just before it (a payment chosen from those is settled)."""
+    just before it (a payment chosen from those is settled).
+    """
     store = bot().store
     with store.connect() as db:
         said = store.message(ctx.message_id, db) if ctx.message_id else None
@@ -377,7 +499,8 @@ def _asked(ctx: ChangeContext) -> tuple[str, set]:
 
 def _check_target(name: str, args: dict, ctx: ChangeContext) -> None:
     """A change aimed at a payment that looks just like another, when the person has not said which, is refused,
-    so that Claude asks."""
+    so that Claude asks.
+    """
     keys = _TARGET_KEYS.get(name)
     if not keys or ctx.message_id is None:
         return
@@ -387,11 +510,17 @@ def _check_target(name: str, args: dict, ctx: ChangeContext) -> None:
             target = db.get(Transaction, args.get(key)) if isinstance(args.get(key), int) else None
             if target is None or target.id in chosen_from or _names_date(text, target):
                 continue
-            twins = [t for t in db.query(Transaction).filter(Transaction.amount == target.amount,
-                                                             Transaction.id != target.id).all()
-                     if _shop(t.description) == _shop(target.description)]
+            twins = [
+                t
+                for t in db.query(Transaction)
+                .filter(Transaction.amount == target.amount, Transaction.id != target.id)
+                .all()
+                if _shop(t.description) == _shop(target.description)
+            ]
             if twins:
-                rows = ", ".join(f"id {t.id} on {t.date.isoformat()}" for t in sorted([target, *twins], key=lambda t: t.date))
+                rows = ", ".join(
+                    f"id {t.id} on {t.date.isoformat()}" for t in sorted([target, *twins], key=lambda t: t.date)
+                )
                 raise ChangeError(
                     f"more than one payment looks like the one you picked ({rows}), and the person has not said which. "
                     "Ask them, with show_choices."
@@ -410,7 +539,7 @@ def _after_apply(fresh: dict) -> dict:
         rows = [t for t in (db.get(Transaction, c["payment"]["id"]) for c in sorts) if t is not None and t.confirmed]
         shops = guesses.to_remember(db, rows)
         if shops:
-            extra["offer"] = {"transaction_ids": [t.id for t in shops], "label": questions._remember_label(shops)}
+            extra["offer"] = {"transaction_ids": [t.id for t in shops], "label": questions.remember_label(shops)}
     return extra
 
 
@@ -424,9 +553,10 @@ def _change_kind(name: str, signature: str, *, for_model: bool = True) -> Change
 
     def apply(args: dict, shown: Preview, ctx: ChangeContext) -> Applied:
         try:
-            fresh = actions.apply(name, args, {"changes": shown.data["changes"]}, lambda conn, fresh: None, None,
-                                  card_id=ctx.card_id)
-        except actions.StaleProposal as stale:
+            fresh = actions.apply(
+                name, args, {"changes": shown.data["changes"]}, lambda _conn, _fresh: None, None, card_id=ctx.card_id
+            )
+        except actions.StaleProposalError as stale:
             raise Stale(card_preview(stale.preview)) from None
         except actions.ActionError as e:
             raise ChangeError(str(e)) from None
@@ -445,8 +575,14 @@ def _change_kind(name: str, signature: str, *, for_model: bool = True) -> Change
 
     merge = name == "merge"
     return ChangeKind(
-        name=name, mode="card", signature=signature, preview=preview, apply=apply,
-        labels=MERGE_LABELS if merge else {"heading": ""}, for_model=for_model, keep_on_new_chat=merge,
+        name=name,
+        mode="card",
+        signature=signature,
+        preview=preview,
+        apply=apply,
+        labels=MERGE_LABELS if merge else {"heading": ""},
+        for_model=for_model,
+        keep_on_new_chat=merge,
         buttons=card_buttons,
     )
 
@@ -482,7 +618,8 @@ def _can_undo(card: dict, message: dict) -> bool:
 
 def card_buttons(card: dict, message: dict) -> list[dict]:
     """A summed-up card offers every row (the bubble folds them out itself, so only push chats get the button); an
-    applied card that sorted shops offers to remember them, until that is done, and for a week offers Undo."""
+    applied card that sorted shops offers to remember them, until that is done, and for a week offers Undo.
+    """
     data = (card.get("preview") or {}).get("data") or {}
     result = card.get("result") or {}
     if card["status"] == "open" and data.get("summed_up") and message.get("channel") != "bubble":
@@ -533,26 +670,41 @@ def undo_card(ctx: ActionContext) -> None:
     if card.get("status") != "applied" or (ctx.message.get("payload") or {}).get("undone"):
         return
     if not _can_undo(card, ctx.message):
-        ctx.say("error", "That Undo is more than a week old, so it no longer works. Ask me to undo that card if you "
-                         "still want it. Nothing changed.")
+        ctx.say(
+            "error",
+            "That Undo is more than a week old, so it no longer works. Ask me to undo that card if you "
+            "still want it. Nothing changed.",
+        )
         return
     try:
-        bot().offer(ctx.channel, "card.undo", f"Undo: {card.get('summary') or 'that change'}",
-                    {"card_id": card["id"]}, reply_to=ctx.message["id"], note=UNDO_NOTE)
+        bot().offer(
+            ctx.channel,
+            "card.undo",
+            f"Undo: {card.get('summary') or 'that change'}",
+            {"card_id": card["id"]},
+            reply_to=ctx.message["id"],
+            note=UNDO_NOTE,
+        )
     except ChangeError as e:
         ctx.say("error", f"{e.reason}. Nothing changed.")
 
 
 # ---- Files, photos and voice notes ------------------------------------------------------------------
 
+
 def _merge_offers(new_transactions: list[Transaction], db) -> list[tuple[dict, str]]:
     offers = []
     for manual, bank in import_service.double_entries(new_transactions, db):
         label = "refund" if manual.is_refund else "entry"
-        offers.append(({"manual_id": manual.id, "bank_id": bank.id}, (
-            f"The manual {actions.describe_transaction(manual)['amount_label']} {label} matches the "
-            f"bank row from {actions.describe_transaction(bank)['date_label']}."
-        )))
+        offers.append(
+            (
+                {"manual_id": manual.id, "bank_id": bank.id},
+                (
+                    f"The manual {actions.describe_transaction(manual)['amount_label']} {label} matches the "
+                    f"bank row from {actions.describe_transaction(bank)['date_label']}."
+                ),
+            )
+        )
     return offers
 
 
@@ -561,12 +713,12 @@ def handle_file(message: Incoming) -> None:
     content = message.attachment or b""
     if len(content) > MAX_FILE_BYTES:
         message.say("error", "That file could not be used because it is too large. Nothing was imported.")
-        return None
+        return
     try:
         rows = parse_ing(content)
-    except BadFile as e:
+    except BadFileError as e:
         message.say("error", f"That file could not be used because {e}. {ONLY_ING} Nothing was imported.")
-        return None
+        return
 
     message.step("Reading your file and sorting it")
     with SessionLocal() as db:
@@ -575,8 +727,10 @@ def handle_file(message: Incoming) -> None:
         except claude_cli.ClaudeCliError as e:
             db.rollback()
             logger.warning("[chat] Claude failed during an import: %s", e)
-            message.say("error", f"{claude_cli.explain(e)} Nothing was imported. Send the file again once that is sorted.")
-            return None
+            message.say(
+                "error", f"{claude_cli.explain(e)} Nothing was imported. Send the file again once that is sorted."
+            )
+            return
         # The rows are saved from here on, so a failure must not end in "nothing changed".
         merge_check_failed = False
         try:
@@ -586,16 +740,24 @@ def handle_file(message: Incoming) -> None:
             offers, merge_check_failed = [], True
 
     counts = {
-        "imported": outcome.imported, "skipped": outcome.skipped, "by_rule": outcome.by_rule,
-        "by_ai": outcome.by_ai, "doubtful": outcome.doubtful, "uncategorised": outcome.uncategorised,
+        "imported": outcome.imported,
+        "skipped": outcome.skipped,
+        "by_rule": outcome.by_rule,
+        "by_ai": outcome.by_ai,
+        "doubtful": outcome.doubtful,
+        "uncategorised": outcome.uncategorised,
         "noted": outcome.noted,
     }
-    message.say("import", (
-        f"Imported {outcome.imported} new, skipped {outcome.skipped} already here. "
-        f"{outcome.by_rule + outcome.by_ai} sorted and counted ({outcome.by_rule} by rules, {outcome.by_ai} Claude was sure of), "
-        f"{outcome.doubtful + outcome.uncategorised} waiting for an answer."
-        + (f" {outcome.noted} already here got the bank's note." if outcome.noted else "")
-    ), counts)
+    message.say(
+        "import",
+        (
+            f"Imported {outcome.imported} new, skipped {outcome.skipped} already here. "
+            f"{outcome.by_rule + outcome.by_ai} sorted and counted ({outcome.by_rule} by rules, {outcome.by_ai} Claude was sure of), "
+            f"{outcome.doubtful + outcome.uncategorised} waiting for an answer."
+            + (f" {outcome.noted} already here got the bank's note." if outcome.noted else "")
+        ),
+        counts,
+    )
     questions.after_import(asked_in_chat=True)
 
     for args, description in offers:
@@ -606,7 +768,7 @@ def handle_file(message: Incoming) -> None:
             merge_check_failed = True
     if merge_check_failed:
         message.say("error", MERGE_CHECK_FAILED)
-    return None
+    return
 
 
 def handle_photo(message: Incoming) -> ToModel | None:
@@ -620,11 +782,12 @@ def handle_photo(message: Incoming) -> ToModel | None:
 
 def handle_voice(message: Incoming) -> ToModel | None:
     """A voice note: what was heard goes in as the person's words. One that cannot be made out is said so, and
-    nothing else happens."""
+    nothing else happens.
+    """
     content = message.attachment or b""
     try:
         heard = voice.transcribe(content) if len(content) <= MAX_FILE_BYTES else None
-    except voice.TooLong:
+    except voice.TooLongError:
         message.say("error", TOO_LONG)
         return None
     if not heard:
@@ -634,6 +797,7 @@ def handle_voice(message: Incoming) -> ToModel | None:
 
 
 # ---- What Claude is given -----------------------------------------------------------------------------
+
 
 def context(ctx: Ctx) -> dict:
     """Bounded: one month, whatever the history holds. Everything else is looked up when a reply needs it."""
@@ -668,9 +832,13 @@ def history_entry(message: dict) -> dict | None:
     if kind == "card" and message.get("card"):
         card = message["card"]
         data = card.get("data") or {}
-        shown = {"id": card["id"], "summary": card["summary"], "op": card["kind"],
-                 "rows_changed": len(data.get("changes") or []),
-                 "status": _CARD_STATUS.get(card["status"], card["status"])}
+        shown = {
+            "id": card["id"],
+            "summary": card["summary"],
+            "op": card["kind"],
+            "rows_changed": len(data.get("changes") or []),
+            "status": _CARD_STATUS.get(card["status"], card["status"]),
+        }
         if "args" in card and len(json.dumps(card["args"])) <= 1500:
             shown["args"] = card["args"]
         if card.get("error"):
@@ -682,8 +850,11 @@ def history_entry(message: dict) -> dict | None:
             entry["you_said_with_it"] = card["says"]
         return entry
     if kind == "question":
-        asked = {"asked": message["text"], "transaction_ids": payload.get("transaction_ids", []),
-                 "buttons": [o["label"] for o in payload.get("options", [])]}
+        asked = {
+            "asked": message["text"],
+            "transaction_ids": payload.get("transaction_ids", []),
+            "buttons": [o["label"] for o in payload.get("options", [])],
+        }
         if payload.get("status") == "answered":
             asked["outcome"] = payload.get("result")
         return {"from": "app", **asked}
@@ -697,12 +868,16 @@ def history_entry(message: dict) -> dict | None:
         return {"from": "app", "error": message["text"]}
     entry = {"from": "you", "text": message["text"]}  # an answer, and every row of a card (all_rows)
     if payload.get("about_question"):  # they pressed "Something else" on a question, and the app asked this
-        entry = {"from": "app", "asked_after_something_else": message["text"],
-                 "transaction_ids": payload.get("transaction_ids", [])}
+        entry = {
+            "from": "app",
+            "asked_after_something_else": message["text"],
+            "transaction_ids": payload.get("transaction_ids", []),
+        }
     options = payload.get("options")
     if options:
-        entry["choices_shown"] = [f"{o['label']}, {str(o.get('detail', '')).replace(' · ', ', ')} (id {o['id']})"
-                                  for o in options]
+        entry["choices_shown"] = [
+            f"{o['label']}, {str(o.get('detail', '')).replace(' · ', ', ')} (id {o['id']})" for o in options
+        ]
     if payload.get("chart"):
         entry["chart_shown"] = payload["chart"].get("title") or "a chart"
     export = payload.get("export")
@@ -730,26 +905,49 @@ def choice_text(choice_id) -> str:
 def starters(ctx: Ctx) -> list[dict]:
     """A few things to ask in an empty chat, for the page that is open."""
     waiting = questions.waiting_count()
-    review = [{"label": f"Go through the {waiting} to review",
-               "text": f"Go through the {waiting} payments waiting for an answer"}] if waiting else []
+    review = (
+        [
+            {
+                "label": f"Go through the {waiting} to review",
+                "text": f"Go through the {waiting} payments waiting for an answer",
+            }
+        ]
+        if waiting
+        else []
+    )
     page = (ctx.page or "/").split("?")[0].rstrip("/") or "/"
     if page == "/transactions":
-        return [*review, {"label": "Something got refunded", "text": "Something got refunded"},
-                {"label": "I paid cash for something", "text": "I paid cash for something"}]
+        return [
+            *review,
+            {"label": "Something got refunded", "text": "Something got refunded"},
+            {"label": "I paid cash for something", "text": "I paid cash for something"},
+        ]
     if page == "/import":
-        return [{"label": "What did the last import bring in?", "text": "What did the last import bring in?"},
-                {"label": "Where does the bank data stop?", "text": "Where does the bank data stop?"}, *review]
+        return [
+            {"label": "What did the last import bring in?", "text": "What did the last import bring in?"},
+            {"label": "Where does the bank data stop?", "text": "Where does the bank data stop?"},
+            *review,
+        ]
     if page == "/trends":
-        return [{"label": "How did the last six months go?", "text": "How did the last six months go?"},
-                {"label": "Show spending per category", "text": "Show spending per category over the last six months"}]
+        return [
+            {"label": "How did the last six months go?", "text": "How did the last six months go?"},
+            {"label": "Show spending per category", "text": "Show spending per category over the last six months"},
+        ]
     if page == "/setup":
-        return [{"label": "Does our plan still fit?", "text": "Does our plan still fit what we really spend?"},
-                {"label": "Which bills come back each year?", "text": "Which bills come back each year?"}]
+        return [
+            {"label": "Does our plan still fit?", "text": "Does our plan still fit what we really spend?"},
+            {"label": "Which bills come back each year?", "text": "Which bills come back each year?"},
+        ]
     if page == "/report":
-        return [{"label": "Sum up last month", "text": "Sum up last month in a few lines"},
-                {"label": "Where did most of it go?", "text": "Where did most of the money go last month?"}]
-    return [{"label": "How are we doing this month?", "text": "How are we doing this month?"},
-            {"label": "Something got refunded", "text": "Something got refunded"}, *review]
+        return [
+            {"label": "Sum up last month", "text": "Sum up last month in a few lines"},
+            {"label": "Where did most of it go?", "text": "Where did most of the money go last month?"},
+        ]
+    return [
+        {"label": "How are we doing this month?", "text": "How are we doing this month?"},
+        {"label": "Something got refunded", "text": "Something got refunded"},
+        *review,
+    ]
 
 
 def chart_picture(message: dict, theme: str) -> bytes | None:
@@ -759,39 +957,43 @@ def chart_picture(message: dict, theme: str) -> bytes | None:
 
 # ---- The bot ------------------------------------------------------------------------------------------
 
-_bot: Bot | None = None
 _bot_guard = threading.Lock()
 
 
 def bot() -> Bot:
     """The household's bot, made on first use (after the migrations, which copy old chats into its store)."""
-    global _bot
     with _bot_guard:
-        if _bot is None:
-            _bot = Bot(
-                name="household-finance",
-                instructions=SYSTEM_PROMPT,
-                context=context,
-                tools=TOOLS,
-                changes=CHANGES,
-                starters=starters,
-                history_entry=history_entry,
-                handlers={"file": handle_file, "photo": handle_photo, "voice": handle_voice},
-                actions={
-                    "answer": questions.answer, "something_else": questions.something_else,
-                    "remember": questions.remember, "show_all": show_all, "remember_shops": remember_shops,
-                    "undo_card": undo_card,
-                },
-                typed_actions={"show_all": SHOW_ALL_WORDS},
-                describe_choice=describe_choice,
-                choice_text=choice_text,
-                image=chart_picture,
-                runners=claude_cli.runner_config(),
-                store_path=bot_store_path(),
-                time_limit_seconds=TIME_LIMIT_SECONDS,
-                quiet_hours=clock.quiet_hours,
-                clock=clock.now,
-                wrap_up=WRAP_UP,
-                refresh=questions.refresh,
-            )
-        return _bot
+        return _made_bot()
+
+
+@functools.cache
+def _made_bot() -> Bot:
+    return Bot(
+        name="household-finance",
+        instructions=SYSTEM_PROMPT,
+        context=context,
+        tools=TOOLS,
+        changes=CHANGES,
+        starters=starters,
+        history_entry=history_entry,
+        handlers={"file": handle_file, "photo": handle_photo, "voice": handle_voice},
+        actions={
+            "answer": questions.answer,
+            "something_else": questions.something_else,
+            "remember": questions.remember,
+            "show_all": show_all,
+            "remember_shops": remember_shops,
+            "undo_card": undo_card,
+        },
+        typed_actions={"show_all": SHOW_ALL_WORDS},
+        describe_choice=describe_choice,
+        choice_text=choice_text,
+        image=chart_picture,
+        runners=claude_cli.runner_config(),
+        store_path=bot_store_path(),
+        time_limit_seconds=TIME_LIMIT_SECONDS,
+        quiet_hours=clock.quiet_hours,
+        clock=clock.now,
+        wrap_up=WRAP_UP,
+        refresh=questions.refresh,
+    )

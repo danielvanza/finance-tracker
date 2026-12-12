@@ -6,6 +6,7 @@ to the next message.
 Revision ID: a9d3e6b17c42
 Revises: e7b2c9a14f30
 """
+
 from alembic import op
 
 revision = "a9d3e6b17c42"

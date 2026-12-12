@@ -14,7 +14,10 @@ export function useShellTools() {
   const [adding, setAdding] = useState(false)
   const pendingG = useRef(0)
 
-  const openFind = useCallback(() => { setHelp(false); setFinding(true) }, [])
+  const openFind = useCallback(() => {
+    setHelp(false)
+    setFinding(true)
+  }, [])
   const closeFind = useCallback(() => setFinding(false), [])
   const openAdd = useCallback(() => setAdding(true), [])
   const closeAdd = useCallback(() => setAdding(false), [])
@@ -25,14 +28,14 @@ export function useShellTools() {
       if ((e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && e.key.toLowerCase() === 'k') {
         e.preventDefault()
         setHelp(false)
-        setFinding(open => (open ? false : !dialogOpen()))
+        setFinding((open) => (open ? false : !dialogOpen()))
         return
       }
       if (e.ctrlKey || e.metaKey || e.altKey || isTyping(e.target) || dialogOpen()) return
       const key = e.key.toLowerCase()
       if (pendingG.current && Date.now() - pendingG.current < G_MS) {
         pendingG.current = 0
-        const page = PAGES.find(p => p.key === key)
+        const page = PAGES.find((p) => p.key === key)
         if (page) {
           e.preventDefault()
           navigate(page.to)

@@ -1,4 +1,5 @@
 """The app's own source, read-only, for the chat to explain how something works."""
+
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -35,7 +36,9 @@ def search(text: str) -> str:
     if not matches:
         return "Nothing in the code holds that text. Try another word."
     more = len(matches) - MAX_MATCHES
-    return "\n".join(matches[:MAX_MATCHES] + ([f"({more} more matches: search for something narrower)"] if more > 0 else []))
+    return "\n".join(
+        matches[:MAX_MATCHES] + ([f"({more} more matches: search for something narrower)"] if more > 0 else [])
+    )
 
 
 def read(name: str, start: int = 1) -> str:

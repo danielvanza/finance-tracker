@@ -9,6 +9,7 @@ time. A reminder that does not repeat is kept, finished (`next_at` empty), so th
 shorter month and on the 31st again after it, which is why later times are counted from the anchor and not from the
 time before.
 """
+
 import calendar
 import logging
 from datetime import datetime, timedelta
@@ -27,7 +28,8 @@ MAX_TEXT = 300
 
 def occurrence(anchor: datetime, every: str, n: int) -> datetime:
     """The n-th time after the anchor (0 is the anchor itself). A day that a month does not have falls back to
-    the month's last day."""
+    the month's last day.
+    """
     if every == "week":
         return anchor + timedelta(days=7 * n)
     months = (n if every == "month" else 12 * n) + anchor.month - 1
@@ -67,8 +69,10 @@ def send_due(now: datetime | None = None) -> int:
     sent = 0
     with SessionLocal() as db:
         due = (
-            db.query(Reminder).filter(Reminder.next_at.isnot(None), Reminder.next_at <= now)
-            .order_by(Reminder.next_at, Reminder.id).all()
+            db.query(Reminder)
+            .filter(Reminder.next_at.isnot(None), Reminder.next_at <= now)
+            .order_by(Reminder.next_at, Reminder.id)
+            .all()
         )
         for reminder in due:
             try:

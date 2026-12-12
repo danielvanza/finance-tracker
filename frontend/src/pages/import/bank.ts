@@ -2,10 +2,10 @@ export const SOURCES = ['ing']
 export const BANKS: Record<string, string> = { ing: 'ING' }
 
 const readHead = (file: File) =>
-  new Promise<string>(resolve => {
+  new Promise<string>((resolve) => {
     const reader = new FileReader()
-    reader.onload = () => resolve(String(reader.result ?? ''))
-    reader.onerror = () => resolve('')
+    reader.addEventListener('load', () => resolve(String(reader.result ?? '')))
+    reader.addEventListener('error', () => resolve(''))
     reader.readAsText(file.slice(0, 600))
   })
 

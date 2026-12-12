@@ -35,14 +35,20 @@
 
 /* The spring press (press.css) on the round button too. */
 .chat-fab {
-  transition: transform var(--press-out), box-shadow var(--press-out), background-color var(--press-out);
+  transition:
+    transform var(--press-out),
+    box-shadow var(--press-out),
+    background-color var(--press-out);
 }
 
 .chat-fab:is(:active, .is-pressed) {
   background: var(--press-tint);
   box-shadow: var(--press-held);
   transform: scale(0.95);
-  transition: transform var(--press-in), box-shadow var(--press-in), background-color var(--press-in);
+  transition:
+    transform var(--press-in),
+    box-shadow var(--press-in),
+    background-color var(--press-in);
 }
 
 .chat-dialog {
@@ -212,14 +218,20 @@
 
 /* The spring press (press.css) on the bubble's buttons too. */
 .hf-chat :is(.bk-btn, .bk-model) {
-  transition: transform var(--press-out), box-shadow var(--press-out), background-color var(--press-out);
+  transition:
+    transform var(--press-out),
+    box-shadow var(--press-out),
+    background-color var(--press-out);
 }
 
 .hf-chat :is(.bk-btn, .bk-model):is(:active, .is-pressed):not(:disabled) {
   background: var(--press-tint);
   box-shadow: var(--press-held);
   transform: scale(0.975);
-  transition: transform var(--press-in), box-shadow var(--press-in), background-color var(--press-in);
+  transition:
+    transform var(--press-in),
+    box-shadow var(--press-in),
+    background-color var(--press-in);
 }
 
 .hf-chat .bk-btn-primary:is(:active, .is-pressed):not(:disabled) {

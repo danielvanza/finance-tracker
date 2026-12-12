@@ -5,8 +5,9 @@ Revises: b7e4d1c9a2f0
 
 Payments imported before this have no note; importing their file again fills it in.
 """
-from alembic import op
+
 import sqlalchemy as sa
+from alembic import op
 
 revision = "d2f8a6c31e75"
 down_revision = "b7e4d1c9a2f0"

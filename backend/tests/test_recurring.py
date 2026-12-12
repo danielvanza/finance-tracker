@@ -25,11 +25,18 @@ def ctx(db, monkeypatch):
 
 def _add(db, when, euros, desc, category="Utilities", source="ing", **kw):
     cat = db.query(Category).filter_by(name=category).one()
-    db.add(Transaction(
-        date=when, amount=Decimal(str(euros)), description=desc, source=source,
-        category_id=cat.id, confirmed=kw.pop("confirmed", True),
-        import_hash=f"{desc}-{when}-{euros}-{source}-{kw.get('is_refund', '')}", **kw,
-    ))
+    db.add(
+        Transaction(
+            date=when,
+            amount=Decimal(str(euros)),
+            description=desc,
+            source=source,
+            category_id=cat.id,
+            confirmed=kw.pop("confirmed", True),
+            import_hash=f"{desc}-{when}-{euros}-{source}-{kw.get('is_refund', '')}",
+            **kw,
+        )
+    )
     db.commit()
 
 
@@ -75,7 +82,12 @@ def test_paid_this_month_and_the_next_date(ctx):
 
 def test_price_rise_is_flagged_and_the_new_price_is_the_amount(ctx):
     db, client = ctx
-    for d, c in [(date(2026, 8, 1), -17.99), (date(2026, 9, 1), -17.99), (date(2026, 10, 1), -17.99), (date(2026, 11, 1), -19.99)]:
+    for d, c in [
+        (date(2026, 8, 1), -17.99),
+        (date(2026, 9, 1), -17.99),
+        (date(2026, 10, 1), -17.99),
+        (date(2026, 11, 1), -19.99),
+    ]:
         _add(db, d, c, "Netflix", "Recreation & Entertainment", source="ing")
     _files_to_today(db)
     netflix = _by_key(_get(client))["netflix"]
@@ -94,7 +106,12 @@ def test_a_price_fall_or_a_steady_price_has_no_chip(ctx):
 
 def test_variable_energy_bill_is_found_without_a_price_chip(ctx):
     db, client = ctx
-    for d, c in [(date(2026, 7, 27), -92.5), (date(2026, 8, 27), -101.2), (date(2026, 9, 27), -88.4), (date(2026, 10, 27), -110.0)]:
+    for d, c in [
+        (date(2026, 7, 27), -92.5),
+        (date(2026, 8, 27), -101.2),
+        (date(2026, 9, 27), -88.4),
+        (date(2026, 10, 27), -110.0),
+    ]:
         _add(db, d, c, "Vattenfall energie")
     _files_to_today(db)
     energy = _by_key(_get(client))["vattenfall energie"]
@@ -196,7 +213,9 @@ def test_weekly_visits_that_cost_different_amounts_are_not_a_payment(ctx):
 
 def test_quarterly_payment_outside_the_month_is_later(ctx):
     db, client = ctx
-    _monthly(db, "Gemeente belasting", -240, [date(2026, 1, 20), date(2026, 4, 20), date(2026, 7, 20), date(2026, 10, 20)])
+    _monthly(
+        db, "Gemeente belasting", -240, [date(2026, 1, 20), date(2026, 4, 20), date(2026, 7, 20), date(2026, 10, 20)]
+    )
     _files_to_today(db)
     tax = _by_key(_get(client))["gemeente belasting"]
     assert (tax["cadence"], tax["state"], tax["next_date"]) == ("quarterly", "later", "2027-01-20")
@@ -210,7 +229,7 @@ def test_past_month_is_read_as_it_was_at_its_end(ctx):
     body = _get(client, "2026-10")  # 24 Sep - 23 Oct
     assert (body["start_date"], body["end_date"]) == ("2026-09-24", "2026-10-23")
     assert _by_key(body)["ziggo internet"]["state"] == "paid"
-    assert "2026-10-12" == _by_key(body)["ziggo internet"]["last_date"]
+    assert _by_key(body)["ziggo internet"]["last_date"] == "2026-10-12"
 
 
 def test_bad_month_is_rejected(ctx):
@@ -229,7 +248,8 @@ def test_money_is_integer_cents(ctx):
 
 
 def _income(client, month=None):
-    from db import get_db  # noqa: F401 - the client already carries the override
+    from db import get_db
+
     return recurring_router.expected_income(month, client.app.dependency_overrides[get_db]())
 
 
@@ -239,7 +259,9 @@ def test_a_salary_still_to_arrive_is_expected_income(ctx):
     _files_to_today(db)
     body = _income(client)
     assert body["expected_cents"] == 420000
-    assert [(i["name"], i["next_date"], i["amount_cents"]) for i in body["items"]] == [("Salary ACME", "2026-11-12", 420000)]
+    assert [(i["name"], i["next_date"], i["amount_cents"]) for i in body["items"]] == [
+        ("Salary ACME", "2026-11-12", 420000)
+    ]
     assert _get(client)["items"] == []  # an income is never a bill
 
 
@@ -254,6 +276,8 @@ def test_a_salary_already_in_this_month_is_not_expected_again(ctx):
 def test_two_payments_or_refunds_are_not_a_regular_income(ctx):
     db, client = ctx
     _monthly(db, "Gift", 100, [date(2026, 9, 5), date(2026, 10, 5)], category="Salary")
-    _monthly(db, "Refunder", 20, [date(2026, 8, 5), date(2026, 9, 5), date(2026, 10, 5)], category="Salary", is_refund=True)
+    _monthly(
+        db, "Refunder", 20, [date(2026, 8, 5), date(2026, 9, 5), date(2026, 10, 5)], category="Salary", is_refund=True
+    )
     _files_to_today(db)
     assert _income(client)["items"] == []

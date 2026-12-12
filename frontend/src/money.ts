@@ -39,7 +39,7 @@ export function parseToCents(raw: string): number | null {
   // decided purely by char comparison against '5'.
   const f0 = fracPart.length > 0 ? fracPart[0] : '0'
   const f1 = fracPart.length > 1 ? fracPart[1] : '0'
-  const f2 = fracPart.length > 2 ? fracPart[2] : undefined
+  const f2 = fracPart.at(2)
   const frac2 = Number(f0) * 10 + Number(f1)
   const roundUp = f2 !== undefined && f2 >= '5' ? 1 : 0
 
@@ -60,9 +60,6 @@ export function sumCents(values: readonly number[]): number {
   return values.reduce((acc, v) => acc + v, 0)
 }
 
-export function splitRemainingCents(
-  totalCents: number,
-  parts: readonly { amount_cents: number }[],
-): number {
+export function splitRemainingCents(totalCents: number, parts: readonly { amount_cents: number }[]): number {
   return totalCents - sumCents(parts.map((p) => p.amount_cents))
 }

@@ -22,7 +22,8 @@ export function sunTimes(day: Date): { sunrise: number; sunset: number } {
   const transit = 2451545 + meanNoon + 0.0053 * Math.sin(anomaly * RAD) - 0.0069 * Math.sin(2 * longitude * RAD)
   const declination = Math.asin(Math.sin(longitude * RAD) * Math.sin(23.4397 * RAD))
   const cosHour =
-    (Math.sin(-0.833 * RAD) - Math.sin(LAT * RAD) * Math.sin(declination)) / (Math.cos(LAT * RAD) * Math.cos(declination))
+    (Math.sin(-0.833 * RAD) - Math.sin(LAT * RAD) * Math.sin(declination)) /
+    (Math.cos(LAT * RAD) * Math.cos(declination))
   const hour = Math.acos(Math.max(-1, Math.min(1, cosHour))) / RAD / 360
   const ms = (julian: number) => (julian - 2440587.5) * DAY_MS
   return { sunrise: ms(transit - hour), sunset: ms(transit + hour) }

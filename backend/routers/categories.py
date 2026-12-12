@@ -1,12 +1,13 @@
+from decimal import Decimal
+
 from fastapi import APIRouter, Depends, HTTPException
+from pydantic import BaseModel
 from sqlalchemy import func
 from sqlalchemy.orm import Session
-from decimal import Decimal
+
 from db import get_db
-from models import Category, CategoryType, Transaction, TransactionSplit, Rule, Budget
+from models import Budget, Category, CategoryType, Rule, Transaction, TransactionSplit
 from schemas import CategoryCreate, CategoryReorder
-from pydantic import BaseModel
-from typing import Optional
 
 router = APIRouter(prefix="/categories", tags=["categories"])
 
@@ -28,8 +29,8 @@ def list_categories(db: Session = Depends(get_db)):
 
 
 class CategoryPatch(BaseModel):
-    type: Optional[str] = None
-    name: Optional[str] = None
+    type: str | None = None
+    name: str | None = None
     force: bool = False
 
 
@@ -46,7 +47,7 @@ def create_category(body: CategoryCreate, db: Session = Depends(get_db)):
     try:
         cat_type = CategoryType(body.type)
     except ValueError:
-        raise HTTPException(status_code=422, detail=f"Invalid type: {body.type}")
+        raise HTTPException(status_code=422, detail=f"Invalid type: {body.type}") from None
 
     name = body.name.strip()
     if not name:
@@ -65,7 +66,7 @@ def create_category(body: CategoryCreate, db: Session = Depends(get_db)):
     db.flush()
 
     if cat_type in BUDGETED_TYPES:
-        db.add(Budget(category_id=cat.id, month=None, planned_amount=Decimal("0")))
+        db.add(Budget(category_id=cat.id, month=None, planned_amount=Decimal(0)))
 
     db.commit()
     db.refresh(cat)
@@ -84,7 +85,7 @@ def reorder_categories(body: CategoryReorder, db: Session = Depends(get_db)):
         raise HTTPException(status_code=422, detail=f"Unknown category id(s): {missing}")
 
     sort_orders = sorted(c.sort_order for c in cats)
-    for cat_id, sort_order in zip(body.category_ids, sort_orders):
+    for cat_id, sort_order in zip(body.category_ids, sort_orders, strict=False):
         cats_by_id[cat_id].sort_order = sort_order
 
     db.commit()
@@ -92,9 +93,7 @@ def reorder_categories(body: CategoryReorder, db: Session = Depends(get_db)):
 
 
 @router.patch("/{category_id}")
-def patch_category(
-    category_id: int, body: CategoryPatch, db: Session = Depends(get_db)
-):
+def patch_category(category_id: int, body: CategoryPatch, db: Session = Depends(get_db)):
     cat = db.get(Category, category_id)
     if not cat:
         raise HTTPException(status_code=404, detail="Category not found")
@@ -103,23 +102,25 @@ def patch_category(
         try:
             new_type = CategoryType(body.type)
         except ValueError:
-            raise HTTPException(status_code=422, detail=f"Invalid type: {body.type}")
+            raise HTTPException(status_code=422, detail=f"Invalid type: {body.type}") from None
         if new_type != cat.type:
             counts = _usage_counts(db, category_id)
             blockers = {label: n for label, n in counts.items() if n > 0}
             if blockers and not body.force:
                 parts = ", ".join(f"{n} {label}(s)" for label, n in blockers.items())
-                raise HTTPException(status_code=422, detail=(
-                    f"Cannot change type of '{cat.name}' to '{body.type}': "
-                    f"in use by {parts}. Reassign or remove them first, or pass force:true."))
+                raise HTTPException(
+                    status_code=422,
+                    detail=(
+                        f"Cannot change type of '{cat.name}' to '{body.type}': "
+                        f"in use by {parts}. Reassign or remove them first, or pass force:true."
+                    ),
+                )
         cat.type = new_type
     if body.name is not None:
         name = body.name.strip()
         if not name:
             raise HTTPException(status_code=422, detail="Name must not be blank")
-        existing = db.query(Category).filter(
-            Category.name == name, Category.id != category_id
-        ).first()
+        existing = db.query(Category).filter(Category.name == name, Category.id != category_id).first()
         if existing:
             raise HTTPException(status_code=422, detail=f"'{name}' already exists")
         cat.name = name

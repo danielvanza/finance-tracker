@@ -5,8 +5,9 @@ Revises: d2f8a6c31e75
 
 A yearly bill becomes every 12 months; a one-off has no number.
 """
-from alembic import op
+
 import sqlalchemy as sa
+from alembic import op
 
 revision = "f3a7c2e9d184"
 down_revision = "d2f8a6c31e75"

@@ -1,6 +1,8 @@
-from models import Category, Transaction, Rule, Budget, CategoryType, Setting
-from decimal import Decimal
 from datetime import date
+from decimal import Decimal
+
+from models import Budget, Category, CategoryType, Rule, Setting, Transaction
+
 
 def test_category_creation(db):
     cat = Category(name="Food - Essential", type="needs", sort_order=1)
@@ -8,6 +10,7 @@ def test_category_creation(db):
     db.commit()
     assert cat.id is not None
     assert cat.name == "Food - Essential"
+
 
 def test_transaction_creation(db):
     cat = Category(name="Food", type="needs", sort_order=1)
@@ -27,6 +30,7 @@ def test_transaction_creation(db):
     db.commit()
     assert tx.id is not None
 
+
 def test_rule_creation(db):
     cat = Category(name="Food", type="needs", sort_order=1)
     db.add(cat)
@@ -35,6 +39,7 @@ def test_rule_creation(db):
     db.add(rule)
     db.commit()
     assert rule.id is not None
+
 
 def test_budget_creation(db):
     cat = Category(name="Food", type="needs", sort_order=1)
@@ -45,12 +50,14 @@ def test_budget_creation(db):
     db.commit()
     assert b.id is not None
 
+
 def test_category_with_income_type(db):
     cat = Category(name="Salary", type="income", sort_order=20)
     db.add(cat)
     db.commit()
     assert cat.id is not None
     assert cat.type == CategoryType.income
+
 
 def test_setting_creation(db):
     s = Setting(key="financial_month_start_day", value="24")
@@ -60,11 +67,13 @@ def test_setting_creation(db):
     assert loaded is not None
     assert loaded.value == "24"
 
+
 def test_setting_primary_key_is_key(db):
     db.add(Setting(key="test_key", value="a"))
     db.commit()
     db.add(Setting(key="test_key", value="b"))
-    from sqlalchemy.exc import IntegrityError
     import pytest
+    from sqlalchemy.exc import IntegrityError
+
     with pytest.raises(IntegrityError):
         db.commit()

@@ -1,0 +1,11 @@
+{
+  "$schema": "./node_modules/oxfmt/configuration_schema.json",
+  // Longest line the formatter leaves alone.
+  "printWidth": 120,
+  // No semicolons at the end of statements.
+  "semi": false,
+  // Single quotes for strings (JSX attributes keep double quotes).
+  "singleQuote": true,
+  // Paths that are not formatted: prose, files npm writes, and the lint baseline (one entry per line).
+  "ignorePatterns": ["**/*.md", "package.json", "package-lock.json", "oxlint-baseline.json", "dist"]
+}

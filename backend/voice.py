@@ -3,10 +3,16 @@
 English only. The speech model (VOICE_MODEL, default small.en) is fetched once on first use and kept
 in memory after that. A note that cannot be made out comes back as None rather than as a guess.
 """
+
+import functools
 import io
 import logging
 import os
 import threading
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from faster_whisper import WhisperModel
 
 logger = logging.getLogger(__name__)
 
@@ -18,10 +24,9 @@ SILENCE = 0.6
 _HINT = "A note about household money: euros, cash, paid, groceries, Albert Heijn, Jumbo, Lidl, parking, refund."
 
 _lock = threading.Lock()
-_model = None
 
 
-class TooLong(Exception):
+class TooLongError(Exception):
     pass
 
 
@@ -41,24 +46,28 @@ def _samples(data: bytes):
     return np.concatenate(chunks).astype(np.float32) / 32768.0
 
 
+@functools.cache
+def _speech_model() -> "WhisperModel":
+    from faster_whisper import WhisperModel
+
+    return WhisperModel(MODEL, device="cpu", compute_type="int8", cpu_threads=min(8, os.cpu_count() or 2))
+
+
 def transcribe(data: bytes) -> str | None:
-    """What the note says, or None when it cannot be understood. Raises TooLong for a long recording."""
-    global _model
+    """What the note says, or None when it cannot be understood. Raises TooLongError for a long recording."""
     try:
         audio = _samples(data)
     except Exception as e:  # not a recording at all
         logger.info("[voice] a recording could not be read: %s", type(e).__name__)
         return None
     if len(audio) > MAX_SECONDS * 16000:
-        raise TooLong()
+        raise TooLongError
     if len(audio) < 1600:
         return None
     with _lock:
-        if _model is None:
-            from faster_whisper import WhisperModel
-
-            _model = WhisperModel(MODEL, device="cpu", compute_type="int8", cpu_threads=min(8, os.cpu_count() or 2))
-        segments, _ = _model.transcribe(audio, language="en", beam_size=5, vad_filter=True, initial_prompt=_HINT)
+        segments, _ = _speech_model().transcribe(
+            audio, language="en", beam_size=5, vad_filter=True, initial_prompt=_HINT
+        )
         segments = list(segments)
     heard = [s for s in segments if s.no_speech_prob < SILENCE and s.text.strip()]
     if not heard:

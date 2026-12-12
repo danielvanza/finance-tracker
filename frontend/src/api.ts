@@ -5,7 +5,7 @@ export const CHAT_BASE = `${BASE}/chat`
 export const exportUrl = (id: number) => `${BASE}/exports/${id}`
 
 export class ApiError extends Error {
-  readonly status: number      // HTTP status; 0 = network failure
+  readonly status: number // HTTP status; 0 = network failure
   readonly detail: string | null
   constructor(status: number, message: string, detail: string | null) {
     super(message)
@@ -15,12 +15,15 @@ export class ApiError extends Error {
   }
 }
 
-export async function apiFetch<T>(pathTemplate: string, opts: { method?: 'GET'|'POST'|'PUT'|'PATCH'|'DELETE'; body?: unknown } = {}): Promise<T> {
+export async function apiFetch<T>(
+  pathTemplate: string,
+  opts: { method?: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE'; body?: unknown } = {},
+): Promise<T> {
   try {
     const init: RequestInit = { method: opts.method ?? 'GET' }
     if (opts.body !== undefined) {
       if (opts.body instanceof FormData) {
-        init.body = opts.body                      // browser sets multipart boundary
+        init.body = opts.body // browser sets multipart boundary
       } else {
         init.headers = { 'Content-Type': 'application/json' }
         init.body = JSON.stringify(opts.body)
@@ -32,7 +35,9 @@ export async function apiFetch<T>(pathTemplate: string, opts: { method?: 'GET'|'
       try {
         const data = await res.json()
         if (data && typeof data.detail === 'string') detail = data.detail
-      } catch { /* non-JSON body */ }
+      } catch {
+        /* non-JSON body */
+      }
       throw new ApiError(res.status, detail ?? (res.statusText || `Request failed (${res.status})`), detail)
     }
     return res.json() as Promise<T>
@@ -72,11 +77,17 @@ export const api = {
   },
 
   getNextReview: (skipIds: number[] = []): Promise<import('./types').ReviewTransaction | null> => {
-    const params = skipIds.length ? '?' + skipIds.map(id => `skip_ids=${id}`).join('&') : ''
+    const params = skipIds.length > 0 ? '?' + skipIds.map((id) => `skip_ids=${id}`).join('&') : ''
     return apiFetch(`${BASE}/transactions/review${params}`, { method: 'GET' })
   },
 
-  patchTransaction: (id: number, body: Partial<Omit<import('./types').Transaction, 'splits'>> & { splits?: import('./types').SplitInput[]; remember?: boolean }) =>
+  patchTransaction: (
+    id: number,
+    body: Partial<Omit<import('./types').Transaction, 'splits'>> & {
+      splits?: import('./types').SplitInput[]
+      remember?: boolean
+    },
+  ) =>
     apiFetch(`${BASE}/transactions/${id}`, {
       method: 'PATCH',
       body,
@@ -88,22 +99,31 @@ export const api = {
       body: { month },
     }),
 
-  createTransaction: (body: { date: string; amount_cents: number; description: string; category_id: number; is_refund?: boolean }) =>
+  createTransaction: (body: {
+    date: string
+    amount_cents: number
+    description: string
+    category_id: number
+    is_refund?: boolean
+  }) =>
     apiFetch(`${BASE}/transactions`, {
       method: 'POST',
       body,
     }),
 
-  deleteTransaction: (id: number) =>
-    apiFetch(`${BASE}/transactions/${id}`, { method: 'DELETE' }),
+  deleteTransaction: (id: number) => apiFetch(`${BASE}/transactions/${id}`, { method: 'DELETE' }),
 
   getSetAsides: (month?: string): Promise<import('./types').SetAsides> => {
     const q = month ? `month=${month}` : ''
     return apiFetch(`${BASE}/set-asides${q ? '?' + q : ''}`, { method: 'GET' })
   },
 
-  createSetAside: (body: { name: string; amount_cents: number; due_month: string; every_months: number | null }): Promise<import('./types').SetAsides> =>
-    apiFetch(`${BASE}/set-asides`, { method: 'POST', body }),
+  createSetAside: (body: {
+    name: string
+    amount_cents: number
+    due_month: string
+    every_months: number | null
+  }): Promise<import('./types').SetAsides> => apiFetch(`${BASE}/set-asides`, { method: 'POST', body }),
 
   deleteSetAside: (id: number): Promise<import('./types').SetAsides> =>
     apiFetch(`${BASE}/set-asides/${id}`, { method: 'DELETE' }),
@@ -115,14 +135,12 @@ export const api = {
   unpaySetAside: (id: number, transactionId: number): Promise<import('./types').SetAsides> =>
     apiFetch(`${BASE}/set-asides/${id}/payments/${transactionId}`, { method: 'DELETE' }),
 
-  ignoreBill: (key: string) =>
-    apiFetch(`${BASE}/recurring/ignored`, { method: 'POST', body: { key } }),
+  ignoreBill: (key: string) => apiFetch(`${BASE}/recurring/ignored`, { method: 'POST', body: { key } }),
 
   countBillAgain: (key: string) =>
     apiFetch(`${BASE}/recurring/ignored/${encodeURIComponent(key)}`, { method: 'DELETE' }),
 
-  getCategories: (): Promise<import('./types').Category[]> =>
-    apiFetch(`${BASE}/categories`, { method: 'GET' }),
+  getCategories: (): Promise<import('./types').Category[]> => apiFetch(`${BASE}/categories`, { method: 'GET' }),
 
   getBudget: (month: string): Promise<import('./types').BudgetRow[]> =>
     apiFetch(`${BASE}/budget?month=${month}`, { method: 'GET' }),
@@ -145,8 +163,7 @@ export const api = {
       body,
     }),
 
-  deleteCategory: (id: number) =>
-    apiFetch(`${BASE}/categories/${id}`, { method: 'DELETE' }),
+  deleteCategory: (id: number) => apiFetch(`${BASE}/categories/${id}`, { method: 'DELETE' }),
 
   reorderCategories: (categoryIds: number[]) =>
     apiFetch(`${BASE}/categories/reorder`, {
@@ -154,8 +171,7 @@ export const api = {
       body: { category_ids: categoryIds },
     }),
 
-  getRules: (): Promise<import('./types').Rule[]> =>
-    apiFetch(`${BASE}/rules`, { method: 'GET' }),
+  getRules: (): Promise<import('./types').Rule[]> => apiFetch(`${BASE}/rules`, { method: 'GET' }),
 
   createRule: (body: { pattern: string; category_id: number }) =>
     apiFetch(`${BASE}/rules`, {
@@ -163,12 +179,10 @@ export const api = {
       body,
     }),
 
-  deleteRule: (id: number) =>
-    apiFetch(`${BASE}/rules/${id}`, { method: 'DELETE' }),
+  deleteRule: (id: number) => apiFetch(`${BASE}/rules/${id}`, { method: 'DELETE' }),
 
   /** Shops whose payments are always asked about: never sorted by themselves, never a rule. */
-  getAskShops: (): Promise<import('./types').AskShop[]> =>
-    apiFetch(`${BASE}/rules/ask-shops`, { method: 'GET' }),
+  getAskShops: (): Promise<import('./types').AskShop[]> => apiFetch(`${BASE}/rules/ask-shops`, { method: 'GET' }),
 
   alwaysAsk: (transactionId: number): Promise<{ pattern: string; removed_rules: string[] }> =>
     apiFetch(`${BASE}/rules/ask-shops`, { method: 'POST', body: { transaction_id: transactionId } }),
@@ -176,8 +190,7 @@ export const api = {
   deleteAskShop: (pattern: string) =>
     apiFetch(`${BASE}/rules/ask-shops?pattern=${encodeURIComponent(pattern)}`, { method: 'DELETE' }),
 
-  getSettings: (): Promise<import('./types').SettingsMap> =>
-    apiFetch(`${BASE}/settings`, { method: 'GET' }),
+  getSettings: (): Promise<import('./types').SettingsMap> => apiFetch(`${BASE}/settings`, { method: 'GET' }),
 
   patchSetting: (key: string, value: string) =>
     apiFetch(`${BASE}/settings/${key}`, {

@@ -23,7 +23,9 @@ function renderWithClient(ui: React.ReactElement) {
 }
 
 describe('Settings page', () => {
-  beforeEach(() => { vi.clearAllMocks() })
+  beforeEach(() => {
+    vi.clearAllMocks()
+  })
 
   it('renders the settings page with start day input', async () => {
     renderWithClient(<Settings />)

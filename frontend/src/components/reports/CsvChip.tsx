@@ -8,7 +8,15 @@ import '../../styles/reports.css'
  * showing (filters applied); `filename` is optional. It goes on the Payments count line:
  * `<CsvChip rows={transactions} />`. With no rows it is a flat, disabled chip.
  */
-export default function CsvChip({ rows, filename, className = 'btn' }: { rows: readonly CsvTransaction[]; filename?: string; className?: string }) {
+export default function CsvChip({
+  rows,
+  filename,
+  className = 'btn',
+}: {
+  rows: readonly CsvTransaction[]
+  filename?: string
+  className?: string
+}) {
   return (
     <button
       type="button"

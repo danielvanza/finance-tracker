@@ -12,22 +12,54 @@ import type { BudgetRow, DashboardSummary, Pace, Transaction } from '../types'
 vi.mock('../api', () => ({
   BASE: '/api',
   api: { getPace: vi.fn(), getBudget: vi.fn(), getDashboard: vi.fn(), getTransactions: vi.fn() },
-  ApiError: class extends Error { status = 0; detail = null },
+  ApiError: class extends Error {
+    status = 0
+    detail = null
+  },
 }))
 
 const pace = (month: string, over: Partial<Pace> = {}): Pace => ({
-  month, current_month: '2026-10', status: 'ok',
-  start_date: month === '2026-10' ? '2026-09-24' : '2026-08-24', end_date: month === '2026-10' ? '2026-10-23' : '2026-09-23',
-  today: '2026-11-09', days_total: 30, day_number: null, days_left: null,
+  month,
+  current_month: '2026-10',
+  status: 'ok',
+  start_date: month === '2026-10' ? '2026-09-24' : '2026-08-24',
+  end_date: month === '2026-10' ? '2026-10-23' : '2026-09-23',
+  today: '2026-11-09',
+  days_total: 30,
+  day_number: null,
+  days_left: null,
   plan_cents: { needs: 325000, wants: 210000, savings: 40000 },
   actual_cents: { needs: 247800, wants: 65300, savings: 30000 },
-  spendable_plan_cents: 535000, spendable_actual_cents: 313100,
-  pace_delta_cents: null, daily: [], data_through: '2026-10-23',
-  last_import_by_bank: [], behind_months: [], to_review: 5, to_review_in_month: 0, free: null, money_in_cents: 0, ordinary_day: null, newest_bank_date: null, ...over,
+  spendable_plan_cents: 535000,
+  spendable_actual_cents: 313100,
+  pace_delta_cents: null,
+  daily: [],
+  data_through: '2026-10-23',
+  last_import_by_bank: [],
+  behind_months: [],
+  to_review: 5,
+  to_review_in_month: 0,
+  free: null,
+  money_in_cents: 0,
+  ordinary_day: null,
+  newest_bank_date: null,
+  ...over,
 })
 
-const row = (id: number, name: string, type: 'needs' | 'wants' | 'savings', planned: number, actual: number): BudgetRow => ({
-  id, category_id: id, category_name: name, category_type: type, month: null, planned_amount_cents: planned, actual_amount_cents: actual,
+const row = (
+  id: number,
+  name: string,
+  type: 'needs' | 'wants' | 'savings',
+  planned: number,
+  actual: number,
+): BudgetRow => ({
+  id,
+  category_id: id,
+  category_name: name,
+  category_type: type,
+  month: null,
+  planned_amount_cents: planned,
+  actual_amount_cents: actual,
 })
 
 const budget: BudgetRow[] = [
@@ -38,25 +70,59 @@ const budget: BudgetRow[] = [
   row(5, 'DEGIRO', 'savings', 30000, 30000),
 ]
 
-const summary = (over: Partial<DashboardSummary> = {}, breakdown: DashboardSummary['category_breakdown'] = []): DashboardSummary => ({
-  month: '2026-10', total_income_cents: 420000, total_expenses_cents: 343103, total_savings_cents: 30000, left_over_cents: 76897,
+const summary = (
+  over: Partial<DashboardSummary> = {},
+  breakdown: DashboardSummary['category_breakdown'] = [],
+): DashboardSummary => ({
+  month: '2026-10',
+  total_income_cents: 420000,
+  total_expenses_cents: 343103,
+  total_savings_cents: 30000,
+  left_over_cents: 76897,
   category_breakdown: breakdown,
   income_breakdown: [{ category_id: 9, category_name: 'Salary', amount_cents: 420000 }],
-  needs_wants_savings: { needs_cents: 0, wants_cents: 0, savings_cents: 0 }, ...over,
+  needs_wants_savings: { needs_cents: 0, wants_cents: 0, savings_cents: 0 },
+  ...over,
 })
 
-const bd = (id: number, name: string, type: 'needs' | 'wants' | 'savings', actual: number) =>
-  ({ category_id: id, category_name: name, actual_cents: actual, planned_cents: 0, type })
+const bd = (id: number, name: string, type: 'needs' | 'wants' | 'savings', actual: number) => ({
+  category_id: id,
+  category_name: name,
+  actual_cents: actual,
+  planned_cents: 0,
+  type,
+})
 
 const txs = (confirmed: number, unconfirmed: number): Transaction[] =>
-  Array.from({ length: confirmed + unconfirmed }, (_, i) => ({
-    id: i, date: '2026-10-05', description: `T${i}`, amount_cents: -100, source: 'ing', category_id: 1, category_name: 'Utilities',
-    confirmed: i < confirmed, categorised_by: null, ai_confidence: null, is_refund: false, set_aside_id: null, set_aside_name: null, splits: [],
-  } as Transaction))
+  Array.from(
+    { length: confirmed + unconfirmed },
+    (_, i) =>
+      ({
+        id: i,
+        date: '2026-10-05',
+        description: `T${i}`,
+        amount_cents: -100,
+        source: 'ing',
+        category_id: 1,
+        category_name: 'Utilities',
+        confirmed: i < confirmed,
+        categorised_by: null,
+        ai_confidence: null,
+        is_refund: false,
+        set_aside_id: null,
+        set_aside_name: null,
+        splits: [],
+      }) as Transaction,
+  )
 
 function Where() {
   const l = useLocation()
-  return <output data-testid="where">{l.pathname}{l.search}</output>
+  return (
+    <output data-testid="where">
+      {l.pathname}
+      {l.search}
+    </output>
+  )
 }
 
 const show = (path = '/report?month=2026-10') => {
@@ -64,7 +130,9 @@ const show = (path = '/report?month=2026-10') => {
   render(
     <QueryClientProvider client={qc}>
       <MemoryRouter initialEntries={[path]}>
-        <Routes><Route path="/report" element={<ReportPage />} /></Routes>
+        <Routes>
+          <Route path="/report" element={<ReportPage />} />
+        </Routes>
         <Where />
       </MemoryRouter>
     </QueryClientProvider>,
@@ -72,16 +140,28 @@ const show = (path = '/report?month=2026-10') => {
 }
 
 const wire = (opts: { priorPace?: Partial<Pace>; tx?: Transaction[] } = {}) => {
-  vi.mocked(api.getPace).mockImplementation(async (m?: string) =>
-    m === '2026-09' ? pace('2026-09', opts.priorPace) : pace(m ?? '2026-10'))
+  vi.mocked(api.getPace).mockImplementation((m?: string) =>
+    Promise.resolve(m === '2026-09' ? pace('2026-09', opts.priorPace) : pace(m ?? '2026-10')),
+  )
   vi.mocked(api.getBudget).mockResolvedValue(budget)
-  vi.mocked(api.getDashboard).mockImplementation(async (m: string) =>
-    m === '2026-09'
-      ? summary({ month: '2026-09' }, [
-        bd(1, 'Taxes & Mortgage', 'needs', 185000), bd(2, 'Transportation', 'needs', 9400), bd(4, 'Clothing', 'wants', 22200),
-        bd(7, 'Sports', 'wants', 12000), bd(5, 'DEGIRO', 'savings', 30000),
-      ])
-      : summary({}, [bd(1, 'Taxes & Mortgage', 'needs', 185000), bd(2, 'Transportation', 'needs', 15200), bd(4, 'Clothing', 'wants', 15500), bd(5, 'DEGIRO', 'savings', 30000)]))
+  vi.mocked(api.getDashboard).mockImplementation((m: string) =>
+    Promise.resolve(
+      m === '2026-09'
+        ? summary({ month: '2026-09' }, [
+            bd(1, 'Taxes & Mortgage', 'needs', 185000),
+            bd(2, 'Transportation', 'needs', 9400),
+            bd(4, 'Clothing', 'wants', 22200),
+            bd(7, 'Sports', 'wants', 12000),
+            bd(5, 'DEGIRO', 'savings', 30000),
+          ])
+        : summary({}, [
+            bd(1, 'Taxes & Mortgage', 'needs', 185000),
+            bd(2, 'Transportation', 'needs', 15200),
+            bd(4, 'Clothing', 'wants', 15500),
+            bd(5, 'DEGIRO', 'savings', 30000),
+          ]),
+    ),
+  )
   vi.mocked(api.getTransactions).mockResolvedValue(opts.tx ?? txs(35, 5))
 }
 
@@ -101,7 +181,7 @@ describe('ReportPage', () => {
   it('lists every planned category, over-plan ones as over, and compares with the month before', async () => {
     wire()
     show()
-    const needs = (await screen.findByRole('region', { name: 'Needs' }))
+    const needs = await screen.findByRole('region', { name: 'Needs' })
     expect(within(needs).getByText('Insurance').closest('li')).toHaveTextContent(/€0of €400same as Sept?/)
     expect(within(needs).getByText('Transportation').closest('li')).toHaveTextContent('€152of €200€58 more')
     expect(within(needs).getByText('Taxes & Mortgage').closest('li')).toHaveTextContent(/same as Sept?/)
@@ -132,7 +212,9 @@ describe('ReportPage', () => {
   it('says how many transactions are still to review in the footer', async () => {
     wire()
     show()
-    expect(await screen.findByText(/from 35 confirmed transactions\. 5 transactions still to review are not counted\./)).toBeInTheDocument()
+    expect(
+      await screen.findByText(/from 35 confirmed transactions\. 5 transactions still to review are not counted\./),
+    ).toBeInTheDocument()
     expect(api.getTransactions).toHaveBeenCalledWith({ month: '2026-10' })
   })
 
@@ -166,7 +248,7 @@ describe('ReportPage', () => {
 
   it('copies the same lines it shows', async () => {
     wire()
-    const writeText = vi.fn().mockResolvedValue(undefined)
+    const writeText = vi.fn<(text: string) => Promise<void>>(() => Promise.resolve())
     Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true })
     show()
     fireEvent.click(await screen.findByRole('button', { name: 'Copy text' }))
@@ -189,17 +271,41 @@ describe('ReportPage', () => {
 
 describe('report model', () => {
   it('words the footer for one transaction and for none to review', () => {
-    const base = buildReport({ pace: pace('2026-10'), budget: [], summary: summary(), previous: undefined, transactions: txs(1, 0) })
-    expect(footerText(base, new Date(2026, 10, 9))).toBe('Made on 9 Nov 2026 from 1 confirmed transaction. Nothing is waiting for review.')
-    const one = buildReport({ pace: pace('2026-10'), budget: [], summary: summary(), previous: undefined, transactions: txs(2, 1) })
+    const base = buildReport({
+      pace: pace('2026-10'),
+      budget: [],
+      summary: summary(),
+      previous: undefined,
+      transactions: txs(1, 0),
+    })
+    expect(footerText(base, new Date(2026, 10, 9))).toBe(
+      'Made on 9 Nov 2026 from 1 confirmed transaction. Nothing is waiting for review.',
+    )
+    const one = buildReport({
+      pace: pace('2026-10'),
+      budget: [],
+      summary: summary(),
+      previous: undefined,
+      transactions: txs(2, 1),
+    })
     expect(footerText(one, new Date(2026, 10, 9))).toContain('1 transaction still to review is not counted.')
-    const none = buildReport({ pace: pace('2026-10'), budget: [], summary: summary(), previous: undefined, transactions: undefined })
+    const none = buildReport({
+      pace: pace('2026-10'),
+      budget: [],
+      summary: summary(),
+      previous: undefined,
+      transactions: undefined,
+    })
     expect(footerText(none, new Date(2026, 10, 9))).toBe('Made on 9 Nov 2026.')
   })
 
   it('adds a category that has spending but no plan row', () => {
     const r = buildReport({
-      pace: pace('2026-10'), budget: [], summary: summary({}, [bd(8, 'Gifts', 'wants', 4000)]), previous: undefined, transactions: [],
+      pace: pace('2026-10'),
+      budget: [],
+      summary: summary({}, [bd(8, 'Gifts', 'wants', 4000)]),
+      previous: undefined,
+      transactions: [],
     })
     expect(r.groups[0].rows[0]).toMatchObject({ name: 'Gifts', spent: 4000, plan: 0, before: null })
     expect(reportText(r, new Date(2026, 10, 9))).toContain('- Gifts: €40 (no plan)')
@@ -207,7 +313,11 @@ describe('report model', () => {
 
   it('says over when the spendable plan is passed', () => {
     const r = buildReport({
-      pace: pace('2026-10', { spendable_actual_cents: 600000 }), budget: [], summary: summary(), previous: undefined, transactions: [],
+      pace: pace('2026-10', { spendable_actual_cents: 600000 }),
+      budget: [],
+      summary: summary(),
+      previous: undefined,
+      transactions: [],
     })
     expect(r.headline).toBe('€650 over')
   })
@@ -217,7 +327,11 @@ describe('ReportLink', () => {
   it('links to the month and keeps the rows given above it', () => {
     render(
       <MemoryRouter>
-        <ReportLink month="2026-10"><a className="link-row" href="/transactions">5 to review</a></ReportLink>
+        <ReportLink month="2026-10">
+          <a className="link-row" href="/transactions">
+            5 to review
+          </a>
+        </ReportLink>
       </MemoryRouter>,
     )
     expect(screen.getByRole('link', { name: 'Month report' })).toHaveAttribute('href', '/report?month=2026-10')

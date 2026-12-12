@@ -1,7 +1,17 @@
 import { useEffect, useRef, useState, type ComponentProps } from 'react'
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import { Link } from 'react-router-dom'
-import { Bar, BarChart, CartesianGrid, LabelList, Rectangle, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
+import {
+  Bar,
+  BarChart,
+  CartesianGrid,
+  LabelList,
+  Rectangle,
+  ResponsiveContainer,
+  Tooltip,
+  XAxis,
+  YAxis,
+} from 'recharts'
 import { ChevronDown, ChevronLeft, ChevronRight } from 'lucide-react'
 import { api } from '../api'
 import { formatCents, formatEuros } from '../money'
@@ -47,7 +57,7 @@ interface Row extends TrendMonth {
 }
 
 function toRows(series: TrendMonth[], pace: Pace): Row[] {
-  return series.map(m => ({
+  return series.map((m) => ({
     ...m,
     label: monthName(m.month, 'short'),
     hasData: m.total_expenses_cents !== 0 || m.total_income_cents !== 0,
@@ -57,16 +67,18 @@ function toRows(series: TrendMonth[], pace: Pace): Row[] {
 
 /** One sentence on whether spending is coming down, from finished months only. */
 function trendFinding(rows: Row[]) {
-  const finished = rows.filter(r => r.hasData && r.finished)
-  if (finished.length === 0) return 'There is no finished month to compare yet.'
-  const last = finished[finished.length - 1]
+  const finished = rows.filter((r) => r.hasData && r.finished)
+  const last = finished.at(-1)
+  if (last === undefined) return 'There is no finished month to compare yet.'
   const lastName = monthName(last.month, 'long')
-  if (finished.length === 1) return `${lastName} is the only finished month so far, so there is nothing to compare it with yet.`
-  const before = finished[finished.length - 2]
+  const before = finished.at(-2)
+  if (before === undefined)
+    return `${lastName} is the only finished month so far, so there is nothing to compare it with yet.`
   const beforeName = monthName(before.month, 'long')
   const spendable = (r: Row) => r.needs_cents + r.wants_cents
   const delta = spendable(last) - spendable(before)
-  if (Math.abs(delta) < spendable(before) / 100) return `Needs and wants were about the same in ${lastName} as in ${beforeName}.`
+  if (Math.abs(delta) < spendable(before) / 100)
+    return `Needs and wants were about the same in ${lastName} as in ${beforeName}.`
   return `Needs and wants came to ${formatEuros(Math.abs(delta))} ${delta < 0 ? 'less' : 'more'} in ${lastName} than in ${beforeName}.`
 }
 
@@ -80,22 +92,25 @@ interface CategoryItem {
 function categoryItems(summary: DashboardSummary): CategoryItem[] {
   const total = summary.total_expenses_cents || 1
   const share = (cents: number) => String(Math.round((cents / total) * 1000) / 10)
-  const spent = summary.category_breakdown.filter(c => c.actual_cents > 0)
+  const spent = summary.category_breakdown.filter((c) => c.actual_cents > 0)
   const items: CategoryItem[] = spent
-    .filter(c => c.actual_cents / total >= OTHER_BELOW)
+    .filter((c) => c.actual_cents / total >= OTHER_BELOW)
     .sort((a, b) => b.actual_cents - a.actual_cents)
-    .map(c => ({ name: c.category_name, value: c.actual_cents, kind: c.type as Kind, pct: share(c.actual_cents) }))
-  const otherTotal = spent.filter(c => c.actual_cents / total < OTHER_BELOW).reduce((s, c) => s + c.actual_cents, 0)
+    .map((c) => ({ name: c.category_name, value: c.actual_cents, kind: c.type as Kind, pct: share(c.actual_cents) }))
+  const otherTotal = spent.filter((c) => c.actual_cents / total < OTHER_BELOW).reduce((s, c) => s + c.actual_cents, 0)
   if (otherTotal > 0) items.push({ name: 'Other', value: otherTotal, kind: 'other', pct: share(otherTotal) })
   return items
 }
 
 function Legend({ kinds }: { kinds: readonly Kind[] }) {
-  const labelOf = (kind: Kind) => SERIES.find(s => s.kind === kind)?.label ?? 'Other'
+  const labelOf = (kind: Kind) => SERIES.find((s) => s.kind === kind)?.label ?? 'Other'
   return (
     <ul className="trend-legend">
-      {kinds.map(kind => (
-        <li key={kind}><i className={`is-${kind}`} aria-hidden="true" />{labelOf(kind)}</li>
+      {kinds.map((kind) => (
+        <li key={kind}>
+          <i className={`is-${kind}`} aria-hidden="true" />
+          {labelOf(kind)}
+        </li>
       ))}
     </ul>
   )
@@ -112,18 +127,25 @@ function TrendTip({ active, payload }: TipProps) {
   return (
     <div className="trend-tip">
       <span className="lab">{monthName(row.month, 'long')}</span>
-      {row.hasData
-        ? <>
-            {SERIES.map(s => (
-              <div key={s.key}>
-                <i className={`is-${s.kind}`} aria-hidden="true" />
-                <strong>{formatCents(row[s.key])}</strong>
-                <span>{s.label}</span>
-              </div>
-            ))}
-            <div className="trend-tip-total"><strong>{formatCents(row.total_expenses_cents)}</strong><span>All spending</span></div>
-          </>
-        : <div><span>No spending recorded</span></div>}
+      {row.hasData ? (
+        <>
+          {SERIES.map((s) => (
+            <div key={s.key}>
+              <i className={`is-${s.kind}`} aria-hidden="true" />
+              <strong>{formatCents(row[s.key])}</strong>
+              <span>{s.label}</span>
+            </div>
+          ))}
+          <div className="trend-tip-total">
+            <strong>{formatCents(row.total_expenses_cents)}</strong>
+            <span>All spending</span>
+          </div>
+        </>
+      ) : (
+        <div>
+          <span>No spending recorded</span>
+        </div>
+      )}
     </div>
   )
 }
@@ -139,7 +161,15 @@ interface LabelArgs {
 // Under this plot width the axis and series names no longer fit beside the columns.
 const COMPACT_BELOW_REM = 14
 
-function SpendingChart({ rows, compact, onResize }: { rows: Row[]; compact: boolean; onResize: (width: number) => void }) {
+function SpendingChart({
+  rows,
+  compact,
+  onResize,
+}: {
+  rows: Row[]
+  compact: boolean
+  onResize: (width: number) => void
+}) {
   const lastIndex = rows.reduce((found, r, i) => (r.hasData ? i : found), -1)
   const plotRef = useRef<HTMLDivElement>(null)
   // Room for the names is kept only while some are drawn: the chart decides that from segment heights, so look at what it drew.
@@ -153,17 +183,24 @@ function SpendingChart({ rows, compact, onResize }: { rows: Row[]; compact: bool
     watch.observe(plot, { childList: true, subtree: true })
     return () => watch.disconnect()
   }, [])
-  const topKey = (r: Row): SeriesKey | undefined => [...SERIES].reverse().find(s => r[s.key] > 0)?.key
+  const topKey = (r: Row): SeriesKey | undefined => SERIES.findLast((s) => r[s.key] > 0)?.key
 
   // Names sit beside the latest column; a segment too thin to hold one relies on the legend.
-  const nameLabel = (label: string) => ({ x, y, width, height, index }: LabelArgs) => {
-    if (compact || index !== lastIndex || Number(height) < 12) return null
-    return (
-      <text className="trend-name" x={Number(x) + Number(width) + 6} y={Number(y) + Number(height) / 2} dominantBaseline="central">
-        {label}
-      </text>
-    )
-  }
+  const nameLabel =
+    (label: string) =>
+    ({ x, y, width, height, index }: LabelArgs) => {
+      if (compact || index !== lastIndex || Number(height) < 12) return null
+      return (
+        <text
+          className="trend-name"
+          x={Number(x) + Number(width) + 6}
+          y={Number(y) + Number(height) / 2}
+          dominantBaseline="central"
+        >
+          {label}
+        </text>
+      )
+    }
   const totalLabel = ({ x, y, width, index }: LabelArgs) => {
     if (index !== lastIndex) return null
     return (
@@ -175,11 +212,22 @@ function SpendingChart({ rows, compact, onResize }: { rows: Row[]; compact: bool
 
   return (
     <div className="trend-plot" ref={plotRef}>
-      <ResponsiveContainer width="100%" height="100%" onResize={width => onResize(width)}>
-        <BarChart data={rows} margin={{ top: 22, right: compact ? 20 : showNames ? 56 : 8, bottom: 0, left: 0 }} barCategoryGap="30%">
+      <ResponsiveContainer width="100%" height="100%" onResize={(width) => onResize(width)}>
+        <BarChart
+          data={rows}
+          margin={{ top: 22, right: compact ? 20 : showNames ? 56 : 8, bottom: 0, left: 0 }}
+          barCategoryGap="30%"
+        >
           <defs>
-            {SERIES.map(s => (
-              <pattern key={s.kind} id={`trend-running-${s.kind}`} width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+            {SERIES.map((s) => (
+              <pattern
+                key={s.kind}
+                id={`trend-running-${s.kind}`}
+                width="6"
+                height="6"
+                patternUnits="userSpaceOnUse"
+                patternTransform="rotate(45)"
+              >
                 <rect width="6" height="6" fill={seriesColour(s.kind)} />
                 <rect width="2.5" height="6" fill="var(--card)" fillOpacity="0.55" />
               </pattern>
@@ -187,11 +235,23 @@ function SpendingChart({ rows, compact, onResize }: { rows: Row[]; compact: bool
           </defs>
           <CartesianGrid vertical={false} stroke="var(--line)" />
           <XAxis dataKey="label" interval={0} axisLine={false} tickLine={false} />
-          {compact
-            ? <YAxis hide />
-            : <YAxis width={48} tickCount={4} axisLine={false} tickLine={false} tickFormatter={(v: number) => formatEuros(v)} />}
-          <Tooltip content={tip => <TrendTip active={tip.active} payload={tip.payload as TipProps['payload']} />} cursor={{ fill: 'var(--press-tint)' }} isAnimationActive={false} />
-          {SERIES.map(s => (
+          {compact ? (
+            <YAxis hide />
+          ) : (
+            <YAxis
+              width={48}
+              tickCount={4}
+              axisLine={false}
+              tickLine={false}
+              tickFormatter={(v: number) => formatEuros(v)}
+            />
+          )}
+          <Tooltip
+            content={(tip) => <TrendTip active={tip.active} payload={tip.payload as TipProps['payload']} />}
+            cursor={{ fill: 'var(--press-tint)' }}
+            isAnimationActive={false}
+          />
+          {SERIES.map((s) => (
             <Bar
               key={s.key}
               dataKey={s.key}
@@ -206,7 +266,13 @@ function SpendingChart({ rows, compact, onResize }: { rows: Row[]; compact: bool
                 if (!props.height) return <g />
                 const top = topKey(props.payload) === s.key
                 // A month still running is striped: no colour of its own, so the colours keep one meaning.
-                return <Rectangle {...props} radius={top ? [4, 4, 0, 0] : 0} fill={props.payload.finished ? props.fill : `url(#trend-running-${s.kind})`} />
+                return (
+                  <Rectangle
+                    {...props}
+                    radius={top ? [4, 4, 0, 0] : 0}
+                    fill={props.payload.finished ? props.fill : `url(#trend-running-${s.kind})`}
+                  />
+                )
               }}
             >
               <LabelList content={nameLabel(s.label)} />
@@ -224,24 +290,38 @@ function LastMonths({ rows }: { rows: Row[] }) {
   const [plotWidth, setPlotWidth] = useState<number>()
   const compact = plotWidth !== undefined && plotWidth / rem < COMPACT_BELOW_REM
   // Compact: months before the first one with spending are dropped, and the names shortened to three letters.
-  const firstWithData = rows.findIndex(r => r.hasData)
-  const shown = compact ? rows.slice(firstWithData).map(r => ({ ...r, label: r.label.slice(0, 3) })) : rows
+  const firstWithData = rows.findIndex((r) => r.hasData)
+  const shown = compact ? rows.slice(firstWithData).map((r) => ({ ...r, label: r.label.slice(0, 3) })) : rows
   const facts = trendFacts(rows)
   return (
     <section className="section">
-      <h2>{compact && shown.length !== rows.length ? (shown.length > 1 ? `Last ${shown.length} months` : 'Latest month') : `Last ${MONTHS_SHOWN} months`}</h2>
+      <h2>
+        {compact && shown.length !== rows.length
+          ? shown.length > 1
+            ? `Last ${shown.length} months`
+            : 'Latest month'
+          : `Last ${MONTHS_SHOWN} months`}
+      </h2>
       <div className="panel">
         <p className="trend-finding">{trendFinding(rows)}</p>
         {facts.length > 0 && (
           <ul className="trend-facts">
-            {facts.map(f => (
-              <li key={f.label}><span className="lab">{f.label}</span><span>{f.text}</span></li>
+            {facts.map((f) => (
+              <li key={f.label}>
+                <span className="lab">{f.label}</span>
+                <span>{f.text}</span>
+              </li>
             ))}
           </ul>
         )}
         <SpendingChart rows={shown} compact={compact} onResize={setPlotWidth} />
-        <Legend kinds={SERIES.map(s => s.kind)} />
-        {rows.some(r => r.hasData && !r.finished) && <p className="trend-note"><i className="trend-running-swatch" aria-hidden="true" />Striped months are not finished yet.</p>}
+        <Legend kinds={SERIES.map((s) => s.kind)} />
+        {rows.some((r) => r.hasData && !r.finished) && (
+          <p className="trend-note">
+            <i className="trend-running-swatch" aria-hidden="true" />
+            Striped months are not finished yet.
+          </p>
+        )}
         <Figures rows={rows} />
       </div>
     </section>
@@ -251,25 +331,42 @@ function LastMonths({ rows }: { rows: Row[] }) {
 function Figures({ rows }: { rows: Row[] }) {
   return (
     <details className="trend-figures">
-      <summary>Figures<ChevronDown size={16} aria-hidden="true" /></summary>
+      <summary>
+        Figures
+        <ChevronDown size={16} aria-hidden="true" />
+      </summary>
       <table className="table trend-table">
         <thead>
           <tr>
             <th scope="col">Month</th>
-            {SERIES.map(s => <th scope="col" className="right" key={s.key}>{s.label}</th>)}
-            <th scope="col" className="right">All</th>
+            {SERIES.map((s) => (
+              <th scope="col" className="right" key={s.key}>
+                {s.label}
+              </th>
+            ))}
+            <th scope="col" className="right">
+              All
+            </th>
           </tr>
         </thead>
         <tbody>
-          {rows.map(r => (
+          {rows.map((r) => (
             <tr key={r.month}>
               <td>{r.label}</td>
-              {r.hasData
-                ? <>
-                    {SERIES.map(s => <td className="right num" key={s.key}>{formatEuros(r[s.key])}</td>)}
-                    <td className="right num strong">{formatEuros(r.total_expenses_cents)}</td>
-                  </>
-                : <td className="right muted" colSpan={4}>No spending recorded</td>}
+              {r.hasData ? (
+                <>
+                  {SERIES.map((s) => (
+                    <td className="right num" key={s.key}>
+                      {formatEuros(r[s.key])}
+                    </td>
+                  ))}
+                  <td className="right num strong">{formatEuros(r.total_expenses_cents)}</td>
+                </>
+              ) : (
+                <td className="right muted" colSpan={4}>
+                  No spending recorded
+                </td>
+              )}
             </tr>
           ))}
         </tbody>
@@ -281,7 +378,7 @@ function Figures({ rows }: { rows: Row[] }) {
 function CategoryList({ items, largest }: { items: CategoryItem[]; largest: number }) {
   return (
     <ul className="trend-cats">
-      {items.map(item => (
+      {items.map((item) => (
         <li key={item.name}>
           <span className="trend-cat-name">{item.name}</span>
           <span className="num">{formatCents(item.value)}</span>
@@ -298,18 +395,25 @@ function CategoryList({ items, largest }: { items: CategoryItem[]; largest: numb
 function Categories({ summary }: { summary: DashboardSummary }) {
   const items = categoryItems(summary)
   if (items.length === 0) return <p className="empty">No spending recorded for this month.</p>
-  const top = items.find(i => i.kind !== 'other') ?? items[0]
-  const largest = Math.max(...items.map(i => i.value))
-  const kinds: Kind[] = [...SERIES.map(s => s.kind), 'other'].filter(k => items.some(i => i.kind === k)) as Kind[]
+  const top = items.find((i) => i.kind !== 'other') ?? items[0]
+  const largest = Math.max(...items.map((i) => i.value))
+  const kinds: Kind[] = [...SERIES.map((s) => s.kind), 'other'].filter((k) => items.some((i) => i.kind === k)) as Kind[]
   return (
     <>
-      <p className="trend-finding">{top.name} took the most: {Math.round(Number(top.pct))}% of the month's spending.</p>
-      <p className="trend-note">Share of all spending · {items.length} categor{items.length === 1 ? 'y' : 'ies'}</p>
+      <p className="trend-finding">
+        {top.name} took the most: {Math.round(Number(top.pct))}% of the month&apos;s spending.
+      </p>
+      <p className="trend-note">
+        Share of all spending · {items.length} categor{items.length === 1 ? 'y' : 'ies'}
+      </p>
       <Legend kinds={kinds} />
       <CategoryList items={items.slice(0, CATEGORIES_SHOWN)} largest={largest} />
       {items.length > CATEGORIES_SHOWN && (
         <details className="trend-more">
-          <summary>{items.length - CATEGORIES_SHOWN} more categor{items.length - CATEGORIES_SHOWN === 1 ? 'y' : 'ies'}<ChevronDown size={16} aria-hidden="true" /></summary>
+          <summary>
+            {items.length - CATEGORIES_SHOWN} more categor{items.length - CATEGORIES_SHOWN === 1 ? 'y' : 'ies'}
+            <ChevronDown size={16} aria-hidden="true" />
+          </summary>
           <CategoryList items={items.slice(CATEGORIES_SHOWN)} largest={largest} />
         </details>
       )}
@@ -355,7 +459,7 @@ export default function Trends() {
   }
 
   const rows = toRows(trends.series, p)
-  const anyData = rows.some(r => r.hasData)
+  const anyData = rows.some((r) => r.hasData)
   const refreshing = paceQuery.isPlaceholderData || trendsQuery.isPlaceholderData || summaryQuery.isPlaceholderData
 
   return (
@@ -364,10 +468,19 @@ export default function Trends() {
       <h1 className="sr-only">Trends</h1>
       <div className="ov-bar trend-bar">
         <span className="ov-period">
-          {monthName(month, 'long')}<span className="ov-day"> · {dayLabel(p.start_date)} – {dayLabel(p.end_date)}</span>
+          {monthName(month, 'long')}
+          <span className="ov-day">
+            {' '}
+            · {dayLabel(p.start_date)} – {dayLabel(p.end_date)}
+          </span>
         </span>
         <div className="ov-nav">
-          <button type="button" className="btn btn-icon" aria-label="Previous month" onClick={() => setPicked(shiftMonth(month, -1))}>
+          <button
+            type="button"
+            className="btn btn-icon"
+            aria-label="Previous month"
+            onClick={() => setPicked(shiftMonth(month, -1))}
+          >
             <ChevronLeft size={18} aria-hidden="true" />
           </button>
           <button
@@ -382,12 +495,7 @@ export default function Trends() {
         </div>
       </div>
 
-      {!anyData ? (
-        <div className="panel trend-empty">
-          <p>No months of spending yet. Bring in a file from the bank and the months line up here.</p>
-          <Link to="/import" className="btn btn-primary">Import a bank file</Link>
-        </div>
-      ) : (
+      {anyData ? (
         <div className={`trends-grid${refreshing ? ' is-refreshing' : ''}`}>
           <WholeMonth summary={summary} finished={month < p.current_month && !p.behind_months.includes(month)} />
           <div className="trends-col">
@@ -404,6 +512,13 @@ export default function Trends() {
             </section>
             <GoalsSection />
           </div>
+        </div>
+      ) : (
+        <div className="panel trend-empty">
+          <p>No months of spending yet. Bring in a file from the bank and the months line up here.</p>
+          <Link to="/import" className="btn btn-primary">
+            Import a bank file
+          </Link>
         </div>
       )}
     </>

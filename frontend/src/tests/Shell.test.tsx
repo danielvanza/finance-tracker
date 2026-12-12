@@ -23,15 +23,35 @@ vi.mock('../components/AddTransactionModal', () => ({
   default: ({ onClose, onSaved }: { onClose: () => void; onSaved: () => void }) => (
     <div className="scrim">
       <input id="add-tx-description" aria-label="Description" />
-      <button type="button" onClick={() => { onSaved(); onClose() }}>Save it</button>
+      <button
+        type="button"
+        onClick={() => {
+          onSaved()
+          onClose()
+        }}
+      >
+        Save it
+      </button>
     </div>
   ),
 }))
 
 const tx = (id: number, description: string, over: Partial<Transaction> = {}): Transaction => ({
-  id, date: '2026-11-04', description, amount_cents: -7928, source: 'ing', category_id: 3,
-  category_name: 'Miscellaneous', confirmed: true, categorised_by: 'rule', ai_confidence: null,
-  is_refund: false, set_aside_id: null, set_aside_name: null, splits: [], ...over,
+  id,
+  date: '2026-11-04',
+  description,
+  amount_cents: -7928,
+  source: 'ing',
+  category_id: 3,
+  category_name: 'Miscellaneous',
+  confirmed: true,
+  categorised_by: 'rule',
+  ai_confidence: null,
+  is_refund: false,
+  set_aside_id: null,
+  set_aside_name: null,
+  splits: [],
+  ...over,
 })
 
 function Probe() {
@@ -57,7 +77,9 @@ const show = () => {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   render(
     <QueryClientProvider client={qc}>
-      <MemoryRouter><Harness /></MemoryRouter>
+      <MemoryRouter>
+        <Harness />
+      </MemoryRouter>
     </QueryClientProvider>,
   )
 }
@@ -70,7 +92,10 @@ describe('Shell find and add', () => {
     vi.clearAllMocks()
     localStorage.clear()
     document.documentElement.dataset.theme = 'day'
-    vi.mocked(api.getTransactions).mockResolvedValue([tx(1, 'Coolblue'), tx(2, 'Albert Heijn', { category_name: 'Food - Essential' })])
+    vi.mocked(api.getTransactions).mockResolvedValue([
+      tx(1, 'Coolblue'),
+      tx(2, 'Albert Heijn', { category_name: 'Food - Essential' }),
+    ])
   })
 
   it('opens the palette on Ctrl-K with pages and actions, and closes on Escape', async () => {
@@ -157,9 +182,11 @@ describe('Shell find and add', () => {
     fireEvent.click(screen.getByLabelText('Add transaction'))
     await screen.findByLabelText('Description')
     await waitFor(() => expect(api.getTransactions).toHaveBeenCalled())
-    await new Promise(r => setTimeout(r, 0))
+    await new Promise((r) => setTimeout(r, 0))
     vi.mocked(api.getTransactions).mockResolvedValue([
-      tx(9, 'Cash groceries', { amount_cents: -1250, category_name: 'Food - Essential' }), tx(1, 'Coolblue'), tx(2, 'Albert Heijn'),
+      tx(9, 'Cash groceries', { amount_cents: -1250, category_name: 'Food - Essential' }),
+      tx(1, 'Coolblue'),
+      tx(2, 'Albert Heijn'),
     ])
     fireEvent.click(screen.getByText('Save it'))
     const line = await screen.findByText(/Added · Cash groceries/)
@@ -171,14 +198,23 @@ describe('Shell find and add', () => {
 function Pages() {
   const { pathname } = useLocation()
   useOpenAtTop(pathname)
-  return <><Link to="/a">a</Link><Link to="/a?q=x">same</Link></>
+  return (
+    <>
+      <Link to="/a">a</Link>
+      <Link to="/a?q=x">same</Link>
+    </>
+  )
 }
 
 describe('Shell opens pages at the top', () => {
   it('scrolls to the top when the page changes, not on first render', () => {
     const scrollTo = vi.fn()
     window.scrollTo = scrollTo as never
-    render(<MemoryRouter><Pages /></MemoryRouter>)
+    render(
+      <MemoryRouter>
+        <Pages />
+      </MemoryRouter>,
+    )
     expect(scrollTo).not.toHaveBeenCalled()
     fireEvent.click(screen.getByText('a'))
     expect(scrollTo).toHaveBeenCalledWith(0, 0)

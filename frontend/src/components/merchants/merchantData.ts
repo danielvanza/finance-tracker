@@ -45,18 +45,28 @@ interface Part {
 
 function partsOf(tx: Transaction): Part[] {
   if (tx.splits.length > 0) {
-    return tx.splits.map(s => ({ categoryId: s.category_id, categoryName: s.category_name, cents: s.amount_cents, refund: s.is_refund }))
+    return tx.splits.map((s) => ({
+      categoryId: s.category_id,
+      categoryName: s.category_name,
+      cents: s.amount_cents,
+      refund: s.is_refund,
+    }))
   }
   return [{ categoryId: tx.category_id, categoryName: tx.category_name, cents: tx.amount_cents, refund: tx.is_refund }]
 }
 
 const typeOf = (categories: Category[]) => {
-  const byId = new Map(categories.map(c => [c.id, c.type] as const))
-  return (id: number | null): CategoryType | null => (id == null ? null : byId.get(id) ?? null)
+  const byId = new Map(categories.map((c) => [c.id, c.type] as const))
+  return (id: number | null): CategoryType | null => (id == null ? null : (byId.get(id) ?? null))
 }
 
 /** What a part adds to the merchant's spend: an expense adds, a refund takes off. Null = not spend here. */
-function spendOf(part: Part, type: CategoryType | null, kinds: readonly CategoryType[], uncategorised: boolean): number | null {
+function spendOf(
+  part: Part,
+  type: CategoryType | null,
+  kinds: readonly CategoryType[],
+  uncategorised: boolean,
+): number | null {
   if (part.categoryId == null) return uncategorised && part.cents < 0 && !part.refund ? -part.cents : null
   if (type === null || !kinds.includes(type)) return null
   if (part.cents >= 0 && !part.refund) return null
@@ -69,21 +79,23 @@ const VIEW_KINDS: readonly CategoryType[] = ['needs', 'wants']
 const newestFirst = (a: Transaction, b: Transaction) => b.date.localeCompare(a.date) || b.id - a.id
 
 export function transactionsOf(key: string, transactions: Transaction[]): Transaction[] {
-  return transactions.filter(tx => merchantFor(tx.description).key === key).sort(newestFirst)
+  return transactions.filter((tx) => merchantFor(tx.description).key === key).sort(newestFirst)
 }
 
 /** Unconfirmed purchases of this merchant that a rule would settle: whole, not split, not a refund. */
 export function waitingFor(key: string, transactions: Transaction[]): Transaction[] {
   return transactionsOf(key, transactions).filter(
-    tx => !tx.confirmed && tx.splits.length === 0 && !tx.is_refund && tx.amount_cents < 0,
+    (tx) => !tx.confirmed && tx.splits.length === 0 && !tx.is_refund && tx.amount_cents < 0,
   )
 }
 
 /** The rule that already sorts this merchant: its pattern sits inside the key, so it catches every purchase. */
 export function coveringRule(key: string, rules: Rule[]): Rule | null {
-  return [...rules]
-    .sort((a, b) => b.pattern.trim().length - a.pattern.trim().length || a.id - b.id)
-    .find(r => r.pattern.trim() !== '' && key.includes(r.pattern.trim().toLowerCase())) ?? null
+  return (
+    [...rules]
+      .sort((a, b) => b.pattern.trim().length - a.pattern.trim().length || a.id - b.id)
+      .find((r) => r.pattern.trim() !== '' && key.includes(r.pattern.trim().toLowerCase())) ?? null
+  )
 }
 
 interface ModelInput {
@@ -95,7 +107,14 @@ interface ModelInput {
   startDay: number
 }
 
-export function buildMerchantModel({ key, transactions, categories, currentMonth, behindMonths, startDay }: ModelInput): MerchantModel {
+export function buildMerchantModel({
+  key,
+  transactions,
+  categories,
+  currentMonth,
+  behindMonths,
+  startDay,
+}: ModelInput): MerchantModel {
   const history = transactionsOf(key, transactions)
   const type = typeOf(categories)
 
@@ -138,7 +157,10 @@ export function buildMerchantModel({ key, transactions, categories, currentMonth
     const behind = behindMonths.includes(label)
     const net = Math.max(cents, 0)
     return {
-      label, short: monthName(label, false), cents: net, purchases,
+      label,
+      short: monthName(label, false),
+      cents: net,
+      purchases,
       partial: label === currentMonth || (behind && purchases > 0),
       noData: behind && purchases === 0 && net === 0,
     }
@@ -160,7 +182,11 @@ export function buildMerchantModel({ key, transactions, categories, currentMonth
   }
 }
 
-export function scopeRange(scope: MerchantScope, currentMonth: string, startDay: number): { from: string; to: string } | null {
+export function scopeRange(
+  scope: MerchantScope,
+  currentMonth: string,
+  startDay: number,
+): { from: string; to: string } | null {
   if (scope === 'all') return null
   const to = monthRange(currentMonth, startDay).to
   const from = monthRange(scope === 'month' ? currentMonth : shiftLabel(currentMonth, -(WINDOW - 1)), startDay).from
@@ -187,14 +213,21 @@ export function rankMerchants(
     }
     if (spent === 0 && !counted) continue
     const m = merchantFor(tx.description)
-    const g = groups.get(m.key) ?? { key: m.key, name: m.name, sample: tx.description, cents: 0, purchases: 0, latest: '' }
+    const g = groups.get(m.key) ?? {
+      key: m.key,
+      name: m.name,
+      sample: tx.description,
+      cents: 0,
+      purchases: 0,
+      latest: '',
+    }
     g.cents += spent
     if (counted) g.purchases += 1
     if (tx.date >= g.latest) Object.assign(g, { latest: tx.date, name: m.name, sample: tx.description })
     groups.set(m.key, g)
   }
   return [...groups.values()]
-    .filter(g => g.cents > 0)
+    .filter((g) => g.cents > 0)
     .sort((a, b) => b.cents - a.cents || a.name.localeCompare(b.name))
     .map(({ key, name, sample, cents, purchases }) => ({ key, name, sample, cents, purchases }))
 }

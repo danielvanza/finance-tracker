@@ -6,31 +6,35 @@ uses, so chat messages, proposals and settings are simply not there to reach. On
 connection is read-only, an authorizer allows nothing but reading these tables, and each query has a
 row cap and a time limit.
 """
+
 import math
 import sqlite3
 import time
+from collections import Counter
 from contextlib import contextmanager
 from dataclasses import dataclass, field
 from datetime import date
+from itertools import pairwise
 from statistics import median_low
 
+from sqlalchemy.orm import Session, selectinload
+
 import clock
+import db as database
 import guesses
 import money
 import set_asides
 import spend_service
 from aggregate import is_spend_part, spend_contribution
-import db as database
 from db import SessionLocal
-from importers.ing import written
 from financial_month import get_financial_month_range, label_month_for_date
+from importers.ing import written
 from models import Budget, Category, Reminder, Rule, Transaction, TransactionSource
 from routers import budget as budget_router
 from routers import dashboard as dashboard_router
 from routers import goals as goals_router
 from routers import recurring as recurring_router
 from routers.recurring import _key as merchant_key
-from sqlalchemy.orm import Session, selectinload
 
 ROW_CAP = 200
 QUERY_SECONDS = 2
@@ -83,25 +87,87 @@ CREATE TABLE savings_goals (name TEXT, category_id INTEGER, category TEXT, targe
   pace_per_month_cents INTEGER, short_per_month_cents INTEGER, reach_month TEXT);
 """
 _TABLES = {
-    "spending", "category_months", "month_totals", "coverage", "transactions", "categories", "budgets", "rules",
-    "ask_shops", "set_asides", "reminders", "savings_goals", "fixed_bills",
+    "spending",
+    "category_months",
+    "month_totals",
+    "coverage",
+    "transactions",
+    "categories",
+    "budgets",
+    "rules",
+    "ask_shops",
+    "set_asides",
+    "reminders",
+    "savings_goals",
+    "fixed_bills",
 }
 _FUNCTIONS = {
-    "abs", "avg", "coalesce", "concat", "concat_ws", "count", "cume_dist", "date", "datetime", "dense_rank",
-    "first_value", "format", "glob", "group_concat", "iif", "if", "ifnull", "instr", "julianday", "lag", "last_value",
-    "lead", "length", "like", "lower", "ltrim", "max", "min", "nth_value", "ntile", "nullif", "percent_rank", "printf",
-    "rank", "replace", "round", "row_number", "rtrim", "sign", "string_agg", "strftime", "substr", "substring", "sum",
-    "time", "timediff", "total", "trim", "typeof", "unixepoch", "upper",
+    "abs",
+    "avg",
+    "coalesce",
+    "concat",
+    "concat_ws",
+    "count",
+    "cume_dist",
+    "date",
+    "datetime",
+    "dense_rank",
+    "first_value",
+    "format",
+    "glob",
+    "group_concat",
+    "iif",
+    "if",
+    "ifnull",
+    "instr",
+    "julianday",
+    "lag",
+    "last_value",
+    "lead",
+    "length",
+    "like",
+    "lower",
+    "ltrim",
+    "max",
+    "min",
+    "nth_value",
+    "ntile",
+    "nullif",
+    "percent_rank",
+    "printf",
+    "rank",
+    "replace",
+    "round",
+    "row_number",
+    "rtrim",
+    "sign",
+    "string_agg",
+    "strftime",
+    "substr",
+    "substring",
+    "sum",
+    "time",
+    "timediff",
+    "total",
+    "trim",
+    "typeof",
+    "unixepoch",
+    "upper",
 }
 
 
 def _authorise(action: int, first, second, _database, _trigger) -> int:
     allowed = (
         action in (sqlite3.SQLITE_SELECT, sqlite3.SQLITE_RECURSIVE)
-        or (action == sqlite3.SQLITE_READ and (
-            first in _TABLES
-            or (second == "" and not str(first).startswith(("sqlite_", "pragma_", "dbstat")))  # count(*) over a WITH
-        ))
+        or (
+            action == sqlite3.SQLITE_READ
+            and (
+                first in _TABLES
+                or (
+                    second == "" and not str(first).startswith(("sqlite_", "pragma_", "dbstat"))
+                )  # count(*) over a WITH
+            )
+        )
         or (action == sqlite3.SQLITE_FUNCTION and (second or "").lower() in _FUNCTIONS)
     )
     return sqlite3.SQLITE_OK if allowed else sqlite3.SQLITE_DENY
@@ -160,7 +226,7 @@ def _rhythms(txs: list[Transaction]) -> dict[str, tuple[date, int, int]]:
         ordered = sorted(seen)
         if len(ordered) < MIN_DATES_FOR_RHYTHM:
             continue
-        typical = median_low([(b - a).days for a, b in zip(ordered, ordered[1:])])
+        typical = median_low([(b - a).days for a, b in pairwise(ordered)])
         if typical <= 31:
             rhythms[bank] = (ordered[0], max(QUIET_DAYS, 2 * typical), max(HOLE_DAYS, 3 * typical))
     return rhythms
@@ -180,7 +246,7 @@ def _missing(month: _Month, today: date, rhythms: dict) -> list[str]:
             continue
         if (days[0] - month.start).days > edge or (reach - days[-1]).days > edge:
             phrases.append(f"{name} rows only run from {days[0]} to {days[-1]}")
-        for before, after in zip(days, days[1:]):
+        for before, after in pairwise(days):
             if (after - before).days > hole:
                 phrases.append(f"{name} has no rows between {before} and {after}")
     return phrases
@@ -197,38 +263,110 @@ def _status(month: _Month, today: date, missing: list[str]) -> str:
 def _fill_setup(conn: sqlite3.Connection, db) -> None:
     """The household's set-up: categories, plans, rules, set-asides, reminders and savings goals."""
     names = {c.id: c.name for c in db.query(Category).all()}
-    conn.executemany("INSERT INTO categories VALUES (?,?,?,?)", [
-        (c.id, c.name, c.type.value, c.sort_order) for c in db.query(Category).order_by(Category.sort_order).all()
-    ])
-    conn.executemany("INSERT INTO budgets VALUES (?,?,?,?)", [
-        (b.month.strftime("%Y-%m") if b.month else None, b.category_id, names.get(b.category_id), money.to_cents(b.planned_amount))
-        for b in db.query(Budget).all()
-    ])
-    conn.executemany("INSERT INTO rules VALUES (?,?,?,?)", [
-        (r.id, r.pattern, r.category_id, names.get(r.category_id)) for r in db.query(Rule).all()
-    ])
+    conn.executemany(
+        "INSERT INTO categories VALUES (?,?,?,?)",
+        [(c.id, c.name, c.type.value, c.sort_order) for c in db.query(Category).order_by(Category.sort_order).all()],
+    )
+    conn.executemany(
+        "INSERT INTO budgets VALUES (?,?,?,?)",
+        [
+            (
+                b.month.strftime("%Y-%m") if b.month else None,
+                b.category_id,
+                names.get(b.category_id),
+                money.to_cents(b.planned_amount),
+            )
+            for b in db.query(Budget).all()
+        ],
+    )
+    conn.executemany(
+        "INSERT INTO rules VALUES (?,?,?,?)",
+        [(r.id, r.pattern, r.category_id, names.get(r.category_id)) for r in db.query(Rule).all()],
+    )
     conn.executemany("INSERT INTO ask_shops VALUES (?)", [(p,) for p in guesses.ask_shops(db)])
-    conn.executemany("INSERT INTO set_asides VALUES (?,?,?,?,?,?,?,?,?)", [
-        (b["id"], b["name"], b["amount_cents"], b["due_month"], b["every_months"], b["monthly_cents"], b["saved_cents"],
-         (b["payment"] or {}).get("transaction_id"), (b["payment"] or {}).get("date"))
-        for b in set_asides.month_view(db)["items"]
-    ])
-    conn.executemany("INSERT INTO reminders VALUES (?,?,?,?,?,?)", [
-        (r.id, r.text, r.next_at.strftime("%Y-%m-%d %H:%M") if r.next_at else None, r.every,
-         "waiting" if r.next_at else "done", r.last_sent_at.strftime("%Y-%m-%d %H:%M") if r.last_sent_at else None)
-        for r in db.query(Reminder).order_by(Reminder.next_at.is_(None), Reminder.next_at, Reminder.id).all()
-    ])
-    conn.executemany("INSERT INTO fixed_bills VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)", [
-        (i["key"], i["name"], i["added"], i["category_name"], i["category_type"], i["cadence"], i["amount_cents"],
-         i["found_amount_cents"], i["day"], i["state"], i["next_date"], i["remaining"], i["last_date"],
-         i.get("matches"), i.get("every_months"), i.get("starts"))
-        for i in recurring_router.recurring(None, db)["items"]
-    ])
-    conn.executemany("INSERT INTO savings_goals VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)", [
-        (g["name"], g["category_id"], g["category_name"], g["target_cents"], g["start_cents"], g["saved_cents"],
-         g["started"], g["by"], g["status"], g["needed_cents"], g["pace_cents"], g["short_cents"], g["reach"])
-        for g in goals_router._view(db)["goals"]
-    ])
+    conn.executemany(
+        "INSERT INTO set_asides VALUES (?,?,?,?,?,?,?,?,?)",
+        [
+            (
+                b["id"],
+                b["name"],
+                b["amount_cents"],
+                b["due_month"],
+                b["every_months"],
+                b["monthly_cents"],
+                b["saved_cents"],
+                (b["payment"] or {}).get("transaction_id"),
+                (b["payment"] or {}).get("date"),
+            )
+            for b in set_asides.month_view(db)["items"]
+        ],
+    )
+    conn.executemany(
+        "INSERT INTO reminders VALUES (?,?,?,?,?,?)",
+        [
+            (
+                r.id,
+                r.text,
+                r.next_at.strftime("%Y-%m-%d %H:%M") if r.next_at else None,
+                r.every,
+                "waiting" if r.next_at else "done",
+                r.last_sent_at.strftime("%Y-%m-%d %H:%M") if r.last_sent_at else None,
+            )
+            for r in db.query(Reminder).order_by(Reminder.next_at.is_(None), Reminder.next_at, Reminder.id).all()
+        ],
+    )
+    conn.executemany(
+        "INSERT INTO fixed_bills VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+        [
+            (
+                i["key"],
+                i["name"],
+                i["added"],
+                i["category_name"],
+                i["category_type"],
+                i["cadence"],
+                i["amount_cents"],
+                i["found_amount_cents"],
+                i["day"],
+                i["state"],
+                i["next_date"],
+                i["remaining"],
+                i["last_date"],
+                i.get("matches"),
+                i.get("every_months"),
+                i.get("starts"),
+            )
+            for i in recurring_router.recurring(None, db)["items"]
+        ],
+    )
+    conn.executemany(
+        "INSERT INTO savings_goals VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)",
+        [
+            (
+                g["name"],
+                g["category_id"],
+                g["category_name"],
+                g["target_cents"],
+                g["start_cents"],
+                g["saved_cents"],
+                g["started"],
+                g["by"],
+                g["status"],
+                g["needed_cents"],
+                g["pace_cents"],
+                g["short_cents"],
+                g["reach"],
+            )
+            for g in goals_router.view(db)["goals"]
+        ],
+    )
+
+
+def _by_kind(spent: dict, categories: dict) -> Counter:
+    kinds = Counter()
+    for cid, value in spent.items():
+        kinds[categories[cid].type.value] += value
+    return kinds
 
 
 def _fill(conn: sqlite3.Connection, db) -> None:
@@ -239,24 +377,35 @@ def _fill(conn: sqlite3.Connection, db) -> None:
     start_day = spend_service.get_start_day(db)
     categories = {c.id: c for c in db.query(Category).all()}
     txs = (
-        db.query(Transaction).options(selectinload(Transaction.splits))
-        .order_by(Transaction.date, Transaction.id).all()
+        db.query(Transaction).options(selectinload(Transaction.splits)).order_by(Transaction.date, Transaction.id).all()
     )
     if not txs:
         return
-    current = label_month_for_date(today, start_day)
     counted = [tx.counted_on for tx in txs] + [tx.date for tx in txs]
-    newest = label_month_for_date(max(counted), start_day)
-    months = _months_between(label_month_for_date(min(counted), start_day), max(current, newest), start_day)
+    oldest, newest = (label_month_for_date(day, start_day) for day in (min(counted), max(*counted, today)))
+    months = _months_between(oldest, newest, start_day)
 
     def spending_row(label, day, tx_id, description, source, category_id, amount, refund, is_split):
         category = categories.get(category_id)
         counts_as = _counts_as(category, amount, refund)
-        spend = money.to_cents(spend_contribution(amount, refund)) if counts_as in ("spend", "refund", "taken_from_savings") else 0
+        spend = (
+            money.to_cents(spend_contribution(amount, refund))
+            if counts_as in ("spend", "refund", "taken_from_savings")
+            else 0
+        )
         return (
-            label, day.isoformat(), tx_id, description[:MAX_TEXT], merchant_key(description), source,
-            category.name if category else None, category.type.value if category else None,
-            money.to_cents(amount), spend, counts_as, is_split,
+            label,
+            day.isoformat(),
+            tx_id,
+            description[:MAX_TEXT],
+            merchant_key(description),
+            source,
+            category.name if category else None,
+            category.type.value if category else None,
+            money.to_cents(amount),
+            spend,
+            counts_as,
+            is_split,
         )
 
     spending, raw = [], []
@@ -264,24 +413,50 @@ def _fill(conn: sqlite3.Connection, db) -> None:
         label = _label(*label_month_for_date(tx.counted_on, start_day))
         month = months[label]
         category = categories.get(tx.category_id)
-        raw.append((
-            tx.id, tx.date.isoformat(), label, money.to_cents(tx.amount), tx.description[:MAX_TEXT],
-            written(tx.note)[:MAX_TEXT], merchant_key(tx.description), tx.source.value, tx.category_id, category.name if category else None,
-            category.type.value if category else None, bool(tx.is_refund), bool(tx.confirmed),
-            tx.categorised_by.value if tx.categorised_by else None, bool(tx.splits), tx.set_aside_id,
-            tx.counts_on.isoformat() if tx.counts_on else None,
-        ))
+        raw.append(
+            (
+                tx.id,
+                tx.date.isoformat(),
+                label,
+                money.to_cents(tx.amount),
+                tx.description[:MAX_TEXT],
+                written(tx.note)[:MAX_TEXT],
+                merchant_key(tx.description),
+                tx.source.value,
+                tx.category_id,
+                category.name if category else None,
+                category.type.value if category else None,
+                bool(tx.is_refund),
+                bool(tx.confirmed),
+                tx.categorised_by.value if tx.categorised_by else None,
+                bool(tx.splits),
+                tx.set_aside_id,
+                tx.counts_on.isoformat() if tx.counts_on else None,
+            )
+        )
         if tx.source in _BANK_SOURCES:
-            months[_label(*label_month_for_date(tx.date, start_day))].bank_dates.setdefault(tx.source.value, []).append(tx.date)
+            months[_label(*label_month_for_date(tx.date, start_day))].bank_dates.setdefault(tx.source.value, []).append(
+                tx.date
+            )
         if not tx.confirmed:
             month.to_review += 1
             continue
         # A bill paid from a set-aside is here only for the part that had not been set aside yet.
         for category_id, amount, refund in set_asides.counted_parts(tx, start_day):
             month.parts.append((category_id, amount, refund))
-            spending.append(spending_row(
-                label, tx.date, tx.id, tx.description, tx.source.value, category_id, amount, refund, bool(tx.splits),
-            ))
+            spending.append(
+                spending_row(
+                    label,
+                    tx.date,
+                    tx.id,
+                    tx.description,
+                    tx.source.value,
+                    category_id,
+                    amount,
+                    refund,
+                    bool(tx.splits),
+                )
+            )
 
     excluded = {cid for cid, c in categories.items() if c.type.value == "exclude"}
     not_expenses = excluded | {cid for cid, c in categories.items() if c.type.value == "income"}
@@ -291,12 +466,19 @@ def _fill(conn: sqlite3.Connection, db) -> None:
     for label, month in months.items():
         bank_days = [day for days in month.bank_dates.values() for day in days]
         missing = _missing(month, today, rhythms)
-        coverage.append((
-            label, month.start.isoformat(), month.end.isoformat(), len(bank_days),
-            min(bank_days).isoformat() if bank_days else None,
-            max(bank_days).isoformat() if bank_days else None,
-            month.to_review, _status(month, today, missing), "; ".join(missing) or None,
-        ))
+        coverage.append(
+            (
+                label,
+                month.start.isoformat(),
+                month.end.isoformat(),
+                len(bank_days),
+                min(bank_days).isoformat() if bank_days else None,
+                max(bank_days).isoformat() if bank_days else None,
+                month.to_review,
+                _status(month, today, missing),
+                "; ".join(missing) or None,
+            )
+        )
         if not month.parts:
             continue
         spent = spend_service.spend_totals_by_category(month.parts, not_expenses)
@@ -304,14 +486,19 @@ def _fill(conn: sqlite3.Connection, db) -> None:
             by_category.append((label, category.name, category.type.value, money.to_cents(spent.get(cid, 0))))
         all_spent = spend_service.spend_totals_by_category(month.parts, excluded)
         income = spend_service.income_totals_by_category(month.parts, excluded)
-        of_kind = lambda kind: money.to_cents(sum(  # noqa: E731
-            v for cid, v in all_spent.items() if categories[cid].type.value == kind
-        ))
+        spent_by_kind = _by_kind(all_spent, categories)
         total_spent, total_income = sum(all_spent.values()), sum(income.values())
-        totals.append((
-            label, money.to_cents(total_income), money.to_cents(total_spent), of_kind("needs"), of_kind("wants"),
-            of_kind("savings"), money.to_cents(total_income - total_spent),
-        ))
+        totals.append(
+            (
+                label,
+                money.to_cents(total_income),
+                money.to_cents(total_spent),
+                money.to_cents(spent_by_kind["needs"]),
+                money.to_cents(spent_by_kind["wants"]),
+                money.to_cents(spent_by_kind["savings"]),
+                money.to_cents(total_income - total_spent),
+            )
+        )
 
     conn.executemany("INSERT INTO spending VALUES (?,?,?,?,?,?,?,?,?,?,?,?)", spending)
     conn.executemany("INSERT INTO category_months VALUES (?,?,?,?)", by_category)
@@ -346,7 +533,7 @@ class Views:
         self._conn.setlimit(sqlite3.SQLITE_LIMIT_SQL_LENGTH, MAX_VALUE_LENGTH)
         self._conn.setlimit(sqlite3.SQLITE_LIMIT_LIKE_PATTERN_LENGTH, 200)
         self._coverage = [
-            dict(zip(("month", "first_bank_date", "last_bank_date", "to_review", "status", "detail"), row))
+            dict(zip(("month", "first_bank_date", "last_bank_date", "to_review", "status", "detail"), row, strict=True))
             for row in self._conn.execute(
                 "SELECT month, first_bank_date, last_bank_date, to_review, status, detail FROM coverage ORDER BY month"
             )
@@ -358,7 +545,8 @@ class Views:
 
     def run(self, query_id: str, sql: str, cap: int = ROW_CAP, whole_text: bool = False) -> dict:
         """The rows, or an error Claude can read. A query never raises and never changes anything. A file
-        (`export_file`) asks for many more rows (`cap`) and its text uncut (`whole_text`)."""
+        (`export_file`) asks for many more rows (`cap`) and its text uncut (`whole_text`).
+        """
         started = time.monotonic()
         self._conn.set_progress_handler(lambda: time.monotonic() - started > QUERY_SECONDS, 2000)
         try:
@@ -378,8 +566,11 @@ class Views:
         rows = rows[:cap]
         cell = (lambda v: v if isinstance(v, str) else _cell(v)) if whole_text else _cell
         result = {
-            "id": query_id, "columns": columns, "rows": [[cell(v) for v in row] for row in rows],
-            "row_count": len(rows), "cut_off": cut_off,
+            "id": query_id,
+            "columns": columns,
+            "rows": [[cell(v) for v in row] for row in rows],
+            "row_count": len(rows),
+            "cut_off": cut_off,
         }
         if cut_off:
             result["note"] = f"Cut off: only the first {cap} rows came back, so this is not everything."
@@ -399,10 +590,12 @@ class Views:
 
 # ---- The Month page, as it shows a month ----------------------------------------------------------
 
+
 @contextmanager
 def _untouched():
     """A session for reading the Month page's figures. Opening a month fills in its plan, as the page
-    does; here that is rolled back, so a lookup never changes anything."""
+    does; here that is rolled back, so a lookup never changes anything.
+    """
     with database.engine.connect() as conn:
         conn.exec_driver_sql("BEGIN")
         session = Session(bind=conn, join_transaction_mode="create_savepoint", autoflush=False)
@@ -422,34 +615,54 @@ def month_overview(label: str | None = None) -> dict:
         rows = budget_router.get_budget(label, db)
         left = pace["spendable_plan_cents"] - pace["spendable_actual_cents"]
         out = {
-            "month": label, "is_current": label == pace["current_month"], "current_month": pace["current_month"],
-            "from": pace["start_date"], "to": pace["end_date"], "today": pace["today"],
-            "data": {"ok": "bank files cover it", "gap": "no bank rows in this month yet", "empty": "nothing imported yet"}[pace["status"]],
+            "month": label,
+            "is_current": label == pace["current_month"],
+            "current_month": pace["current_month"],
+            "from": pace["start_date"],
+            "to": pace["end_date"],
+            "today": pace["today"],
+            "data": {
+                "ok": "bank files cover it",
+                "gap": "no bank rows in this month yet",
+                "empty": "nothing imported yet",
+            }[pace["status"]],
             "bank_files_run_to": pace["newest_bank_date"],
             "left_in_plan_cents": left,
             "spendable_plan_cents": pace["spendable_plan_cents"],
             "spendable_spent_cents": pace["spendable_actual_cents"],
-            "planned_cents": pace["plan_cents"], "spent_cents": pace["actual_cents"],
+            "planned_cents": pace["plan_cents"],
+            "spent_cents": pace["actual_cents"],
             "income_cents": summary["total_income_cents"],
             "expenses_cents": summary["total_expenses_cents"],
             "income_minus_spending_cents": summary["left_over_cents"],
             "payments_waiting_for_an_answer_not_counted": pace["to_review"],
             "of_those_in_this_month": pace["to_review_in_month"],
             "categories": [
-                {"category_id": r["category_id"], "category": r["category_name"], "type": r["category_type"],
-                 "spent_cents": r["actual_amount_cents"], "planned_cents": r["planned_amount_cents"]}
+                {
+                    "category_id": r["category_id"],
+                    "category": r["category_name"],
+                    "type": r["category_type"],
+                    "spent_cents": r["actual_amount_cents"],
+                    "planned_cents": r["planned_amount_cents"],
+                }
                 for r in rows
             ],
         }
         if out["is_current"]:
-            out.update(day_number=pace["day_number"], days_left_after_today=pace["days_left"],
-                       vs_plan_by_now_cents=pace["pace_delta_cents"])
+            out.update(
+                day_number=pace["day_number"],
+                days_left_after_today=pace["days_left"],
+                vs_plan_by_now_cents=pace["pace_delta_cents"],
+            )
             free = pace["free"]
             if free is not None:
                 # The Month page's headline: money in less spent, saved, fixed bills still to come and set-asides.
                 out.update(
-                    free_to_spend_cents=free["free_cents"], free_per_day_cents=free["per_day_cents"],
-                    fixed_bills_still_to_come_cents=free["bills_cents"], upcoming_bills=free["bills"],
-                    set_aside_this_month_cents=free["set_aside_cents"], set_asides=free["set_asides"],
+                    free_to_spend_cents=free["free_cents"],
+                    free_per_day_cents=free["per_day_cents"],
+                    fixed_bills_still_to_come_cents=free["bills_cents"],
+                    upcoming_bills=free["bills"],
+                    set_aside_this_month_cents=free["set_aside_cents"],
+                    set_asides=free["set_asides"],
                 )
         return out

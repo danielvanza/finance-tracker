@@ -1,13 +1,16 @@
 """Category-type change guard (S1): PATCH /categories/{id} must refuse type
-changes on categories that are still referenced, unless force:true."""
+changes on categories that are still referenced, unless force:true.
+"""
+
+from datetime import date
 
 import pytest
-from datetime import date
 from fastapi.testclient import TestClient
+
 from db import get_db
 from main import app
+from models import Category, CategoryType, Rule, Transaction, TransactionSplit
 from seed import run_seed
-from models import Category, CategoryType, Transaction, TransactionSplit, Rule
 
 
 @pytest.fixture
@@ -45,10 +48,17 @@ def test_type_change_blocked_by_rule(client, db):
 
 def test_type_change_blocked_by_transaction(client, db):
     cat = _fresh_cat(client, db)
-    db.add(Transaction(
-        date=date(2026, 1, 1), amount=-10, description="x", source="manual",
-        category_id=cat.id, confirmed=True, import_hash="guard-t1",
-    ))
+    db.add(
+        Transaction(
+            date=date(2026, 1, 1),
+            amount=-10,
+            description="x",
+            source="manual",
+            category_id=cat.id,
+            confirmed=True,
+            import_hash="guard-t1",
+        )
+    )
     db.commit()
 
     r = client.patch(f"/categories/{cat.id}", json={"type": "needs"})
@@ -63,8 +73,13 @@ def test_type_change_blocked_by_split(client, db):
     cat = _fresh_cat(client, db)
     food = _cat(db, "Food - Essential")
     txn = Transaction(
-        date=date(2026, 1, 1), amount=-10, description="x", source="manual",
-        category_id=food.id, confirmed=True, import_hash="guard-t2",
+        date=date(2026, 1, 1),
+        amount=-10,
+        description="x",
+        source="manual",
+        category_id=food.id,
+        confirmed=True,
+        import_hash="guard-t2",
     )
     db.add(txn)
     db.flush()
@@ -107,10 +122,17 @@ def test_type_change_without_dependents_needs_no_force(client, db):
 
 def test_rename_only_bypasses_guard_on_used_category(client, db):
     cat = _cat(db, "Food - Essential")
-    db.add(Transaction(
-        date=date(2026, 1, 1), amount=-10, description="x", source="manual",
-        category_id=cat.id, confirmed=True, import_hash="guard-t3",
-    ))
+    db.add(
+        Transaction(
+            date=date(2026, 1, 1),
+            amount=-10,
+            description="x",
+            source="manual",
+            category_id=cat.id,
+            confirmed=True,
+            import_hash="guard-t3",
+        )
+    )
     db.add(Rule(pattern="albert heijn", category_id=cat.id))
     db.commit()
 

@@ -24,7 +24,8 @@ export default function Rules() {
     try {
       await api.deleteAskShop(pattern)
     } catch (e) {
-      setError(describeApiError(e)); return
+      setError(describeApiError(e))
+      return
     }
     qc.invalidateQueries({ queryKey: ['ask-shops'] })
   }
@@ -34,7 +35,8 @@ export default function Rules() {
     try {
       await api.createRule({ pattern: newPattern, category_id: newCategory })
     } catch (e) {
-      setError(describeApiError(e)); return
+      setError(describeApiError(e))
+      return
     }
     qc.invalidateQueries({ queryKey: ['rules'] })
     setNewPattern('')
@@ -44,7 +46,8 @@ export default function Rules() {
     try {
       await api.deleteRule(id)
     } catch (e) {
-      setError(describeApiError(e)); return
+      setError(describeApiError(e))
+      return
     }
     qc.invalidateQueries({ queryKey: ['rules'] })
   }
@@ -54,12 +57,17 @@ export default function Rules() {
     if (!e) return
     try {
       const res = await fetch(`${BASE}/rules/${id}`, {
-        method: 'PATCH', headers: { 'Content-Type': 'application/json' },
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ pattern: e.pattern, category_id: e.category_id }),
       })
       if (!res.ok) {
         let detail: string | null = null
-        try { detail = (await res.json()).detail ?? null } catch { /* non-JSON body */ }
+        try {
+          detail = (await res.json()).detail ?? null
+        } catch {
+          /* non-JSON body */
+        }
         throw new ApiError(res.status, detail ?? (res.statusText || `Request failed (${res.status})`), detail)
       }
     } catch (err) {
@@ -67,7 +75,11 @@ export default function Rules() {
       return
     }
     qc.invalidateQueries({ queryKey: ['rules'] })
-    setEditing(prev => { const n = { ...prev }; delete n[id]; return n })
+    setEditing((prev) => {
+      const n = { ...prev }
+      delete n[id]
+      return n
+    })
   }
 
   const FOLD = 6
@@ -85,13 +97,15 @@ export default function Rules() {
 
       <div className="panel setup-rule-form">
         <div className="form-row">
-          <label className="lab" htmlFor="rule-pattern">Description contains</label>
+          <label className="lab" htmlFor="rule-pattern">
+            Description contains
+          </label>
           <input
             id="rule-pattern"
             className="field setup-mono"
             value={newPattern}
-            onChange={e => setNewPattern(e.target.value)}
-            onKeyDown={e => e.key === 'Enter' && handleCreate()}
+            onChange={(e) => setNewPattern(e.target.value)}
+            onKeyDown={(e) => e.key === 'Enter' && handleCreate()}
             placeholder="e.g. albert heijn"
           />
         </div>
@@ -123,7 +137,7 @@ export default function Rules() {
               </tr>
             </thead>
             <tbody>
-              {shown.map(rule => {
+              {shown.map((rule) => {
                 const e = editing[rule.id]
                 return (
                   <tr key={rule.id} className={e ? 'is-editing' : undefined}>
@@ -133,7 +147,12 @@ export default function Rules() {
                           className="field setup-mono"
                           aria-label={`Pattern for ${rule.pattern}`}
                           value={e.pattern}
-                          onChange={ev => setEditing(prev => ({ ...prev, [rule.id]: { ...prev[rule.id], pattern: ev.target.value } }))}
+                          onChange={(ev) =>
+                            setEditing((prev) => ({
+                              ...prev,
+                              [rule.id]: { ...prev[rule.id], pattern: ev.target.value },
+                            }))
+                          }
                         />
                       ) : (
                         <code className="setup-code">{rule.pattern}</code>
@@ -144,7 +163,9 @@ export default function Rules() {
                         <CategorySelect
                           categories={categories}
                           value={e.category_id}
-                          onChange={v => setEditing(prev => ({ ...prev, [rule.id]: { ...prev[rule.id], category_id: v } }))}
+                          onChange={(v) =>
+                            setEditing((prev) => ({ ...prev, [rule.id]: { ...prev[rule.id], category_id: v } }))
+                          }
                           compact
                         />
                       ) : (
@@ -155,11 +176,19 @@ export default function Rules() {
                       <div className="setup-actions">
                         {e ? (
                           <>
-                            <button type="button" className="btn btn-sm" onClick={() => handleSaveEdit(rule.id)}>Save</button>
+                            <button type="button" className="btn btn-sm" onClick={() => handleSaveEdit(rule.id)}>
+                              Save
+                            </button>
                             <button
                               type="button"
                               className="btn btn-sm"
-                              onClick={() => setEditing(prev => { const n = { ...prev }; delete n[rule.id]; return n })}
+                              onClick={() =>
+                                setEditing((prev) => {
+                                  const n = { ...prev }
+                                  delete n[rule.id]
+                                  return n
+                                })
+                              }
                             >
                               Cancel
                             </button>
@@ -169,7 +198,12 @@ export default function Rules() {
                             <button
                               type="button"
                               className="btn btn-sm"
-                              onClick={() => setEditing(prev => ({ ...prev, [rule.id]: { pattern: rule.pattern, category_id: rule.category_id } }))}
+                              onClick={() =>
+                                setEditing((prev) => ({
+                                  ...prev,
+                                  [rule.id]: { pattern: rule.pattern, category_id: rule.category_id },
+                                }))
+                              }
                             >
                               Edit
                             </button>
@@ -198,7 +232,12 @@ export default function Rules() {
             </tbody>
           </table>
           {rules.length > FOLD + 1 && (
-            <button type="button" className="btn rules-more" aria-expanded={!folded} onClick={() => setShowAll(v => !v)}>
+            <button
+              type="button"
+              className="btn rules-more"
+              aria-expanded={!folded}
+              onClick={() => setShowAll((v) => !v)}
+            >
               {folded ? `Show all ${rules.length} rules` : 'Show fewer rules'}
             </button>
           )}
@@ -209,13 +248,18 @@ export default function Rules() {
         <div className="panel setup-panel rules-ask" aria-labelledby="ask-shops-title">
           <h3 id="ask-shops-title">Always asked about</h3>
           <p className="setup-note">
-            These shops sell a bit of everything, so their payments are never sorted by themselves: each one is asked about.
+            These shops sell a bit of everything, so their payments are never sorted by themselves: each one is asked
+            about.
           </p>
-          {askShops.map(shop => (
+          {askShops.map((shop) => (
             <div className="setup-adj rules-ask-row" key={shop.pattern}>
               <code className="setup-code">{shop.pattern}</code>
-              <button type="button" className="btn btn-sm" onClick={() => sortAgain(shop.pattern)}
-                aria-label={`Let Claude sort ${shop.pattern} again`}>
+              <button
+                type="button"
+                className="btn btn-sm"
+                onClick={() => sortAgain(shop.pattern)}
+                aria-label={`Let Claude sort ${shop.pattern} again`}
+              >
                 Let Claude sort it again
               </button>
             </div>

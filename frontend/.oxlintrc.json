@@ -1,0 +1,36 @@
+{
+  "$schema": "./node_modules/oxlint/configuration_schema.json",
+  // Per-file entries for code that predates the rules; see AGENTS.md "Lint and format".
+  "extends": ["./oxlint-baseline.json"],
+  // Rule sets that are loaded. A category below only turns on rules from these.
+  "plugins": ["eslint", "typescript", "unicorn", "oxc", "react", "jsx-a11y", "import", "promise", "vitest"],
+  // Every rule in these categories is an error. Layout is the formatter's (oxfmt), so `style` stays off.
+  "categories": {
+    "correctness": "error",
+    "suspicious": "error",
+    "pedantic": "error",
+    "perf": "error"
+  },
+  "options": {
+    // A disable comment that silences nothing is an error.
+    "reportUnusedDisableDirectives": "error",
+    // A warning fails the run.
+    "denyWarnings": true
+  },
+  "rules": {
+    // A disable comment must name the rules it turns off.
+    "unicorn/no-abusive-eslint-disable": "error",
+    // Off: TypeScript compiles JSX with the automatic runtime (`"jsx": "react-jsx"`), so React is never imported for it.
+    "react/react-in-jsx-scope": "off",
+    // Bare imports that are allowed: stylesheets (AGENTS.md "Styling") and the test matchers.
+    "import/no-unassigned-import": ["error", { "allow": ["**/*.css", "@testing-library/jest-dom"] }],
+    // On as in ESLint's typescript-eslint set, so one disable comment for it counts as used in both linters.
+    "typescript/no-explicit-any": "error",
+    // A `then` that ends a chain may run for its effect alone and return nothing.
+    "promise/always-return": ["error", { "ignoreLastCallback": true }],
+    // A function passed as a prop (a render prop, as recharts takes) may return JSX.
+    "react/no-unstable-nested-components": ["error", { "allowAsProps": true }]
+  },
+  // Paths that are not linted.
+  "ignorePatterns": ["dist"]
+}

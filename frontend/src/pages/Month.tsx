@@ -19,8 +19,7 @@ import PaceLine from './month/PaceLine'
 import Categories, { type KindFigures } from './month/Categories'
 import { elapsedShare, paymentsByCategory } from './month/projection'
 
-const monthName = (label: string) =>
-  new Date(`${label}-15T12:00:00`).toLocaleDateString('en-GB', { month: 'short' })
+const monthName = (label: string) => new Date(`${label}-15T12:00:00`).toLocaleDateString('en-GB', { month: 'short' })
 
 function shiftMonth(label: string, by: number) {
   const [y, m] = label.split('-').map(Number)
@@ -35,9 +34,18 @@ function Sum({ lines, total }: { lines: Array<[string, string, string?]>; total:
   return (
     <dl>
       {lines.map(([name, amount, note]) => (
-        <div key={name}><dt>{name}{note && <small>{note}</small>}</dt><dd>{amount}</dd></div>
+        <div key={name}>
+          <dt>
+            {name}
+            {note && <small>{note}</small>}
+          </dt>
+          <dd>{amount}</dd>
+        </div>
       ))}
-      <div className="sum"><dt>{total[0]}</dt><dd>{total[1]}</dd></div>
+      <div className="sum">
+        <dt>{total[0]}</dt>
+        <dd>{total[1]}</dd>
+      </div>
     </dl>
   )
 }
@@ -58,12 +66,14 @@ function Ledger({ p, free, daysToPayday }: { p: Pace; free: FreeToSpend; daysToP
   }
   const e = formatEuros
   const end = p.end_date
-  const moneyLines: Array<[string, string, string?]> = [
-    ['Money in so far', e(free.money_in_cents)],
-  ]
+  const moneyLines: Array<[string, string, string?]> = [['Money in so far', e(free.money_in_cents)]]
   if (free.income_expected_cents > 0) {
-    moneyLines.push(['Still expected in', `+ ${e(free.income_expected_cents)}`,
-      free.income_expected.map(i => `${i.name}${i.next_date ? `, ${dayLabel(i.next_date)}` : ''}`).join(' · ') || undefined])
+    moneyLines.push([
+      'Still expected in',
+      `+ ${e(free.income_expected_cents)}`,
+      free.income_expected.map((i) => `${i.name}${i.next_date ? `, ${dayLabel(i.next_date)}` : ''}`).join(' · ') ||
+        undefined,
+    ])
   }
   moneyLines.push(
     ['Spent so far', `- ${e(free.spent_cents)}`],
@@ -92,23 +102,42 @@ function Ledger({ p, free, daysToPayday }: { p: Pace; free: FreeToSpend; daysToP
         <h2>Free to spend</h2>
         <Sum lines={moneyLines} total={['Free to spend', eurosOrShort(free.free_cents)]} />
         <p>
-          {free.per_day_cents !== null
-            ? <>{e(free.free_cents)} over {daysToPayday} days, today included = <b>{e(free.per_day_cents)}</b> a day.</>
-            : <>Nothing is free to spend this month.</>}
+          {free.per_day_cents === null ? (
+            <>Nothing is free to spend this month.</>
+          ) : (
+            <>
+              {e(free.free_cents)} over {daysToPayday} days, today included = <b>{e(free.per_day_cents)}</b> a day.
+            </>
+          )}
         </p>
         {free.to_save_cents > 0 && (
-          <p className="muted">The plan still wants {e(free.to_save_cents)} saved this month. That is not held back here.</p>
+          <p className="muted">
+            The plan still wants {e(free.to_save_cents)} saved this month. That is not held back here.
+          </p>
         )}
         {free.bills.length === 0 && free.set_asides.length === 0 && (
-          <p className="muted">No fixed bills are still to come before {dayLabel(end)}, and nothing is set aside this month.</p>
+          <p className="muted">
+            No fixed bills are still to come before {dayLabel(end)}, and nothing is set aside this month.
+          </p>
         )}
         {free.bills.length > 0 && (
           <ul className="free-list" aria-label="Fixed bills still to come">
-            {free.bills.map(bill => (
+            {free.bills.map((bill) => (
               <li key={bill.key}>
-                <span>{bill.name}<small>{bill.next_date ? `due ${dayLabel(bill.next_date)}` : ''} · {bill.category_name}{bill.added ? ' · added by hand' : ''}</small></span>
+                <span>
+                  {bill.name}
+                  <small>
+                    {bill.next_date ? `due ${dayLabel(bill.next_date)}` : ''} · {bill.category_name}
+                    {bill.added ? ' · added by hand' : ''}
+                  </small>
+                </span>
                 <span className="num">{e(bill.amount_cents)}</span>
-                <button type="button" className="btn btn-sm" onClick={() => leaveOut(bill.key)} aria-label={`${bill.name} is not a fixed bill`}>
+                <button
+                  type="button"
+                  className="btn btn-sm"
+                  onClick={() => leaveOut(bill.key)}
+                  aria-label={`${bill.name} is not a fixed bill`}
+                >
                   Not a fixed bill
                 </button>
               </li>
@@ -117,33 +146,57 @@ function Ledger({ p, free, daysToPayday }: { p: Pace; free: FreeToSpend; daysToP
         )}
         {free.set_asides.length > 0 && (
           <ul className="free-list" aria-label="Set aside this month">
-            {free.set_asides.map(bill => (
+            {free.set_asides.map((bill) => (
               <li key={bill.id}>
-                <span>{bill.name}<small>set aside this month</small></span>
+                <span>
+                  {bill.name}
+                  <small>set aside this month</small>
+                </span>
                 <span className="num">{e(bill.monthly_cents)}</span>
               </li>
             ))}
           </ul>
         )}
         <h2>Against the plan</h2>
-        <Sum lines={planLines} total={['Free in the plan', free.plan_free_cents < 0 ? `${e(-free.plan_free_cents)} over` : e(free.plan_free_cents)]} />
+        <Sum
+          lines={planLines}
+          total={[
+            'Free in the plan',
+            free.plan_free_cents < 0 ? `${e(-free.plan_free_cents)} over` : e(free.plan_free_cents),
+          ]}
+        />
         {gap !== 0 && (
-          <p>{gap > 0
-            ? <>The money leaves {e(gap)} more than the plan does: more comes in than the plan spends and saves.</>
-            : <>The money leaves {e(-gap)} less than the plan does: the plan spends and saves more than comes in.</>}</p>
+          <p>
+            {gap > 0 ? (
+              <>The money leaves {e(gap)} more than the plan does: more comes in than the plan spends and saves.</>
+            ) : (
+              <>The money leaves {e(-gap)} less than the plan does: the plan spends and saves more than comes in.</>
+            )}
+          </p>
         )}
         <h2>Average day</h2>
-        {free.avg_day_cents !== null ? (
-          <p>{e(free.avg_day_spent_cents!)} over {free.avg_day_days} ordinary days = <b>{e(free.avg_day_cents)}</b>. Only finished days count, and days with a payment of a tenth of the plan or more, like rent, are left out.</p>
-        ) : (
+        {free.avg_day_cents === null ? (
           <p>Shows once five days of the month are over and have an ordinary day in them.</p>
+        ) : (
+          <p>
+            {e(free.avg_day_spent_cents!)} over {free.avg_day_days} ordinary days = <b>{e(free.avg_day_cents)}</b>. Only
+            finished days count, and days with a payment of a tenth of the plan or more, like rent, are left out.
+          </p>
         )}
         <h2>If it goes on</h2>
         {free.month_end_cents !== null && free.avg_day_cents !== null ? (
           <p>
-            {eurosOrShort(free.free_cents)} free to spend, less {e(free.avg_day_cents)} for each of the {days} day{days === 1 ? '' : 's'}
-            {from && days > 0 ? <> the bank files don't show yet ({from === end ? dayLabel(end) : `${dayLabel(from)} – ${dayLabel(end)}`})</> : null}
-            {' '}= <b>{eurosOrShort(free.month_end_cents)}</b>{free.month_end_cents < 0 ? ' on' : ' free on'} {dayLabel(end)}.
+            {eurosOrShort(free.free_cents)} free to spend, less {e(free.avg_day_cents)} for each of the {days} day
+            {days === 1 ? '' : 's'}
+            {from && days > 0 ? (
+              <>
+                {' '}
+                the bank files don&apos;t show yet (
+                {from === end ? dayLabel(end) : `${dayLabel(from)} – ${dayLabel(end)}`})
+              </>
+            ) : null}{' '}
+            = <b>{eurosOrShort(free.month_end_cents)}</b>
+            {free.month_end_cents < 0 ? ' on' : ' free on'} {dayLabel(end)}.
           </p>
         ) : (
           <p>Needs the average day.</p>
@@ -164,14 +217,20 @@ function Hero({ p }: { p: Pace }) {
     )
   }
   if (p.status === 'gap') {
-    const last = p.last_import_by_bank.map(b => b.last_date).filter(Boolean).sort().pop()
+    const last = p.last_import_by_bank
+      .map((b) => b.last_date)
+      .filter(Boolean)
+      .sort()
+      .pop()
     const current = p.month === p.current_month
     return (
       <div className="ov-hero-text">
-        <h1 className="ov-unknown">Can't tell yet</h1>
-        <p className="ov-sub">{current
-          ? `The last bank file stops on ${dayLabel(last!)}, so this month has no payments in it yet.`
-          : 'No bank files reach this month.'}</p>
+        <h1 className="ov-unknown">Can&apos;t tell yet</h1>
+        <p className="ov-sub">
+          {current
+            ? `The last bank file stops on ${dayLabel(last!)}, so this month has no payments in it yet.`
+            : 'No bank files reach this month.'}
+        </p>
       </div>
     )
   }
@@ -179,8 +238,12 @@ function Hero({ p }: { p: Pace }) {
     return (
       <div className="ov-hero-text">
         <p className="ov-label">Spent this month</p>
-        <h1 className="ov-figure"><Amount cents={p.spendable_actual_cents} count /></h1>
-        <p className="ov-sub">No budget is set for this month yet. <Link to="/setup#budget">Set one in Plan</Link></p>
+        <h1 className="ov-figure">
+          <Amount cents={p.spendable_actual_cents} count />
+        </h1>
+        <p className="ov-sub">
+          No budget is set for this month yet. <Link to="/setup#budget">Set one in Plan</Link>
+        </p>
       </div>
     )
   }
@@ -192,19 +255,36 @@ function Hero({ p }: { p: Pace }) {
     return (
       <div className="ov-hero-text">
         <p className="ov-label">{short ? 'Short this month' : 'Free to spend'}</p>
-        <h1 className={`ov-figure${short ? ' is-over' : ''}`}><Amount cents={f.free_cents} count /></h1>
+        <h1 className={`ov-figure${short ? ' is-over' : ''}`}>
+          <Amount cents={f.free_cents} count />
+        </h1>
         <p className="ov-sub">
-          {short ? 'More goes out than comes in' : f.per_day_cents === null ? 'Nothing is left to spend' : `About ${formatEuros(f.per_day_cents)} a day`}
+          {short
+            ? 'More goes out than comes in'
+            : f.per_day_cents === null
+              ? 'Nothing is left to spend'
+              : `About ${formatEuros(f.per_day_cents)} a day`}
         </p>
-        <p className="ov-note">{days} day{days === 1 ? '' : 's'} to payday, today included.</p>
+        <p className="ov-note">
+          {days} day{days === 1 ? '' : 's'} to payday, today included.
+        </p>
         <dl className="ov-strip" aria-label="What it is made of">
           <div>
             <dt>In</dt>
             <dd>{formatEuros(f.money_in_cents + f.income_expected_cents)}</dd>
           </div>
-          <div><dt>Spent</dt><dd>{formatEuros(f.spent_cents)}</dd></div>
-          <div><dt>Saved</dt><dd>{formatEuros(f.saved_cents)}</dd></div>
-          <div><dt>To pay</dt><dd>{formatEuros(coming)}</dd></div>
+          <div>
+            <dt>Spent</dt>
+            <dd>{formatEuros(f.spent_cents)}</dd>
+          </div>
+          <div>
+            <dt>Saved</dt>
+            <dd>{formatEuros(f.saved_cents)}</dd>
+          </div>
+          <div>
+            <dt>To pay</dt>
+            <dd>{formatEuros(coming)}</dd>
+          </div>
         </dl>
       </div>
     )
@@ -213,22 +293,38 @@ function Hero({ p }: { p: Pace }) {
   return (
     <div className="ov-hero-text">
       <p className="ov-label">{over > 0 ? 'Over the plan' : 'Under the plan'}</p>
-      <h1 className={`ov-figure${over > 0 ? ' is-over' : ''}`}><Amount cents={over} count /></h1>
-      <p className="ov-sub">Spent {formatEuros(p.spendable_actual_cents)} of {formatEuros(p.spendable_plan_cents)} planned.</p>
+      <h1 className={`ov-figure${over > 0 ? ' is-over' : ''}`}>
+        <Amount cents={over} count />
+      </h1>
+      <p className="ov-sub">
+        Spent {formatEuros(p.spendable_actual_cents)} of {formatEuros(p.spendable_plan_cents)} planned.
+      </p>
     </div>
   )
 }
 
 function GapToFill({ p }: { p: Pace }) {
   const { behind_months: behind } = p
-  const range = behind.length > 1
-    ? `${monthName(behind[0])} – ${monthName(behind[behind.length - 1])}`
-    : behind.length === 1 ? monthName(behind[0]) : null
+  const [first] = behind
+  const last = behind.at(-1)
+  const range =
+    first === undefined || last === undefined
+      ? null
+      : behind.length > 1
+        ? `${monthName(first)} – ${monthName(last)}`
+        : monthName(first)
   return (
     <div className="ov-card gap-list">
       <h2>{range ? 'Gap to fill' : 'Bank data'}</h2>
-      {range && <div><span>{range}</span><small>{behind.length} month{behind.length === 1 ? '' : 's'}</small></div>}
-      {p.last_import_by_bank.map(b => (
+      {range && (
+        <div>
+          <span>{range}</span>
+          <small>
+            {behind.length} month{behind.length === 1 ? '' : 's'}
+          </small>
+        </div>
+      )}
+      {p.last_import_by_bank.map((b) => (
         <div key={b.source}>
           <span>{b.source.toUpperCase()} bank data</span>
           <small>{b.last_date ? dayLabel(b.last_date) : 'no file yet'}</small>
@@ -244,19 +340,27 @@ export default function Month() {
 
   // Moving to another month keeps the one on screen, dimmed, until the next one has arrived.
   const paceQuery = useQuery({
-    queryKey: ['pace', picked ?? 'current'], queryFn: () => api.getPace(picked), placeholderData: keepPreviousData,
+    queryKey: ['pace', picked ?? 'current'],
+    queryFn: () => api.getPace(picked),
+    placeholderData: keepPreviousData,
   })
   const p = paceQuery.data
   const month = p?.month
   const budgetQuery = useQuery({
-    queryKey: ['budget', month], queryFn: () => api.getBudget(month!), enabled: !!month, placeholderData: keepPreviousData,
+    queryKey: ['budget', month],
+    queryFn: () => api.getBudget(month!),
+    enabled: !!month,
+    placeholderData: keepPreviousData,
   })
   const rows = budgetQuery.data ?? []
   const { data: categories = [] } = useQuery({ queryKey: ['categories'], queryFn: api.getCategories })
   const { data: settings } = useQuery({ queryKey: ['settings'], queryFn: api.getSettings })
   const aims = aimsOf(settings?.target_split)
   const summaryQuery = useQuery({
-    queryKey: ['dashboard', month], queryFn: () => api.getDashboard(month!), enabled: !!month, placeholderData: keepPreviousData,
+    queryKey: ['dashboard', month],
+    queryFn: () => api.getDashboard(month!),
+    enabled: !!month,
+    placeholderData: keepPreviousData,
   })
   const summary = summaryQuery.data
   const paymentsQuery = useQuery({
@@ -265,8 +369,11 @@ export default function Month() {
     enabled: p?.status === 'ok',
     placeholderData: keepPreviousData,
   })
-  const loadingMonth = paceQuery.isPlaceholderData || budgetQuery.isPlaceholderData
-    || summaryQuery.isPlaceholderData || paymentsQuery.isPlaceholderData
+  const loadingMonth =
+    paceQuery.isPlaceholderData ||
+    budgetQuery.isPlaceholderData ||
+    summaryQuery.isPlaceholderData ||
+    paymentsQuery.isPlaceholderData
 
   if (paceQuery.isError) return <ErrorBanner message={describeApiError(paceQuery.error)} />
   if (!p || !month) {
@@ -288,9 +395,24 @@ export default function Month() {
 
   const income = summary?.total_income_cents ?? 0
   const kinds: KindFigures = {
-    needs: { actual: p.actual_cents.needs, plan: p.plan_cents.needs, incomePct: income > 0 ? Math.round((p.actual_cents.needs / income) * 100) : null, aim: aims.needs },
-    wants: { actual: p.actual_cents.wants, plan: p.plan_cents.wants, incomePct: income > 0 ? Math.round((p.actual_cents.wants / income) * 100) : null, aim: aims.wants },
-    savings: { actual: p.actual_cents.savings, plan: p.plan_cents.savings, incomePct: income > 0 ? Math.round((p.actual_cents.savings / income) * 100) : null, aim: aims.savings },
+    needs: {
+      actual: p.actual_cents.needs,
+      plan: p.plan_cents.needs,
+      incomePct: income > 0 ? Math.round((p.actual_cents.needs / income) * 100) : null,
+      aim: aims.needs,
+    },
+    wants: {
+      actual: p.actual_cents.wants,
+      plan: p.plan_cents.wants,
+      incomePct: income > 0 ? Math.round((p.actual_cents.wants / income) * 100) : null,
+      aim: aims.wants,
+    },
+    savings: {
+      actual: p.actual_cents.savings,
+      plan: p.plan_cents.savings,
+      incomePct: income > 0 ? Math.round((p.actual_cents.savings / income) * 100) : null,
+      aim: aims.savings,
+    },
   }
 
   const free = known && isCurrent ? p.free : null
@@ -300,9 +422,22 @@ export default function Month() {
       {actionError && <ErrorBanner message={actionError} onDismiss={() => setActionError('')} />}
 
       <div className="ov-bar">
-        <span className="ov-period">{period}{p.day_number !== null && <span className="ov-day"> · day {p.day_number} of {p.days_total}</span>}</span>
+        <span className="ov-period">
+          {period}
+          {p.day_number !== null && (
+            <span className="ov-day">
+              {' '}
+              · day {p.day_number} of {p.days_total}
+            </span>
+          )}
+        </span>
         <div className="ov-nav">
-          <button type="button" className="btn btn-icon" aria-label="Previous month" onClick={() => setPicked(shiftMonth(shownMonth, -1))}>
+          <button
+            type="button"
+            className="btn btn-icon"
+            aria-label="Previous month"
+            onClick={() => setPicked(shiftMonth(shownMonth, -1))}
+          >
             <ChevronLeft size={18} aria-hidden="true" />
           </button>
           <button
@@ -324,7 +459,11 @@ export default function Month() {
             <p className="ov-note">Bank data runs to {dayLabel(p.data_through)}.</p>
           )}
           {known && <PaceLine key={month} pace={p} />}
-          {!known && <Link to="/import" className="btn btn-primary ov-cta">Import a bank file</Link>}
+          {!known && (
+            <Link to="/import" className="btn btn-primary ov-cta">
+              Import a bank file
+            </Link>
+          )}
           {free && <Ledger p={p} free={free} daysToPayday={p.days_left! + 1} />}
         </section>
 
@@ -344,7 +483,18 @@ export default function Month() {
           {rows.length > 0 && (
             <details className="ov-fold">
               <summary>Every category</summary>
-              <Categories key={month} rows={rows} month={month} isCurrent={isCurrent} categories={categories} todayPct={known ? todayPct : null} kinds={known ? kinds : null} payments={payments} elapsed={known ? elapsed : null} onError={setActionError} />
+              <Categories
+                key={month}
+                rows={rows}
+                month={month}
+                isCurrent={isCurrent}
+                categories={categories}
+                todayPct={known ? todayPct : null}
+                kinds={known ? kinds : null}
+                payments={payments}
+                elapsed={known ? elapsed : null}
+                onError={setActionError}
+              />
             </details>
           )}
           <ReportLink month={month}>

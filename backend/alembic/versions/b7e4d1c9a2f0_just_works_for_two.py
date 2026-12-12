@@ -16,8 +16,9 @@ Data, on a database that already has a household in it:
 - The Telegram conversation starts afresh, because it moves from a private chat to the household's
   group: a card left open in the old chat is withdrawn and cannot be applied from the group.
 """
-from alembic import op
+
 import sqlalchemy as sa
+from alembic import op
 
 revision = "b7e4d1c9a2f0"
 down_revision = "a9d3e6b17c42"
@@ -29,10 +30,12 @@ SEEDED_FOR_ADJUSTMENTS = ("Retained Salary", "Personal Allowance")
 
 
 def _unused(conn, category_id: int) -> bool:
-    for table in ("transactions", "transaction_splits", "rules"):
-        if conn.execute(sa.text(f"SELECT 1 FROM {table} WHERE category_id = :c LIMIT 1"), {"c": category_id}).first():
-            return False
-    return True
+    uses = (
+        "SELECT 1 FROM transactions WHERE category_id = :c LIMIT 1",
+        "SELECT 1 FROM transaction_splits WHERE category_id = :c LIMIT 1",
+        "SELECT 1 FROM rules WHERE category_id = :c LIMIT 1",
+    )
+    return not any(conn.execute(sa.text(use), {"c": category_id}).first() for use in uses)
 
 
 def _drop_category(conn, category_id: int) -> None:
@@ -44,11 +47,15 @@ def _drop_category(conn, category_id: int) -> None:
 def upgrade() -> None:
     conn = op.get_bind()
 
-    adjustments = conn.execute(sa.text(
-        "SELECT income_category_id, expense_category_id, amount, active FROM standing_adjustments"
-    )).fetchall()
-    invented = "SELECT id FROM transactions WHERE standing_adjustment_id IS NOT NULL"
-    conn.execute(sa.text(f"DELETE FROM transaction_splits WHERE transaction_id IN ({invented})"))
+    adjustments = conn.execute(
+        sa.text("SELECT income_category_id, expense_category_id, amount, active FROM standing_adjustments")
+    ).fetchall()
+    conn.execute(
+        sa.text(
+            "DELETE FROM transaction_splits WHERE transaction_id IN "
+            "(SELECT id FROM transactions WHERE standing_adjustment_id IS NOT NULL)"
+        )
+    )
     conn.execute(sa.text("DELETE FROM transactions WHERE standing_adjustment_id IS NOT NULL"))
     planned_for_invented: dict[int, float] = {}
     for row in adjustments:
@@ -64,37 +71,64 @@ def upgrade() -> None:
             _drop_category(conn, category_id)
         elif category_id in planned_for_invented:
             # The category stays, without the part of its plan that only covered the invented payments.
-            conn.execute(sa.text(
-                "UPDATE budgets SET planned_amount = MAX(0, planned_amount - :a) WHERE category_id = :c"
-            ), {"a": planned_for_invented[category_id], "c": category_id})
+            conn.execute(
+                sa.text("UPDATE budgets SET planned_amount = MAX(0, planned_amount - :a) WHERE category_id = :c"),
+                {"a": planned_for_invented[category_id], "c": category_id},
+            )
             # Real payments in the allowance category were money moved to a personal account.
-            if seeded and not conn.execute(sa.text("SELECT 1 FROM categories WHERE name = :n"), {"n": PERSONAL}).first():
-                conn.execute(sa.text("UPDATE categories SET name = :n WHERE id = :c AND type IN ('needs', 'wants')"),
-                             {"n": PERSONAL, "c": category_id})
+            if (
+                seeded
+                and not conn.execute(sa.text("SELECT 1 FROM categories WHERE name = :n"), {"n": PERSONAL}).first()
+            ):
+                conn.execute(
+                    sa.text("UPDATE categories SET name = :n WHERE id = :c AND type IN ('needs', 'wants')"),
+                    {"n": PERSONAL, "c": category_id},
+                )
 
     refunds = conn.execute(sa.text("SELECT id FROM categories WHERE name = 'Refunds' AND type = 'income'")).first()
     if refunds:
-        waiting_again = "category_id = NULL, confirmed = 0, categorised_by = NULL, ai_confidence = NULL"
-        split = "SELECT transaction_id FROM transaction_splits WHERE category_id = :c"
-        conn.execute(sa.text(f"UPDATE transactions SET {waiting_again} WHERE id IN ({split})"), {"c": refunds.id})
-        conn.execute(sa.text(
-            f"DELETE FROM transaction_splits WHERE transaction_id IN (SELECT id FROM transactions WHERE confirmed = 0) "
-            f"AND transaction_id IN ({split})"
-        ), {"c": refunds.id})
-        conn.execute(sa.text(f"UPDATE transactions SET {waiting_again} WHERE category_id = :c"), {"c": refunds.id})
+        conn.execute(
+            sa.text(
+                "UPDATE transactions "
+                "SET category_id = NULL, confirmed = 0, categorised_by = NULL, ai_confidence = NULL "
+                "WHERE id IN (SELECT transaction_id FROM transaction_splits WHERE category_id = :c)"
+            ),
+            {"c": refunds.id},
+        )
+        conn.execute(
+            sa.text(
+                "DELETE FROM transaction_splits WHERE transaction_id IN (SELECT id FROM transactions WHERE confirmed = 0) "
+                "AND transaction_id IN (SELECT transaction_id FROM transaction_splits WHERE category_id = :c)"
+            ),
+            {"c": refunds.id},
+        )
+        conn.execute(
+            sa.text(
+                "UPDATE transactions "
+                "SET category_id = NULL, confirmed = 0, categorised_by = NULL, ai_confidence = NULL "
+                "WHERE category_id = :c"
+            ),
+            {"c": refunds.id},
+        )
         _drop_category(conn, refunds.id)
 
-    conn.execute(sa.text("UPDATE transactions SET categorised_by = 'manual' WHERE categorised_by = 'ai' AND confirmed = 1"))
+    conn.execute(
+        sa.text("UPDATE transactions SET categorised_by = 'manual' WHERE categorised_by = 'ai' AND confirmed = 1")
+    )
     conn.execute(sa.text("UPDATE transactions SET source = 'manual' WHERE source NOT IN ('ing', 'manual')"))
 
     if conn.execute(sa.text("SELECT 1 FROM chat_messages WHERE channel = 'telegram' LIMIT 1")).first():
-        conn.execute(sa.text(
-            "UPDATE chat_proposals SET status = 'superseded' WHERE channel = 'telegram' AND status = 'pending' AND op != 'merge'"
-        ))
-        conn.execute(sa.text(
-            "INSERT INTO chat_messages (channel, role, kind, text, status, created_at) "
-            "VALUES ('telegram', 'system', 'new_chat', '', 'done', CURRENT_TIMESTAMP)"
-        ))
+        conn.execute(
+            sa.text(
+                "UPDATE chat_proposals SET status = 'superseded' WHERE channel = 'telegram' AND status = 'pending' AND op != 'merge'"
+            )
+        )
+        conn.execute(
+            sa.text(
+                "INSERT INTO chat_messages (channel, role, kind, text, status, created_at) "
+                "VALUES ('telegram', 'system', 'new_chat', '', 'done', CURRENT_TIMESTAMP)"
+            )
+        )
 
     op.create_table(
         "set_asides",
@@ -111,7 +145,9 @@ def upgrade() -> None:
         batch.drop_column("standing_adjustment_id")
         batch.add_column(sa.Column("ai_options", sa.JSON(), nullable=True))
         batch.add_column(sa.Column("set_aside_id", sa.Integer(), nullable=True))
-        batch.create_foreign_key("fk_transactions_set_aside", "set_asides", ["set_aside_id"], ["id"], ondelete="SET NULL")
+        batch.create_foreign_key(
+            "fk_transactions_set_aside", "set_asides", ["set_aside_id"], ["id"], ondelete="SET NULL"
+        )
     op.drop_table("standing_adjustments")
     with op.batch_alter_table("rules") as batch:
         batch.drop_column("priority")
@@ -120,10 +156,14 @@ def upgrade() -> None:
     if conn.execute(sa.text("SELECT 1 FROM categories LIMIT 1")).first():
         if not conn.execute(sa.text("SELECT 1 FROM categories WHERE name = :n"), {"n": PERSONAL}).first():
             last = conn.execute(sa.text("SELECT COALESCE(MAX(sort_order), 0) FROM categories")).scalar()
-            conn.execute(sa.text("INSERT INTO categories (name, type, sort_order) VALUES (:n, 'wants', :o)"),
-                         {"n": PERSONAL, "o": last + 1})
+            conn.execute(
+                sa.text("INSERT INTO categories (name, type, sort_order) VALUES (:n, 'wants', :o)"),
+                {"n": PERSONAL, "o": last + 1},
+            )
             new_id = conn.execute(sa.text("SELECT id FROM categories WHERE name = :n"), {"n": PERSONAL}).scalar()
-            conn.execute(sa.text("INSERT INTO budgets (category_id, month, planned_amount) VALUES (:c, NULL, 0)"), {"c": new_id})
+            conn.execute(
+                sa.text("INSERT INTO budgets (category_id, month, planned_amount) VALUES (:c, NULL, 0)"), {"c": new_id}
+            )
         if not conn.execute(sa.text("SELECT 1 FROM settings WHERE key = 'target_split'")).first():
             conn.execute(sa.text("INSERT INTO settings (key, value) VALUES ('target_split', '50/30/20')"))
 
@@ -135,8 +175,12 @@ def downgrade() -> None:
         sa.Column("id", sa.Integer(), primary_key=True),
         sa.Column("name", sa.String(), nullable=False, unique=True),
         sa.Column("amount", sa.Numeric(12, 2), nullable=False),
-        sa.Column("income_category_id", sa.Integer(), sa.ForeignKey("categories.id", ondelete="CASCADE"), nullable=False),
-        sa.Column("expense_category_id", sa.Integer(), sa.ForeignKey("categories.id", ondelete="CASCADE"), nullable=False),
+        sa.Column(
+            "income_category_id", sa.Integer(), sa.ForeignKey("categories.id", ondelete="CASCADE"), nullable=False
+        ),
+        sa.Column(
+            "expense_category_id", sa.Integer(), sa.ForeignKey("categories.id", ondelete="CASCADE"), nullable=False
+        ),
         sa.Column("active", sa.Boolean(), nullable=False, server_default="1"),
         sa.Column("start_month", sa.Date(), nullable=False),
     )
@@ -147,7 +191,10 @@ def downgrade() -> None:
         batch.drop_column("ai_options")
         batch.add_column(sa.Column("standing_adjustment_id", sa.Integer(), nullable=True))
         batch.create_foreign_key(
-            "fk_transactions_standing_adjustment", "standing_adjustments", ["standing_adjustment_id"], ["id"],
+            "fk_transactions_standing_adjustment",
+            "standing_adjustments",
+            ["standing_adjustment_id"],
+            ["id"],
             ondelete="SET NULL",
         )
     op.drop_table("ignored_bills")

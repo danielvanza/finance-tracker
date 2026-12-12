@@ -22,12 +22,12 @@ const MIN_SHARE = 0.15
 
 /** Up to three finished months with spending before the picked one; none when the picked month is unfinished. */
 export function earlierMonths(rows: MonthRow[], month: string): string[] {
-  const picked = rows.find(r => r.month === month)
+  const picked = rows.find((r) => r.month === month)
   if (!picked || !picked.hasData || !picked.finished) return []
   return rows
-    .filter(r => r.month < month && r.hasData && r.finished)
+    .filter((r) => r.month < month && r.hasData && r.finished)
     .slice(-EARLIER_MONTHS)
-    .map(r => r.month)
+    .map((r) => r.month)
 }
 
 /** The categories furthest from their own average of the earlier months, biggest euro change first. */
@@ -35,7 +35,8 @@ export function findMovers(current: DashboardSummary, earlier: DashboardSummary[
   if (earlier.length === 0) return []
   const names = new Map<number, string>()
   for (const s of [...earlier, current]) for (const c of s.category_breakdown) names.set(c.category_id, c.category_name)
-  const actual = (s: DashboardSummary, id: number) => s.category_breakdown.find(c => c.category_id === id)?.actual_cents ?? 0
+  const actual = (s: DashboardSummary, id: number) =>
+    s.category_breakdown.find((c) => c.category_id === id)?.actual_cents ?? 0
 
   const movers: Mover[] = []
   for (const [id, name] of names) {
@@ -49,8 +50,8 @@ export function findMovers(current: DashboardSummary, earlier: DashboardSummary[
 }
 
 export function moversHeadline(movers: Mover[]) {
-  const fell = movers.find(m => m.delta < 0)
-  const rose = movers.find(m => m.delta > 0)
+  const fell = movers.find((m) => m.delta < 0)
+  const rose = movers.find((m) => m.delta > 0)
   if (fell && rose) return `${fell.name} fell the most, and ${rose.name} rose the most.`
   return fell ? `${fell.name} fell the most.` : rose ? `${rose.name} rose the most.` : ''
 }

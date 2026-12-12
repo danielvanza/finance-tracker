@@ -1,4 +1,5 @@
 """Turning parsed bank rows into transactions: one path for the Import page and both chats."""
+
 from collections import Counter
 from dataclasses import dataclass, field
 from datetime import timedelta
@@ -36,16 +37,19 @@ def already_here(rows: list, db: Session) -> list[bool]:
 
     A bank row a person had removed (`RemovedBankRow`) counts as here, so a later import does not bring it back.
     """
-    removed = db.query(RemovedBankRow.import_hash, RemovedBankRow.date, RemovedBankRow.amount,
-                       RemovedBankRow.description).all()
+    removed = db.query(
+        RemovedBankRow.import_hash, RemovedBankRow.date, RemovedBankRow.amount, RemovedBankRow.description
+    ).all()
     hashes = {t[0] for t in db.query(Transaction.import_hash).all()} | {r[0] for r in removed}
     key = lambda day, amount, description: (day, money.to_cents(amount), description)  # noqa: E731
     stored = Counter(
-        key(*row) for row in db.query(Transaction.date, Transaction.amount, Transaction.description)
-        .filter(Transaction.source == TransactionSource.ing).all()
+        key(*row)
+        for row in db.query(Transaction.date, Transaction.amount, Transaction.description)
+        .filter(Transaction.source == TransactionSource.ing)
+        .all()
     ) + Counter(key(*row[1:]) for row in removed)
     here = [r.import_hash in hashes for r in rows]
-    for r, known in zip(rows, here):
+    for r, known in zip(rows, here, strict=True):
         if known and stored[key(r.date, r.amount, r.description)] > 0:
             stored[key(r.date, r.amount, r.description)] -= 1
     for i, r in enumerate(rows):
@@ -64,11 +68,13 @@ def import_rows(rows: list, db: Session, cli_only: bool = False) -> ImportOutcom
     outcome = ImportOutcome()
     ai_pending = []  # (index into new_transactions, ParsedTransaction)
 
-    noteless = {
-        t.import_hash: t for t in db.query(Transaction).filter(Transaction.note.is_(None)).all()
-    } if any(r.note for r in rows) else {}
+    noteless = (
+        {t.import_hash: t for t in db.query(Transaction).filter(Transaction.note.is_(None)).all()}
+        if any(r.note for r in rows)
+        else {}
+    )
 
-    for r, known in zip(rows, already_here(rows, db)):
+    for r, known in zip(rows, already_here(rows, db), strict=True):
         if known:
             outcome.skipped += 1
             earlier = noteless.get(r.import_hash)
@@ -77,8 +83,13 @@ def import_rows(rows: list, db: Session, cli_only: bool = False) -> ImportOutcom
                 outcome.noted += 1
             continue
         tx = Transaction(
-            date=r.date, amount=r.amount, description=r.description, note=r.note or None,
-            source=r.source, import_hash=r.import_hash, confirmed=False,
+            date=r.date,
+            amount=r.amount,
+            description=r.description,
+            note=r.note or None,
+            source=r.source,
+            import_hash=r.import_hash,
+            confirmed=False,
         )
         cat = apply_rules(r, db)
         if cat:
@@ -119,9 +130,14 @@ def double_entries(new_transactions: list[Transaction], db: Session) -> list[tup
     """(manual entry, new bank row) pairs that look like one payment. Each row is in one pair at most."""
     if not new_transactions:
         return []
-    manual = db.query(Transaction).filter(
-        Transaction.source == TransactionSource.manual,
-    ).order_by(Transaction.id).all()
+    manual = (
+        db.query(Transaction)
+        .filter(
+            Transaction.source == TransactionSource.manual,
+        )
+        .order_by(Transaction.id)
+        .all()
+    )
     window = timedelta(days=DOUBLE_ENTRY_DAYS)
     pairs = []
     free = list(new_transactions)

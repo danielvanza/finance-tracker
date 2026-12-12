@@ -1,10 +1,12 @@
 from sqlalchemy.orm import Session
-from models import Rule, Category
+
+from models import Category, Rule
 
 
 def is_sign_compatible(amount, category: Category) -> bool:
     """Money coming in can be income or taken from savings, money going out only spending or saving; an exclude
-    category takes both."""
+    category takes both.
+    """
     cat_type = category.type.value if hasattr(category.type, "value") else str(category.type)
     if cat_type == "exclude":
         return True
@@ -23,7 +25,8 @@ def squeeze(text: str) -> str:
 
 def fits(pattern: str, text: str) -> bool:
     """Whether a squeezed pattern is in a squeezed description. A short one, such as "esso", must stand
-    as a word of its own, so it does not also fit "espresso bar"; digits may touch it ("jumbo123")."""
+    as a word of its own, so it does not also fit "espresso bar"; digits may touch it ("jumbo123").
+    """
     at = text.find(pattern)
     if len(pattern) >= SHORT:
         return at >= 0
@@ -37,10 +40,12 @@ def fits(pattern: str, text: str) -> bool:
 
 def matching_rule(description: str, amount, db: Session) -> Rule | None:
     """The rule that sorts this payment: of those whose pattern is in the description, the most specific
-    (longest) one, and of equally long ones the oldest."""
+    (longest) one, and of equally long ones the oldest.
+    """
     text = squeeze(description)
     fitting = [
-        rule for rule in db.query(Rule).all()
+        rule
+        for rule in db.query(Rule).all()
         if rule.pattern.strip() and fits(squeeze(rule.pattern), text) and is_sign_compatible(amount, rule.category)
     ]
     return max(fitting, key=lambda rule: (len(rule.pattern), -rule.id)) if fitting else None

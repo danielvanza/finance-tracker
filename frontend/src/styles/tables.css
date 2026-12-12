@@ -31,16 +31,31 @@
 }
 
 @media (max-width: 720px) {
-
-  .card-table, .card-table > tbody, .card-table > tfoot { display: block; }
-  .card-table > thead { display: none; }
-  .card-table > tbody > tr, .card-table > tfoot > tr {
-    display: grid; align-items: center; gap: 6px 10px; padding: 12px 14px;
+  .card-table,
+  .card-table > tbody,
+  .card-table > tfoot {
+    display: block;
+  }
+  .card-table > thead {
+    display: none;
+  }
+  .card-table > tbody > tr,
+  .card-table > tfoot > tr {
+    display: grid;
+    align-items: center;
+    gap: 6px 10px;
+    padding: 12px 14px;
   }
   .card-table > * > tr > td:not(:only-child) {
-    display: block; min-width: 0 !important; max-width: none !important; padding: 0 !important;
+    display: block;
+    min-width: 0 !important;
+    max-width: none !important;
+    padding: 0 !important;
   }
-  .card-table > * > tr > td:only-child { grid-column: 1 / -1; }
-  .card-table > tbody > tr:has(> td:only-child) { padding: 0; }
-
+  .card-table > * > tr > td:only-child {
+    grid-column: 1 / -1;
+  }
+  .card-table > tbody > tr:has(> td:only-child) {
+    padding: 0;
+  }
 }

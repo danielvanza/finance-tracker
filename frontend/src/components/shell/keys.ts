@@ -17,9 +17,24 @@ export const PLACES = [
   { label: 'Rules', sub: 'Plan · Rules', to: '/setup#rules', words: 'rule pattern shop sort' },
   { label: 'Categories', sub: 'Plan · Categories', to: '/setup#categories', words: 'category needs wants savings' },
   { label: 'Set-asides', sub: 'Plan · Set-asides', to: '/setup#set-asides', words: 'set aside bills yearly' },
-  { label: 'Target split', sub: 'Plan · Target split', to: '/setup#target-split', words: 'aim 50/30/20 needs wants savings percent' },
-  { label: 'Your own accounts', sub: 'Plan · Your own accounts', to: '/setup#own-accounts', words: 'personal names own' },
-  { label: 'Financial month start day', sub: 'Plan · Settings', to: '/setup#month-start', words: 'payday salary period' },
+  {
+    label: 'Target split',
+    sub: 'Plan · Target split',
+    to: '/setup#target-split',
+    words: 'aim 50/30/20 needs wants savings percent',
+  },
+  {
+    label: 'Your own accounts',
+    sub: 'Plan · Your own accounts',
+    to: '/setup#own-accounts',
+    words: 'personal names own',
+  },
+  {
+    label: 'Financial month start day',
+    sub: 'Plan · Settings',
+    to: '/setup#month-start',
+    words: 'payday salary period',
+  },
   { label: 'Your data', sub: 'Plan · Your data', to: '/setup#your-data', words: 'export download csv backup' },
   { label: 'Month report', sub: 'Overview · Report', to: '/report', words: 'summary print pdf' },
   { label: 'Recurring payments', sub: 'Overview · Recurring', to: '/', words: 'subscriptions regular bills' },
@@ -32,13 +47,16 @@ export const MOD = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/i.test(n
 export const SHORTCUTS = [
   { keys: `${MOD} K`, does: 'Find a page, a transaction or an action' },
   { keys: 'N', does: 'Add a transaction' },
-  ...PAGES.map(p => ({ keys: `G then ${p.key.toUpperCase()}`, does: `Go to ${p.label}` })),
+  ...PAGES.map((p) => ({ keys: `G then ${p.key.toUpperCase()}`, does: `Go to ${p.label}` })),
   { keys: '?', does: 'Show these shortcuts' },
 ]
 
 /** Single-letter shortcuts stay out of the way of someone typing. */
 export function isTyping(target: EventTarget | null) {
-  return target instanceof Element && !!target.closest('input, textarea, select, [contenteditable=""], [contenteditable="true"]')
+  return (
+    target instanceof Element &&
+    !!target.closest('input, textarea, select, [contenteditable=""], [contenteditable="true"]')
+  )
 }
 
 /** A sheet or the palette is open: only it takes keys. */

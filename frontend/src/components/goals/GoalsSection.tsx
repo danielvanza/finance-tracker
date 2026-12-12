@@ -28,7 +28,8 @@ function Row({ goal, onOpen }: { goal: Goal; onOpen: () => void }) {
         <span className="goal-top">
           <span className="goal-name">{goal.name}</span>
           <span className="goal-amount num">
-            {formatEuros(goal.saved_cents)}<small> of {formatEuros(goal.target_cents)}</small>
+            {formatEuros(goal.saved_cents)}
+            <small> of {formatEuros(goal.target_cents)}</small>
           </span>
         </span>
         <span className="meter" aria-hidden="true">
@@ -59,25 +60,31 @@ export default function GoalsSection() {
     close()
   }
 
-  const canAdd = !!data && data.goals.length < data.max_goals
-    && data.savings_categories.some(c => !data.goals.some(g => g.category_id === c.id))
+  const canAdd =
+    !!data &&
+    data.goals.length < data.max_goals &&
+    data.savings_categories.some((c) => !data.goals.some((g) => g.category_id === c.id))
   const addButton = canAdd && (
-    <button type="button" className="btn btn-sm" onClick={() => setEditing('new')}>Add a goal</button>
+    <button type="button" className="btn btn-sm" onClick={() => setEditing('new')}>
+      Add a goal
+    </button>
   )
 
   let body
   if (goalsQuery.error) {
     body = <ErrorBanner message={describeApiError(goalsQuery.error)} />
-  } else if (!data) {
-    body = <span className="skeleton goals-skeleton" aria-busy="true" aria-label="Loading savings goals" />
-  } else {
+  } else if (data) {
     const { goals, savings_categories: cats, max_goals: max } = data
-    const taken = (except?: Goal) => new Set(goals.filter(g => g !== except).map(g => g.category_id))
-    const free = (except?: Goal) => cats.filter(c => !taken(except).has(c.id))
+    const taken = (except?: Goal) => new Set(goals.filter((g) => g !== except).map((g) => g.category_id))
+    const free = (except?: Goal) => cats.filter((c) => !taken(except).has(c.id))
     const editedGoal = typeof editing === 'number' ? goals[editing] : undefined
     const limit = !canAdd && (
       <p className="goal-hint">
-        {goals.length >= max ? `${max} goals is the most.` : cats.length === 0 ? 'Mark a category as savings in Setup to add a goal.' : 'Every savings category has a goal.'}
+        {goals.length >= max
+          ? `${max} goals is the most.`
+          : cats.length === 0
+            ? 'Mark a category as savings in Setup to add a goal.'
+            : 'Every savings category has a goal.'}
       </p>
     )
 
@@ -85,13 +92,17 @@ export default function GoalsSection() {
       <>
         {goals.length === 0 ? (
           <div className="panel goal-empty">
-            <p>No goals yet. Give money you are setting aside a name and a target, and it shows how long it will take.</p>
+            <p>
+              No goals yet. Give money you are setting aside a name and a target, and it shows how long it will take.
+            </p>
             {limit}
           </div>
         ) : (
           <div className="panel goals-panel">
             <ul className="goals-list">
-              {goals.map((g, i) => <Row key={g.category_id} goal={g} onOpen={() => setEditing(i)} />)}
+              {goals.map((g, i) => (
+                <Row key={g.category_id} goal={g} onOpen={() => setEditing(i)} />
+              ))}
             </ul>
             {limit && <div className="goals-foot">{limit}</div>}
           </div>
@@ -101,7 +112,7 @@ export default function GoalsSection() {
           <GoalSheet
             categories={free()}
             onClose={close}
-            onSave={input => replace([...goals.map(toInput), input])}
+            onSave={(input) => replace([...goals.map((g) => toInput(g)), input])}
           />
         )}
         {editedGoal && (
@@ -111,12 +122,14 @@ export default function GoalsSection() {
             summary={describeGoal(editedGoal)}
             categories={free(editedGoal)}
             onClose={close}
-            onSave={input => replace(goals.map(g => (g === editedGoal ? input : toInput(g))))}
-            onRemove={() => replace(goals.filter(g => g !== editedGoal).map(toInput))}
+            onSave={(input) => replace(goals.map((g) => (g === editedGoal ? input : toInput(g))))}
+            onRemove={() => replace(goals.filter((g) => g !== editedGoal).map((g) => toInput(g)))}
           />
         )}
       </>
     )
+  } else {
+    body = <span className="skeleton goals-skeleton" aria-busy="true" aria-label="Loading savings goals" />
   }
 
   return (

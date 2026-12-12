@@ -8,6 +8,7 @@ once, not once per missed moment, and whatever is owed together goes out as one 
 chat could not be shown yet (the bot was off) is replaced by the next one, which says it all as of then.
 What was last sent is kept in the settings table.
 """
+
 import logging
 import os
 import threading
@@ -17,8 +18,8 @@ from datetime import date, datetime, timedelta
 from sqlalchemy import func
 
 import clock
-import runtime_settings
 import reminders
+import runtime_settings
 import spend_service
 from assistant import actions, queries, questions
 from db import SessionLocal
@@ -32,8 +33,20 @@ STALE_DAYS = 7
 RECAP_WEEKDAY, RECAP_HOUR = 6, 18  # Sunday evening
 CLOSE_HOUR = 9
 TICK_SECONDS = float(os.getenv("NUDGE_TICK_SECONDS", "30"))
-_MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October",
-           "November", "December"]
+_MONTHS = [
+    "January",
+    "February",
+    "March",
+    "April",
+    "May",
+    "June",
+    "July",
+    "August",
+    "September",
+    "October",
+    "November",
+    "December",
+]
 
 
 def _get(db, key: str) -> str | None:
@@ -65,6 +78,7 @@ def _is_stale(db, today: date) -> date | None:
 
 # ---- The three messages -------------------------------------------------------------------------
 
+
 def stale_text(newest: date, today: date) -> str:
     return (
         f"The bank data stops at {_day(newest)}, {(today - newest).days} days ago. "
@@ -75,8 +89,10 @@ def stale_text(newest: date, today: date) -> str:
 def _standouts(overview: dict) -> list[str]:
     """One or two things worth a line: the categories furthest over their plan, else the biggest spend."""
     rows = [c for c in overview["categories"] if c["type"] in ("needs", "wants")]
-    over = sorted((c for c in rows if c["planned_cents"] and c["spent_cents"] > c["planned_cents"]),
-                  key=lambda c: c["planned_cents"] - c["spent_cents"])
+    over = sorted(
+        (c for c in rows if c["planned_cents"] and c["spent_cents"] > c["planned_cents"]),
+        key=lambda c: c["planned_cents"] - c["spent_cents"],
+    )
     lines = [
         f"{c['category']} is {actions.eur(c['spent_cents'] - c['planned_cents'])} over its plan "
         f"({actions.eur(c['spent_cents'])} of {actions.eur(c['planned_cents'])})."
@@ -86,8 +102,10 @@ def _standouts(overview: dict) -> list[str]:
         spent = sorted((c for c in rows if c["spent_cents"] > 0), key=lambda c: -c["spent_cents"])
         if spent:
             top = spent[0]
-            lines.append(f"Nothing is over its plan. Most went to {top['category']}: {actions.eur(top['spent_cents'])}"
-                         + (f" of {actions.eur(top['planned_cents'])}." if top["planned_cents"] else "."))
+            lines.append(
+                f"Nothing is over its plan. Most went to {top['category']}: {actions.eur(top['spent_cents'])}"
+                + (f" of {actions.eur(top['planned_cents'])}." if top["planned_cents"] else ".")
+            )
     return lines
 
 
@@ -106,16 +124,24 @@ def recap_text(db, today: date) -> str:
     days = overview["days_left_after_today"] + 1
     lines = ["This week's recap."]
     if free >= 0:
-        lines.append(f"Free to spend until payday: {actions.eur(free)}"
-                     + (f", about {actions.eur(per_day)} a day for {days} day{'' if days == 1 else 's'}." if per_day else "."))
+        lines.append(
+            f"Free to spend until payday: {actions.eur(free)}"
+            + (f", about {actions.eur(per_day)} a day for {days} day{'' if days == 1 else 's'}." if per_day else ".")
+        )
     else:
-        lines.append(f"The month is {actions.eur(-free)} over what was free to spend, with {days} day{'' if days == 1 else 's'} to go.")
+        lines.append(
+            f"The month is {actions.eur(-free)} over what was free to spend, with {days} day{'' if days == 1 else 's'} to go."
+        )
     if overview["fixed_bills_still_to_come_cents"]:
-        lines.append(f"That allows for {actions.eur(overview['fixed_bills_still_to_come_cents'])} of fixed bills still to come.")
+        lines.append(
+            f"That allows for {actions.eur(overview['fixed_bills_still_to_come_cents'])} of fixed bills still to come."
+        )
     lines += _standouts(overview)
     waiting = overview["of_those_in_this_month"]
     if waiting:
-        lines.append(f"{waiting} payment{'' if waiting == 1 else 's'} this month still wait{'s' if waiting == 1 else ''} for an answer and {'is' if waiting == 1 else 'are'} not counted.")
+        lines.append(
+            f"{waiting} payment{'' if waiting == 1 else 's'} this month still wait{'s' if waiting == 1 else ''} for an answer and {'is' if waiting == 1 else 'are'} not counted."
+        )
     return "\n".join(lines[:6])
 
 
@@ -130,21 +156,30 @@ def close_text(db, label: tuple[int, int]) -> str:
     plan, spent = overview["spendable_plan_cents"], overview["spendable_spent_cents"]
     lines = [f"{name} has ended."]
     if spent <= plan:
-        lines.append(f"Spent {actions.eur(spent)} of the {actions.eur(plan)} planned: {actions.eur(plan - spent)} under.")
+        lines.append(
+            f"Spent {actions.eur(spent)} of the {actions.eur(plan)} planned: {actions.eur(plan - spent)} under."
+        )
     else:
-        lines.append(f"Spent {actions.eur(spent)} against {actions.eur(plan)} planned: {actions.eur(spent - plan)} over.")
-    lines.append(f"Income was {actions.eur(overview['income_cents'])}, and {actions.eur(overview['spent_cents']['savings'])} went to savings.")
+        lines.append(
+            f"Spent {actions.eur(spent)} against {actions.eur(plan)} planned: {actions.eur(spent - plan)} over."
+        )
+    lines.append(
+        f"Income was {actions.eur(overview['income_cents'])}, and {actions.eur(overview['spent_cents']['savings'])} went to savings."
+    )
     waiting = overview["of_those_in_this_month"]
     if newest < end:
         lines.append(f"The bank data only runs to {_day(newest)}, so the last days of the month are missing from this.")
     elif waiting:
-        lines.append(f"{waiting} payment{'' if waiting == 1 else 's'} from {name} still wait{'s' if waiting == 1 else ''} for an answer and {'is' if waiting == 1 else 'are'} not counted.")
+        lines.append(
+            f"{waiting} payment{'' if waiting == 1 else 's'} from {name} still wait{'s' if waiting == 1 else ''} for an answer and {'is' if waiting == 1 else 'are'} not counted."
+        )
     else:
         lines += _standouts(overview)[:1]
     return "\n".join(lines[:4])
 
 
 # ---- When each is due ---------------------------------------------------------------------------
+
 
 def _recap_due(now: datetime) -> datetime:
     """The newest Sunday 18:00 that has passed."""

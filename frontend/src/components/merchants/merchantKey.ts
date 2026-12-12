@@ -17,14 +17,24 @@ export const ruleKeyOk = (key: string) => key.length >= MIN_RULE_KEY
 
 const COUNTRIES = new Set(['nld', 'nl', 'deu', 'bel'])
 const CITIES = new Set([
-  'amsterdam', 'utrecht', 'rotterdam', 'den haag', 'the hague', 'eindhoven', 'zoetermeer',
-  'haarlem', 'delft', 'leiden', 'groningen', 'almere',
+  'amsterdam',
+  'utrecht',
+  'rotterdam',
+  'den haag',
+  'the hague',
+  'eindhoven',
+  'zoetermeer',
+  'haarlem',
+  'delft',
+  'leiden',
+  'groningen',
+  'almere',
 ])
 const ALIASES: Array<[RegExp, string]> = [[/^amzn mktp/, 'Amazon']]
 
 /** Words of `text` with where each one ends, so the cut stays a real prefix of the original. */
 function cutTrailing(text: string): string {
-  const words = [...text.matchAll(/\S+/g)].map(m => ({ w: m[0], end: (m.index ?? 0) + m[0].length }))
+  const words = [...text.matchAll(/\S+/g)].map((m) => ({ w: m[0], end: (m.index ?? 0) + m[0].length }))
   let kept = 0
   for (const [i, { w }] of words.entries()) {
     if (i > 0 && /\d{3,}/.test(w)) break // a store or order number
@@ -40,7 +50,7 @@ function cutTrailing(text: string): string {
   return kept === 0 ? '' : text.slice(0, words[kept - 1].end)
 }
 
-const titleCase = (s: string) => s.replace(/(^|\s)\S/g, c => c.toUpperCase())
+const titleCase = (s: string) => s.replaceAll(/(^|\s)\S/g, (c) => c.toUpperCase())
 
 export function merchantFor(description: string): Merchant {
   const raw = description.trim()
@@ -50,7 +60,9 @@ export function merchantFor(description: string): Merchant {
   else if (star >= 0) head = raw.slice(star === 0 ? 1 : 0, star === 0 ? undefined : star)
   head = head.trim()
 
-  let shown = cutTrailing(head).replace(/\.nl$/i, '').replace(/[\s,;:-]+$/, '')
+  let shown = cutTrailing(head)
+    .replace(/\.nl$/i, '')
+    .replace(/[\s,;:-]+$/, '')
   if (!shown) shown = raw
   const key = shown.toLowerCase()
   let name = shown === key ? titleCase(shown) : shown

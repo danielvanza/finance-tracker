@@ -7,6 +7,7 @@ quarterly bill, twelve for a yearly one).
 The share lowers what is free to spend. The payment that settles the bill is linked to it and comes out
 of what was set aside; only the part that had not been set aside yet counts as spending, in its month.
 """
+
 from datetime import date
 
 from sqlalchemy.orm import Session, selectinload
@@ -53,7 +54,8 @@ def _cycle(bill: SetAside, m: int) -> tuple[int, int] | None:
 
 def _nearest_due(bill: SetAside, p: int) -> int:
     """The due month that a payment in month p settles. A bill may come a little early or late, so a
-    payment belongs to the due month it is nearest to; one before the first due month settles that one."""
+    payment belongs to the due month it is nearest to; one before the first due month settles that one.
+    """
     due, n = month_index(bill.due_month), bill.every_months
     return max(due, due + n * round((p - due) / n)) if n else due
 
@@ -94,7 +96,8 @@ def uncovered_cents(tx, start_day: int) -> int:
 
 def counted_parts(tx, start_day: int) -> list:
     """A payment as the totals count it: its effective parts, or for one that settles a set-aside only
-    the part that had not been set aside yet (in the payment's own category)."""
+    the part that had not been set aside yet (in the payment's own category).
+    """
     if tx.set_aside_id is None:
         return effective_parts(tx)
     rest = uncovered_cents(tx, start_day)
@@ -115,13 +118,23 @@ def view(db: Session, bill: SetAside, m: int, start_day: int) -> dict:
     payment = None
     if paid is not None:
         tx = paid[0]
-        payment = {"transaction_id": tx.id, "date": tx.date.isoformat(), "description": tx.description,
-                   "amount_cents": money.to_cents(tx.amount), "counted_cents": uncovered_cents(tx, start_day)}
+        payment = {
+            "transaction_id": tx.id,
+            "date": tx.date.isoformat(),
+            "description": tx.description,
+            "amount_cents": money.to_cents(tx.amount),
+            "counted_cents": uncovered_cents(tx, start_day),
+        }
     return {
-        "id": bill.id, "name": bill.name, "amount_cents": money.to_cents(bill.amount),
+        "id": bill.id,
+        "name": bill.name,
+        "amount_cents": money.to_cents(bill.amount),
         "start_month": index_label(month_index(bill.start_month)),
         "due_month": index_label(cycle[1] if cycle else month_index(bill.due_month)),
-        "every_months": bill.every_months, "monthly_cents": share, "saved_cents": saved, "payment": payment,
+        "every_months": bill.every_months,
+        "monthly_cents": share,
+        "saved_cents": saved,
+        "payment": payment,
         "over": cycle is None,
     }
 

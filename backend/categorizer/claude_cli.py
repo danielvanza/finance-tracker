@@ -5,13 +5,19 @@ On when CLAUDE_CLI_HOME is set (a private folder for the sandbox's home). The sa
 same one the chat runs on, so there is one sandbox in the app. Sorting runs it with no tools at all. The chat and
 sorting share the private home, and botkit lets one run use it at a time.
 """
+
+import functools
 import os
 import threading
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 from botkit import RunnerConfig
 from botkit.runners.base import RunnerFailure, RunRequest, ToolResult
 from botkit.runners.common import picture_type  # noqa: F401  (the chat's photo handler checks pictures with it)
+
+if TYPE_CHECKING:
+    from botkit.runners.claude_cli import ClaudeCliRunner
 
 CHAT_MODEL = os.getenv("CHAT_MODEL", "sonnet")
 CLAUDE_MODELS = ("sonnet", "opus", "haiku")
@@ -52,19 +58,20 @@ def runner_config() -> RunnerConfig:
     return config
 
 
-_runner = None
 _runner_guard = threading.Lock()
 
 
 def runner():
     """The sandboxed Claude login, built on first use."""
-    global _runner
     with _runner_guard:
-        if _runner is None:
-            from botkit.runners.claude_cli import ClaudeCliRunner
+        return _made_runner()
 
-            _runner = ClaudeCliRunner(runner_config())
-        return _runner
+
+@functools.cache
+def _made_runner() -> "ClaudeCliRunner":
+    from botkit.runners.claude_cli import ClaudeCliRunner
+
+    return ClaudeCliRunner(runner_config())
 
 
 def _no_tools(name: str, _args: dict) -> ToolResult:

@@ -30,8 +30,13 @@ export default function AddHost({ open, onClose }: { open: boolean; onClose: () 
     if (!open) return
     before.current = null
     opener.current = document.activeElement
-    qc.fetchQuery(LIST).then(rows => { before.current = new Set(rows.map(r => r.id)) }).catch(() => {})
-    requestAnimationFrame(() => document.getElementById('add-tx-description')?.focus())
+    qc.fetchQuery(LIST).then(
+      (rows) => {
+        before.current = new Set(rows.map((r) => r.id))
+      },
+      () => {},
+    )
+    requestAnimationFrame(() => document.querySelector<HTMLElement>('#add-tx-description')?.focus())
     return () => {
       if (opener.current instanceof HTMLElement && document.contains(opener.current)) opener.current.focus()
     }
@@ -58,10 +63,10 @@ export default function AddHost({ open, onClose }: { open: boolean; onClose: () 
     const known = before.current
     const rows = await qc.fetchQuery(LIST).catch(() => null)
     qc.invalidateQueries({ queryKey: ['transactions'] })
-    const added = known && rows ? rows.filter(r => !known.has(r.id)) : []
+    const added = known && rows ? rows.filter((r) => !known.has(r.id)) : []
     // "Save and add another" keeps the form open: the next save is told apart from this one.
-    if (rows) before.current = new Set(rows.map(r => r.id))
-    setNote(prev => ({ text: said(added), n: (prev?.n ?? 0) + 1 }))
+    if (rows) before.current = new Set(rows.map((r) => r.id))
+    setNote((prev) => ({ text: said(added), n: (prev?.n ?? 0) + 1 }))
   }
 
   return (

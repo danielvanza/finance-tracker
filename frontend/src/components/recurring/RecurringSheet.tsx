@@ -17,18 +17,25 @@ const daysBetween = (from: string, to: string) => Math.round(dayNumber(to) - day
 const addDays = (iso: string, n: number) => new Date((dayNumber(iso) + n) * 86_400_000).toISOString().slice(0, 10)
 
 const list = (names: string[]) =>
-  names.length < 2 ? names.join('') : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`
+  names.length < 2 ? names.join('') : `${names.slice(0, -1).join(', ')} and ${names.at(-1)}`
 
 /** When the next payment comes, in the words of the day it is today. */
 function dueWhen(item: RecurringItem, today: string) {
   const next = item.next_date!
   const away = daysBetween(today, next)
   if (away < 0) return `Was due ${dayLabel(next)}`
-  const in_ = away === 0 ? 'today' : away === 1 ? 'tomorrow' : `in ${away} days`
-  return `${dayLabel(next)} · ${in_}`
+  const when = away === 0 ? 'today' : away === 1 ? 'tomorrow' : `in ${away} days`
+  return `${dayLabel(next)} · ${when}`
 }
 
-function Row({ item, kind, data, open, onToggle, onCount }: {
+function Row({
+  item,
+  kind,
+  data,
+  open,
+  onToggle,
+  onCount,
+}: {
   item: RecurringItem
   kind: 'due' | 'expected' | 'paid' | 'stopped' | 'ignored'
   data: Recurring
@@ -37,7 +44,7 @@ function Row({ item, kind, data, open, onToggle, onCount }: {
   /** Leave this payment out of the fixed bills, or count it again. */
   onCount: (item: RecurringItem, counted: boolean) => void
 }) {
-  const id = `rc-hist-${item.key.replace(/\W+/g, '-')}`
+  const id = `rc-hist-${item.key.replaceAll(/\W+/g, '-')}`
   const more = item.remaining > 1 ? ` · ${item.remaining} to go` : ''
   const rise = item.price_change ? item.price_change.to_cents - item.price_change.from_cents : 0
   const lastPaid = item.last_date ? `Last paid ${dayLabel(item.last_date)}` : 'Added by hand'
@@ -56,7 +63,12 @@ function Row({ item, kind, data, open, onToggle, onCount }: {
         <span className="rc-when">
           {kind === 'due' && `${dueWhen(item, data.today)} · ${item.cadence}${more}${added}`}
           {kind === 'expected' && `Expected ${dayLabel(item.next_date!)} · ${item.cadence}${more}${added}`}
-          {kind === 'paid' && <><Check className="rc-tick" size={14} strokeWidth={2.4} aria-hidden="true" />Paid {item.last_date && dayLabel(item.last_date)}</>}
+          {kind === 'paid' && (
+            <>
+              <Check className="rc-tick" size={14} strokeWidth={2.4} aria-hidden="true" />
+              Paid {item.last_date && dayLabel(item.last_date)}
+            </>
+          )}
           {kind === 'stopped' && lastPaid}
           {kind === 'ignored' && `${lastPaid} · ${item.cadence} · not counted`}
           {rise > 0 && <span className="rc-flag">Up {formatCents(rise)}</span>}
@@ -65,8 +77,11 @@ function Row({ item, kind, data, open, onToggle, onCount }: {
       {open && (
         <div className="well rc-hist" id={id} role="region" aria-label={`Last payments, ${item.name}`}>
           <dl>
-            {item.history.map(h => (
-              <div key={h.date}><dt>{dayLabel(h.date)}</dt><dd>{formatCents(h.amount_cents)}</dd></div>
+            {item.history.map((h) => (
+              <div key={h.date}>
+                <dt>{dayLabel(h.date)}</dt>
+                <dd>{formatCents(h.amount_cents)}</dd>
+              </div>
             ))}
           </dl>
           {kind !== 'stopped' && (
@@ -84,14 +99,17 @@ function Row({ item, kind, data, open, onToggle, onCount }: {
 function lead(data: Recurring, due: RecurringItem[], expected: RecurringItem[]) {
   const end = dayLabel(data.end_date)
   if (data.status === 'none') {
-    return { head: 'Nothing repeating yet', sub: 'A payment shows up here once the same one has come in three times, on a regular day.' }
+    return {
+      head: 'Nothing repeating yet',
+      sub: 'A payment shows up here once the same one has come in three times, on a regular day.',
+    }
   }
   if (data.status === 'gap') {
     return {
       head: "Can't tell yet",
       sub: data.data_through
         ? `Bank files stop on ${dayLabel(data.data_through)}, so payments since then can't be matched. These are expected.`
-        : "There are no bank files to match payments against, so these are expected.",
+        : 'There are no bank files to match payments against, so these are expected.',
     }
   }
   const comingDue = due.reduce((n, i) => n + i.remaining, 0)
@@ -99,9 +117,11 @@ function lead(data: Recurring, due: RecurringItem[], expected: RecurringItem[]) 
   if (comingDue > 0) {
     return {
       head: `${formatEuros(data.due_cents)} still to pay`,
-      sub: `${sentence(plural(comingDue, 'payment', 'payments'))} before ${end}. ` + (comingExpected > 0
-        ? `${sentence(words(comingExpected))} more expected, as a bank file stops short of the date.`
-        : 'Everything else this month is already paid.'),
+      sub:
+        `${sentence(plural(comingDue, 'payment', 'payments'))} before ${end}. ` +
+        (comingExpected > 0
+          ? `${sentence(words(comingExpected))} more expected, as a bank file stops short of the date.`
+          : 'Everything else this month is already paid.'),
     }
   }
   if (comingExpected > 0) {
@@ -114,15 +134,22 @@ function lead(data: Recurring, due: RecurringItem[], expected: RecurringItem[]) 
 function nextMonth(data: Recurring) {
   const edge = addDays(data.end_date, 7)
   const soon = data.items
-    .filter(i => (i.state === 'paid' || i.state === 'later') && i.next_date && i.next_date > data.end_date && i.next_date <= edge)
+    .filter(
+      (i) =>
+        (i.state === 'paid' || i.state === 'later') &&
+        i.next_date &&
+        i.next_date > data.end_date &&
+        i.next_date <= edge,
+    )
     .sort((a, b) => a.next_date!.localeCompare(b.next_date!))
   if (soon.length === 0) return null
   const first = soon[0].next_date!
-  const last = soon[soon.length - 1].next_date!
+  const last = (soon.at(-1) ?? soon[0]).next_date!
   const span = daysBetween(first, last) + 1
   const total = soon.reduce((sum, i) => sum + i.amount_cents, 0)
-  return `From ${dayLabel(addDays(data.end_date, 1))}: ${list(soon.map(i => i.name))}, ${formatEuros(total)} ${
-    span > 1 ? `in ${words(span)} days` : `on ${dayLabel(first)}`}.`
+  return `From ${dayLabel(addDays(data.end_date, 1))}: ${list(soon.map((i) => i.name))}, ${formatEuros(total)} ${
+    span > 1 ? `in ${words(span)} days` : `on ${dayLabel(first)}`
+  }.`
 }
 
 const FOCUSABLE = 'button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])'
@@ -131,7 +158,7 @@ const FOCUSABLE = 'button, [href], input, select, textarea, [tabindex]:not([tabi
 export default function RecurringSheet({ data, onClose }: { data: Recurring; onClose: () => void }) {
   const [openKey, setOpenKey] = useState<string | null>(null)
   const sheet = useRef<HTMLElement>(null)
-  const toggle = (key: string) => setOpenKey(k => (k === key ? null : key))
+  const toggle = (key: string) => setOpenKey((k) => (k === key ? null : key))
   const qc = useQueryClient()
   const count = async (item: RecurringItem, counted: boolean) => {
     await (counted ? api.countBillAgain(item.key) : api.ignoreBill(item.key))
@@ -142,19 +169,28 @@ export default function RecurringSheet({ data, onClose }: { data: Recurring; onC
   useEffect(() => {
     sheet.current?.querySelector<HTMLElement>('.tx-close')?.focus()
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') { e.preventDefault(); onClose(); return }
+      if (e.key === 'Escape') {
+        e.preventDefault()
+        onClose()
+        return
+      }
       if (e.key !== 'Tab' || !sheet.current) return
       const stops = [...sheet.current.querySelectorAll<HTMLElement>(FOCUSABLE)]
       const first = stops[0]
-      const last = stops[stops.length - 1]
-      if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus() }
-      else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus() }
+      const last = stops.at(-1)
+      if (e.shiftKey && document.activeElement === first) {
+        e.preventDefault()
+        last?.focus()
+      } else if (!e.shiftKey && document.activeElement === last) {
+        e.preventDefault()
+        first.focus()
+      }
     }
     document.addEventListener('keydown', onKey)
     return () => document.removeEventListener('keydown', onKey)
   }, [onClose])
 
-  const of = (state: RecurringItem['state']) => data.items.filter(i => i.state === state)
+  const of = (state: RecurringItem['state']) => data.items.filter((i) => i.state === state)
   const due = of('due')
   const expected = of('expected')
   const paid = of('paid')
@@ -167,8 +203,16 @@ export default function RecurringSheet({ data, onClose }: { data: Recurring; onC
       <div className="rc-group">
         <h3 className="lab">{title}</h3>
         <ul className="rc-list">
-          {items.map(item => (
-            <Row key={item.key} item={item} kind={kind} data={data} open={openKey === item.key} onToggle={() => toggle(item.key)} onCount={count} />
+          {items.map((item) => (
+            <Row
+              key={item.key}
+              item={item}
+              kind={kind}
+              data={data}
+              open={openKey === item.key}
+              onToggle={() => toggle(item.key)}
+              onCount={count}
+            />
           ))}
         </ul>
       </div>
@@ -182,7 +226,7 @@ export default function RecurringSheet({ data, onClose }: { data: Recurring; onC
         role="dialog"
         aria-modal="true"
         aria-label="Recurring payments"
-        onClick={e => e.stopPropagation()}
+        onClick={(e) => e.stopPropagation()}
       >
         <div className="tx-sheet-head">
           <h2>Recurring payments</h2>
@@ -194,7 +238,11 @@ export default function RecurringSheet({ data, onClose }: { data: Recurring; onC
         <p className="rc-sub">{sub}</p>
         {group('Still to pay', due, 'due')}
         {group('Expected', expected, 'expected')}
-        {group(data.status === 'gap' && data.data_through ? `Paid up to ${dayLabel(data.data_through)}` : 'Paid this month', paid, 'paid')}
+        {group(
+          data.status === 'gap' && data.data_through ? `Paid up to ${dayLabel(data.data_through)}` : 'Paid this month',
+          paid,
+          'paid',
+        )}
         {later && <p className="rc-next">{later}</p>}
         {group('Stopped?', stopped, 'stopped')}
         {group('Not counted as fixed bills', of('ignored'), 'ignored')}

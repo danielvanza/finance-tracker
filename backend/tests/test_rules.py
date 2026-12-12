@@ -1,9 +1,11 @@
 import pytest
 from fastapi.testclient import TestClient
+
 from db import get_db
 from main import app
-from seed import run_seed
 from models import Category
+from seed import run_seed
+
 
 @pytest.fixture
 def client(db):
@@ -12,11 +14,13 @@ def client(db):
     yield TestClient(app)
     app.dependency_overrides.clear()
 
+
 def test_create_rule(client, db):
     cat = db.query(Category).first()
     r = client.post("/rules", json={"pattern": "ziggo", "category_id": cat.id})
     assert r.status_code == 200
     assert r.json()["pattern"] == "ziggo"
+
 
 def test_list_rules(client, db):
     cat = db.query(Category).first()
@@ -24,6 +28,7 @@ def test_list_rules(client, db):
     r = client.get("/rules")
     assert r.status_code == 200
     assert any(rule["pattern"] == "ziggo" for rule in r.json())
+
 
 def test_delete_rule(client, db):
     cat = db.query(Category).first()

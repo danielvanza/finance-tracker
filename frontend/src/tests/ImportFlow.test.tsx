@@ -7,7 +7,7 @@ import Import from '../pages/Import'
 import { api } from '../api'
 import type { ImportConfirmResponse, ImportPreviewRow, Pace } from '../types'
 
-vi.mock('../api', async importOriginal => {
+vi.mock('../api', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../api')>()
   return { ...actual, api: { ...actual.api, previewImport: vi.fn(), confirmImport: vi.fn(), getPace: vi.fn() } }
 })
@@ -15,25 +15,49 @@ vi.mock('../api', async importOriginal => {
 /** The pace as the Import page reads it: how far the ING data runs. */
 const pace = (last: string | null, extra: Partial<Pace> = {}): Pace =>
   ({
-    month: '2026-11', current_month: '2026-11', status: 'ok', today: '2026-11-09', to_review: 0,
-    newest_bank_date: last, last_import_by_bank: [{ source: 'ing', last_date: last }],
+    month: '2026-11',
+    current_month: '2026-11',
+    status: 'ok',
+    today: '2026-11-09',
+    to_review: 0,
+    newest_bank_date: last,
+    last_import_by_bank: [{ source: 'ing', last_date: last }],
     ...extra,
   }) as Pace
 
-const row = (date: string, amount_cents: number, description: string, duplicate: boolean): ImportPreviewRow =>
-  ({ date, amount_cents, description, source: 'ing', import_hash: description, duplicate })
+const row = (date: string, amount_cents: number, description: string, duplicate: boolean): ImportPreviewRow => ({
+  date,
+  amount_cents,
+  description,
+  source: 'ing',
+  import_hash: description,
+  duplicate,
+})
 
 const confirmed: ImportConfirmResponse = {
-  imported: 14, skipped_duplicates: 3, categorised_by_rule: 7, categorised_by_ai: 3, doubtful: 3, uncategorised: 1,
+  imported: 14,
+  skipped_duplicates: 3,
+  categorised_by_rule: 7,
+  categorised_by_ai: 3,
+  doubtful: 3,
+  uncategorised: 1,
 }
 
 const mount = () => {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
-  return render(<QueryClientProvider client={client}><MemoryRouter><Import /></MemoryRouter></QueryClientProvider>)
+  return render(
+    <QueryClientProvider client={client}>
+      <MemoryRouter>
+        <Import />
+      </MemoryRouter>
+    </QueryClientProvider>,
+  )
 }
 
 const pick = (content = 'x', name = 'f.csv') =>
-  fireEvent.change(screen.getByLabelText(/ING file/i), { target: { files: [new File([content], name, { type: 'text/csv' })] } })
+  fireEvent.change(screen.getByLabelText(/ING file/i), {
+    target: { files: [new File([content], name, { type: 'text/csv' })] },
+  })
 
 beforeEach(() => {
   vi.mocked(api.getPace).mockReset()
@@ -44,7 +68,11 @@ beforeEach(() => {
 describe('the preview', () => {
   const previewWith = async (rows: ImportPreviewRow[], content = 'x') => {
     vi.mocked(api.getPace).mockResolvedValue(pace('2026-11-08'))
-    vi.mocked(api.previewImport).mockResolvedValueOnce({ rows, total: rows.length, duplicates: rows.filter(r => r.duplicate).length })
+    vi.mocked(api.previewImport).mockResolvedValueOnce({
+      rows,
+      total: rows.length,
+      duplicates: rows.filter((r) => r.duplicate).length,
+    })
     const user = userEvent.setup()
     mount()
     await screen.findByText(/Bank data runs to/)
@@ -56,7 +84,9 @@ describe('the preview', () => {
   it('says how far the bank data runs, and that rows already in are skipped', async () => {
     vi.mocked(api.getPace).mockResolvedValue(pace('2026-11-08'))
     mount()
-    expect(await screen.findByText(/Bank data runs to/)).toHaveTextContent('Bank data runs to 8 Nov; rows already in are skipped.')
+    expect(await screen.findByText(/Bank data runs to/)).toHaveTextContent(
+      'Bank data runs to 8 Nov; rows already in are skipped.',
+    )
   })
 
   it('leads with what to do, puts new rows first and folds the ones already in', async () => {
@@ -72,14 +102,16 @@ describe('the preview', () => {
     expect(fold).not.toHaveAttribute('open')
     expect(within(fold).getByText('Spotify')).toBeInTheDocument()
     // Amounts never wrap after the minus.
-    expect(screen.getAllByText(/^-€|^\+€/).every(c => c.classList.contains('import-amount'))).toBe(true)
+    expect(screen.getAllByText(/^-€|^\+€/).every((c) => c.classList.contains('import-amount'))).toBe(true)
     expect(api.previewImport).toHaveBeenLastCalledWith(expect.any(File))
   })
 
   it('says so when everything is already in, and offers another file', async () => {
     await previewWith([row('2026-11-07', -1099, 'Spotify', true), row('2026-11-08', -500, 'Jumbo', true)])
     expect(await screen.findByRole('heading', { name: 'Nothing new in this file' })).toBeInTheDocument()
-    expect(screen.getByText(/All 2 rows are already in\. The file covers 7 – 8 Nov and ING already reaches 8 Nov\./)).toBeInTheDocument()
+    expect(
+      screen.getByText(/All 2 rows are already in\. The file covers 7 – 8 Nov and ING already reaches 8 Nov\./),
+    ).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Choose another file' })).toBeEnabled()
     expect(screen.queryByRole('button', { name: /^import/i })).not.toBeInTheDocument()
   })
@@ -87,7 +119,9 @@ describe('the preview', () => {
   it('says a file that is not an ING export is not one, and offers no other bank', async () => {
     await previewWith([], 'Type,Product,Started Date,Completed Date,Description,Amount\n')
     expect(await screen.findByRole('heading', { name: 'No ING rows in this file' })).toBeInTheDocument()
-    expect(await screen.findByText(/This does not look like an ING export\. Only ING files can be imported\./)).toBeInTheDocument()
+    expect(
+      await screen.findByText(/This does not look like an ING export\. Only ING files can be imported\./),
+    ).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: /Read it as/ })).not.toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Choose another file' })).toBeEnabled()
   })
@@ -102,7 +136,11 @@ describe('the preview', () => {
 describe('after an import', () => {
   const importOne = async (before: Pace, after: Pace, ok = confirmed) => {
     vi.mocked(api.getPace).mockResolvedValueOnce(before).mockResolvedValue(after)
-    vi.mocked(api.previewImport).mockResolvedValueOnce({ rows: [row('2026-11-09', -100, 'Etsy', false)], total: 1, duplicates: 0 })
+    vi.mocked(api.previewImport).mockResolvedValueOnce({
+      rows: [row('2026-11-09', -100, 'Etsy', false)],
+      total: 1,
+      duplicates: 0,
+    })
     vi.mocked(api.confirmImport).mockResolvedValueOnce(ok)
     const user = userEvent.setup()
     mount()
@@ -147,14 +185,22 @@ describe('picking up after a gap', () => {
     mount()
     expect(await screen.findByText('From 28 Oct')).toBeInTheDocument()
     const steps = within(screen.getByRole('list')).getAllByRole('listitem')
-    expect(steps.map(li => li.textContent)).toEqual(['1ING' + 'to 28 Oct', '2Review12 to look at', '3The monthwhere you stand'])
+    expect(steps.map((li) => li.textContent)).toEqual([
+      '1INGto 28 Oct',
+      '2Review12 to look at',
+      '3The monthwhere you stand',
+    ])
     expect(steps[0]).toHaveAttribute('aria-current', 'step')
   })
 
   it('moves on to the review once the file is in', async () => {
     const behind = pace('2026-10-28', { status: 'gap', to_review: 12 })
     vi.mocked(api.getPace).mockResolvedValue(behind)
-    vi.mocked(api.previewImport).mockResolvedValue({ rows: [row('2026-11-09', -100, 'Etsy', false)], total: 1, duplicates: 0 })
+    vi.mocked(api.previewImport).mockResolvedValue({
+      rows: [row('2026-11-09', -100, 'Etsy', false)],
+      total: 1,
+      duplicates: 0,
+    })
     vi.mocked(api.confirmImport).mockResolvedValue(confirmed)
     const user = userEvent.setup()
     mount()

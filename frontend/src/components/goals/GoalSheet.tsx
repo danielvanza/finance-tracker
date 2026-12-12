@@ -31,7 +31,9 @@ export default function GoalSheet({ goal, summary, categories, onSave, onRemove,
   const [busy, setBusy] = useState(false)
 
   const closeRef = useRef(onClose)
-  useEffect(() => { closeRef.current = onClose })
+  useEffect(() => {
+    closeRef.current = onClose
+  })
 
   // Escape closes; focus goes back to whatever opened the sheet.
   useEffect(() => {
@@ -60,25 +62,35 @@ export default function GoalSheet({ goal, summary, categories, onSave, onRemove,
     const startCents = start.trim() === '' ? 0 : parseToCents(start)
     if (!name.trim()) return setError('Give the goal a name')
     if (!categoryId) return setError('Pick the savings category it is saved into')
-    if (targetCents === null || targetCents <= 0 || targetCents > MAX_CENTS) return setError('Enter a target above zero')
-    if (startCents === null || startCents < 0 || startCents > MAX_CENTS) return setError('Enter what is already saved, or leave it empty')
+    if (targetCents === null || targetCents <= 0 || targetCents > MAX_CENTS)
+      return setError('Enter a target above zero')
+    if (startCents === null || startCents < 0 || startCents > MAX_CENTS)
+      return setError('Enter what is already saved, or leave it empty')
     if (by && !/^\d{4}-(0[1-9]|1[0-2])$/.test(by)) return setError('Enter the month as 2027-07, or leave it empty')
-    run(() => onSave({
-      name: name.trim(),
-      category_id: categoryId,
-      target_cents: targetCents,
-      start_cents: startCents,
-      by: by || null,
-      // A goal keeps its start while it stays in the same category; a new pot starts today.
-      ...(goal && goal.category_id === categoryId ? { started: goal.started } : {}),
-    }))
+    run(() =>
+      onSave({
+        name: name.trim(),
+        category_id: categoryId,
+        target_cents: targetCents,
+        start_cents: startCents,
+        by: by || null,
+        // A goal keeps its start while it stays in the same category; a new pot starts today.
+        ...(goal && goal.category_id === categoryId ? { started: goal.started } : {}),
+      }),
+    )
   }
 
   const title = goal ? goal.name : 'New goal'
 
   return (
     <div className="scrim" onClick={onClose}>
-      <div className="sheet" role="dialog" aria-modal="true" aria-label={goal ? 'Edit goal' : 'New goal'} onClick={e => e.stopPropagation()}>
+      <div
+        className="sheet"
+        role="dialog"
+        aria-modal="true"
+        aria-label={goal ? 'Edit goal' : 'New goal'}
+        onClick={(e) => e.stopPropagation()}
+      >
         <div className="tx-sheet-head">
           <h2>{title}</h2>
           <button type="button" className="tx-close" onClick={onClose} aria-label="Close">
@@ -93,51 +105,116 @@ export default function GoalSheet({ goal, summary, categories, onSave, onRemove,
           </p>
         )}
 
-        <form className="tx-form" onSubmit={e => { e.preventDefault(); save() }} noValidate>
+        <form
+          className="tx-form"
+          onSubmit={(e) => {
+            e.preventDefault()
+            save()
+          }}
+          noValidate
+        >
           <div className="form-row">
-            <label className="lab" htmlFor="goal-name">Name</label>
-            <input id="goal-name" className="field" value={name} maxLength={MAX_NAME} autoFocus={!goal}
-              onChange={e => setName(e.target.value)} />
+            <label className="lab" htmlFor="goal-name">
+              Name
+            </label>
+            <input
+              id="goal-name"
+              className="field"
+              value={name}
+              maxLength={MAX_NAME}
+              autoFocus={!goal}
+              onChange={(e) => setName(e.target.value)}
+            />
           </div>
           <div className="form-row">
             <div className="goal-labline">
-              <label className="lab" htmlFor="goal-category">Saved into</label>
-              <span className="goal-hint" id="goal-category-hint">one goal each</span>
+              <label className="lab" htmlFor="goal-category">
+                Saved into
+              </label>
+              <span className="goal-hint" id="goal-category-hint">
+                one goal each
+              </span>
             </div>
-            <select id="goal-category" aria-describedby="goal-category-hint" className="field" value={categoryId} onChange={e => setCategoryId(Number(e.target.value))}>
-              {categories.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
+            <select
+              id="goal-category"
+              aria-describedby="goal-category-hint"
+              className="field"
+              value={categoryId}
+              onChange={(e) => setCategoryId(Number(e.target.value))}
+            >
+              {categories.map((c) => (
+                <option key={c.id} value={c.id}>
+                  {c.name}
+                </option>
+              ))}
             </select>
           </div>
           <div className="tx-form-two">
             <div className="form-row">
-              <label className="lab" htmlFor="goal-target">Target (€)</label>
-              <input id="goal-target" className="field field-num" inputMode="decimal" value={target}
-                onChange={e => setTarget(e.target.value)} />
+              <label className="lab" htmlFor="goal-target">
+                Target (€)
+              </label>
+              <input
+                id="goal-target"
+                className="field field-num"
+                inputMode="decimal"
+                value={target}
+                onChange={(e) => setTarget(e.target.value)}
+              />
             </div>
             <div className="form-row">
-              <label className="lab" htmlFor="goal-by">By (optional)</label>
-              <input id="goal-by" className="field" type="month" placeholder="2027-07" value={by}
-                onChange={e => setBy(e.target.value)} />
+              <label className="lab" htmlFor="goal-by">
+                By (optional)
+              </label>
+              <input
+                id="goal-by"
+                className="field"
+                type="month"
+                placeholder="2027-07"
+                value={by}
+                onChange={(e) => setBy(e.target.value)}
+              />
             </div>
           </div>
           <div className="form-row">
             <div className="goal-labline">
-              <label className="lab" htmlFor="goal-start">Already saved (€)</label>
-              <span className="goal-hint" id="goal-start-hint">at the start</span>
+              <label className="lab" htmlFor="goal-start">
+                Already saved (€)
+              </label>
+              <span className="goal-hint" id="goal-start-hint">
+                at the start
+              </span>
             </div>
-            <input id="goal-start" aria-describedby="goal-start-hint" className="field field-num" inputMode="decimal" value={start} placeholder="0"
-              onChange={e => setStart(e.target.value)} />
+            <input
+              id="goal-start"
+              aria-describedby="goal-start-hint"
+              className="field field-num"
+              inputMode="decimal"
+              value={start}
+              placeholder="0"
+              onChange={(e) => setStart(e.target.value)}
+            />
           </div>
         </form>
 
-        {error && <p role="alert" className="tx-error">{error}</p>}
+        {error && (
+          <p role="alert" className="tx-error">
+            {error}
+          </p>
+        )}
 
         <div className="sheet-actions">
           {onRemove && (
-            <button type="button" className="btn btn-danger goal-remove" disabled={busy} onClick={() => run(onRemove)}>Remove</button>
+            <button type="button" className="btn btn-danger goal-remove" disabled={busy} onClick={() => run(onRemove)}>
+              Remove
+            </button>
           )}
-          <button type="button" className="btn" onClick={onClose}>Cancel</button>
-          <button type="button" className="btn btn-primary" disabled={busy} onClick={save}>{busy ? 'Saving…' : 'Save'}</button>
+          <button type="button" className="btn" onClick={onClose}>
+            Cancel
+          </button>
+          <button type="button" className="btn btn-primary" disabled={busy} onClick={save}>
+            {busy ? 'Saving…' : 'Save'}
+          </button>
         </div>
       </div>
     </div>

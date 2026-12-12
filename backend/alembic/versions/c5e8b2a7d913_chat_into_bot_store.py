@@ -17,9 +17,10 @@ Downgrade puts back the two (empty) tables; what was said stays in the bot store
 Revision ID: c5e8b2a7d913
 Revises: a6d1e4f8c203
 """
+
 import json
 import os
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 import sqlalchemy as sa
 from alembic import op
@@ -37,13 +38,13 @@ CARD_STATUS = {"pending": "open"}
 def _iso(value) -> str:
     """An old naive-UTC timestamp as the kit writes times: ISO 8601, UTC, milliseconds, Z."""
     if value is None:
-        moment = datetime.now(timezone.utc)
+        moment = datetime.now(UTC)
     elif isinstance(value, datetime):
-        moment = value if value.tzinfo else value.replace(tzinfo=timezone.utc)
+        moment = value if value.tzinfo else value.replace(tzinfo=UTC)
     else:
-        moment = datetime.fromisoformat(str(value).replace("Z", "+00:00"))
-        moment = moment if moment.tzinfo else moment.replace(tzinfo=timezone.utc)
-    return moment.astimezone(timezone.utc).isoformat(timespec="milliseconds").replace("+00:00", "Z")
+        moment = datetime.fromisoformat(str(value))
+        moment = moment if moment.tzinfo else moment.replace(tzinfo=UTC)
+    return moment.astimezone(UTC).isoformat(timespec="milliseconds").replace("+00:00", "Z")
 
 
 def _json(value):
@@ -72,8 +73,11 @@ def _message_payload(row, payload: dict) -> tuple[dict, list]:
     kind = row.kind
     if kind == "clarify":
         payload["options"] = [
-            {"id": o["id"], "label": o.get("description", ""),
-             "detail": f"{o.get('date_label', '')} · {o.get('amount_label', '')}"}
+            {
+                "id": o["id"],
+                "label": o.get("description", ""),
+                "detail": f"{o.get('date_label', '')} · {o.get('amount_label', '')}",
+            }
             for o in payload.get("options") or []
         ]
     elif kind == "question":
@@ -114,14 +118,18 @@ def _copy(bind) -> None:
     from botkit.changes import version_of
     from botkit.store import Store
 
-    messages = bind.execute(sa.text(
-        "SELECT id, channel, role, kind, text, status, reply_to, payload, file_content, delivered_ids, created_at"
-        " FROM chat_messages ORDER BY id"
-    )).fetchall()
-    proposals = bind.execute(sa.text(
-        "SELECT id, channel, message_id, op, args, summary, note, preview, status, result, error FROM chat_proposals"
-        " ORDER BY id"
-    )).fetchall()
+    messages = bind.execute(
+        sa.text(
+            "SELECT id, channel, role, kind, text, status, reply_to, payload, file_content, delivered_ids, created_at"
+            " FROM chat_messages ORDER BY id"
+        )
+    ).fetchall()
+    proposals = bind.execute(
+        sa.text(
+            "SELECT id, channel, message_id, op, args, summary, note, preview, status, result, error FROM chat_proposals"
+            " ORDER BY id"
+        )
+    ).fetchall()
     newest = max((m.id for m in messages), default=0)
     path = _store_path(bind)
     store = Store(path)  # creates the kit's schema; no worker runs here
@@ -137,8 +145,9 @@ def _copy(bind) -> None:
                 )
             return
         if kit.execute("SELECT COUNT(*) FROM bot_messages").fetchone()[0]:
-            raise RuntimeError(f"{path} already holds chat messages, so the old chat was not copied into it. "
-                               "Nothing was dropped.")
+            raise RuntimeError(
+                f"{path} already holds chat messages, so the old chat was not copied into it. Nothing was dropped."
+            )
         current: dict[str, int] = {}  # channel -> its conversation being filled
         conversation_of: dict[int, int] = {}
         payloads: dict[int, dict] = {}
@@ -147,7 +156,8 @@ def _copy(bind) -> None:
         def start(channel: str, at: str) -> int:
             cursor = kit.execute(
                 "INSERT INTO bot_conversations (channel, runner, model, created_at) VALUES (?, ?, ?, ?)",
-                (channel, runner, model, at))
+                (channel, runner, model, at),
+            )
             current[channel] = cursor.lastrowid
             return cursor.lastrowid
 
@@ -159,9 +169,21 @@ def _copy(bind) -> None:
             kit.execute(
                 "INSERT INTO bot_messages (id, conversation_id, channel, role, kind, text, status, reply_to, payload,"
                 " steps, delivered, attachment, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-                (row.id, conversation, row.channel, row.role, _kind(row, payload), row.text or "",
-                 row.status or "done", row.reply_to, _dumps(payload), _dumps(steps),
-                 _dumps(_json(row.delivered_ids)) if row.delivered_ids is not None else None, row.file_content, at),
+                (
+                    row.id,
+                    conversation,
+                    row.channel,
+                    row.role,
+                    _kind(row, payload),
+                    row.text or "",
+                    row.status or "done",
+                    row.reply_to,
+                    _dumps(payload),
+                    _dumps(steps),
+                    _dumps(_json(row.delivered_ids)) if row.delivered_ids is not None else None,
+                    row.file_content,
+                    at,
+                ),
             )
             if row.kind == "new_chat":  # the marker closes its conversation; what follows starts the next one
                 start(row.channel, at)
@@ -174,9 +196,23 @@ def _copy(bind) -> None:
                 "INSERT INTO bot_cards (id, message_id, conversation_id, channel, kind, summary, note, args, preview,"
                 " version, status, result, error, created_at, settled_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?,"
                 " ?, ?, ?)",
-                (row.id, row.message_id, conversation_of[row.message_id], row.channel, row.op, row.summary, row.note,
-                 _dumps(_json(row.args)), _dumps(preview), version_of(preview), status,
-                 _dumps(result) if result is not None else None, row.error, at, None if status == "open" else at),
+                (
+                    row.id,
+                    row.message_id,
+                    conversation_of[row.message_id],
+                    row.channel,
+                    row.op,
+                    row.summary,
+                    row.note,
+                    _dumps(_json(row.args)),
+                    _dumps(preview),
+                    version_of(preview),
+                    status,
+                    _dumps(result) if result is not None else None,
+                    row.error,
+                    at,
+                    None if status == "open" else at,
+                ),
             )
         for message_id, payload in payloads.items():  # a remembered shop now lives on the card's message
             if payload.get("remembered"):
@@ -185,12 +221,25 @@ def _copy(bind) -> None:
         copied = kit.execute("SELECT COUNT(*) FROM bot_messages").fetchone()[0]
         cards = kit.execute("SELECT COUNT(*) FROM bot_cards").fetchone()[0]
         if copied != len(messages) or cards != len(proposals):
-            raise RuntimeError(f"the copy came out at {copied} messages and {cards} cards, not {len(messages)} and "
-                               f"{len(proposals)}. Nothing was dropped.")
-        kit.execute("INSERT INTO bot_meta (key, value) VALUES (?, ?)", (MARK, _dumps({
-            "messages": len(messages), "cards": len(proposals), "newest_message_id": newest,
-            "at": _iso(None), "from": str(bind.engine.url.database),
-        })))
+            raise RuntimeError(
+                f"the copy came out at {copied} messages and {cards} cards, not {len(messages)} and "
+                f"{len(proposals)}. Nothing was dropped."
+            )
+        kit.execute(
+            "INSERT INTO bot_meta (key, value) VALUES (?, ?)",
+            (
+                MARK,
+                _dumps(
+                    {
+                        "messages": len(messages),
+                        "cards": len(proposals),
+                        "newest_message_id": newest,
+                        "at": _iso(None),
+                        "from": str(bind.engine.url.database),
+                    }
+                ),
+            ),
+        )
 
 
 def upgrade() -> None:

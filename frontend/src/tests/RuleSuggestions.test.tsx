@@ -6,9 +6,26 @@ import { descriptionKey, findSuggestions } from '../pages/ruleSuggestions'
 import Rules from '../pages/Rules'
 import type { Rule, Transaction } from '../types'
 
-const tx = (id: number, description: string, category_id: number | null, over: Partial<Transaction> = {}): Transaction => ({
-  id, date: '2026-11-01', description, amount_cents: -1000, source: 'ing', category_id, category_name: null,
-  confirmed: true, categorised_by: 'manual', ai_confidence: null, is_refund: false, set_aside_id: null, set_aside_name: null, splits: [],
+const tx = (
+  id: number,
+  description: string,
+  category_id: number | null,
+  over: Partial<Transaction> = {},
+): Transaction => ({
+  id,
+  date: '2026-11-01',
+  description,
+  amount_cents: -1000,
+  source: 'ing',
+  category_id,
+  category_name: null,
+  confirmed: true,
+  categorised_by: 'manual',
+  ai_confidence: null,
+  is_refund: false,
+  set_aside_id: null,
+  set_aside_name: null,
+  splits: [],
   ...over,
 })
 const many = (desc: string, cat: number, n: number, start = 1) =>
@@ -26,10 +43,12 @@ describe('findSuggestions', () => {
   const none = new Set<string>()
   it('needs three manual choices in one category', () => {
     expect(findSuggestions(many('Bakker', 3, 2), [], [], none)).toEqual([])
-    expect(findSuggestions(many('Bakker', 3, 3), [], [], none)).toMatchObject([{ pattern: 'bakker', categoryId: 3, count: 3 }])
+    expect(findSuggestions(many('Bakker', 3, 3), [], [], none)).toMatchObject([
+      { pattern: 'bakker', categoryId: 3, count: 3 },
+    ])
   })
   it('ignores rule and AI categorised rows', () => {
-    const rows = many('Bakker', 3, 3).map(t => ({ ...t, categorised_by: 'rule' as const }))
+    const rows = many('Bakker', 3, 3).map((t) => ({ ...t, categorised_by: 'rule' as const }))
     expect(findSuggestions(rows, [], [], none)).toEqual([])
   })
   it('skips a description chosen for two categories, covered by a rule, or dismissed', () => {
@@ -43,7 +62,7 @@ describe('findSuggestions', () => {
     const rows = [...many('aaa', 1, 3), ...many('bbb', 1, 5, 10), ...many('ccc', 1, 4, 20), ...many('ddd', 1, 6, 30)]
     const review = [tx(99, 'DDD 12', null, { confirmed: false })]
     const out = findSuggestions(rows, review, [], none)
-    expect(out.map(s => s.pattern)).toEqual(['ddd', 'bbb', 'ccc'])
+    expect(out.map((s) => s.pattern)).toEqual(['ddd', 'bbb', 'ccc'])
     expect(out[0].inReview).toBe(1)
   })
 })
@@ -55,7 +74,7 @@ const mockApi = vi.hoisted(() => ({
   getCategories: vi.fn(() => Promise.resolve([{ id: 3, name: 'Food', type: 'needs', sort_order: 1 }])),
   deleteRule: vi.fn(() => Promise.resolve({})),
 }))
-vi.mock('../api', async importOriginal => ({ ...(await importOriginal<typeof import('../api')>()), api: mockApi }))
+vi.mock('../api', async (importOriginal) => ({ ...(await importOriginal<typeof import('../api')>()), api: mockApi }))
 
 function wrap(ui: React.ReactElement) {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })
@@ -67,7 +86,8 @@ describe('RuleSuggestions', () => {
     vi.clearAllMocks()
     localStorage.clear()
     mockApi.getTransactions.mockImplementation((p: Record<string, string>) =>
-      Promise.resolve(p.confirmed === 'true' ? many('Bakker', 3, 4) : []))
+      Promise.resolve(p.confirmed === 'true' ? many('Bakker', 3, 4) : []),
+    )
   })
 
   it('offers a rule, adds it, and can be dismissed', async () => {
@@ -93,7 +113,9 @@ describe('RuleSuggestions', () => {
 describe('Rules', () => {
   it('deletes a rule from a named icon button', async () => {
     mockApi.getTransactions.mockImplementation(() => Promise.resolve([]))
-    mockApi.getRules.mockImplementation(() => Promise.resolve([{ id: 7, pattern: 'jumbo', category_id: 3, category_name: 'Food' }] as never))
+    mockApi.getRules.mockImplementation(() =>
+      Promise.resolve([{ id: 7, pattern: 'jumbo', category_id: 3, category_name: 'Food' }] as never),
+    )
     wrap(<Rules />)
     fireEvent.click(await screen.findByRole('button', { name: 'Delete jumbo' }))
     await waitFor(() => expect(mockApi.deleteRule).toHaveBeenCalledWith(7))

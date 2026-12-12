@@ -7,7 +7,12 @@ import MonthStarts from '../components/MonthStarts'
 
 export default function Settings() {
   const queryClient = useQueryClient()
-  const { data: settings, isLoading, isError, error } = useQuery({
+  const {
+    data: settings,
+    isLoading,
+    isError,
+    error,
+  } = useQuery({
     queryKey: ['settings'],
     queryFn: api.getSettings,
   })
@@ -65,11 +70,16 @@ export default function Settings() {
 
       {settings && (
         <div className="panel setup-panel">
-          <p className="setup-note">The day the salary arrives; each financial month starts here. Between 1 and 28. Changing it redefines every past financial month too.</p>
+          <p className="setup-note">
+            The day the salary arrives; each financial month starts here. Between 1 and 28. Changing it redefines every
+            past financial month too.
+          </p>
 
           <div className="setup-start">
             <div className="form-row setup-start-day">
-              <label className="lab" htmlFor="start-day">Day</label>
+              <label className="lab" htmlFor="start-day">
+                Day
+              </label>
               <input
                 id="start-day"
                 className="field field-num"
@@ -77,17 +87,22 @@ export default function Settings() {
                 min={1}
                 max={28}
                 value={startDay}
-                onChange={e => setStartDay(e.target.value)}
+                onChange={(e) => setStartDay(e.target.value)}
               />
             </div>
             <button type="button" className="btn" onClick={handleSave} disabled={mutation.isPending}>
               {mutation.isPending ? 'Saving…' : 'Save'}
             </button>
             {saved && <span className="setup-saved">Saved</span>}
-            {saveError && <span role="alert" className="setup-error">{saveError}</span>}
+            {saveError && (
+              <span role="alert" className="setup-error">
+                {saveError}
+              </span>
+            )}
             {exampleText && (
               <p className="setup-example">
-                Example period for {now.toLocaleString('en', { month: 'long', year: 'numeric' })}: <strong className="num">{exampleText}</strong>
+                Example period for {now.toLocaleString('en', { month: 'long', year: 'numeric' })}:{' '}
+                <strong className="num">{exampleText}</strong>
               </p>
             )}
           </div>

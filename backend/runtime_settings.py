@@ -4,6 +4,7 @@ Each is a row in the settings table that wins when set; the environment gives th
 and from background threads, so the rows come through a short cache with a session of their own, and a database
 that cannot be read never breaks the caller: it gets the default.
 """
+
 import os
 import threading
 import time
@@ -14,31 +15,30 @@ KEYS = ("nudges", "quiet_hours", "sort_model")
 DEFAULT_QUIET_HOURS = "21-9"
 
 _lock = threading.Lock()
-_cache: tuple[float, dict[str, str]] | None = None
+_cache: dict[str, tuple[float, dict[str, str]]] = {}
 
 
 def forget() -> None:
     """Read the rows again on the next question (a setting just changed)."""
-    global _cache
     with _lock:
-        _cache = None
+        _cache.clear()
 
 
 def _rows() -> dict[str, str]:
-    global _cache
     with _lock:
-        if _cache is not None and _cache[0] > time.monotonic():
-            return _cache[1]
+        cached = _cache.get("rows")
+        if cached is not None and cached[0] > time.monotonic():
+            return cached[1]
         try:
             from db import SessionLocal
             from models import Setting
 
             with SessionLocal() as db:
                 found = {s.key: s.value for s in db.query(Setting).filter(Setting.key.in_(KEYS)).all()}
-            _cache = (time.monotonic() + CACHE_SECONDS, found)
+            _cache["rows"] = (time.monotonic() + CACHE_SECONDS, found)
         except Exception:
             found = {}
-            _cache = (time.monotonic() + FAILED_CACHE_SECONDS, found)
+            _cache["rows"] = (time.monotonic() + FAILED_CACHE_SECONDS, found)
         return found
 
 
@@ -58,7 +58,7 @@ def nudges_on() -> bool:
 
 
 def parse_quiet_hours(value: str) -> tuple[int, int] | None:
-    """"21-9" as (21, 9): whole hours 0-23, from and until different. None if it is not that."""
+    """Read "21-9" as (21, 9): whole hours 0-23, from and until different. None if it is not that."""
     parts = value.strip().split("-")
     if len(parts) != 2 or not all(p.isdigit() and len(p) <= 2 for p in parts):
         return None

@@ -14,9 +14,10 @@ A row never claims more than the bank files can show: when the files stop short 
 due by then is "expected", not missing, and a payment is only "stopped" once the files reach well past
 the date it should have come.
 """
+
 import calendar
 import re
-from datetime import date, datetime, timedelta
+from datetime import date, timedelta
 from statistics import median_low
 
 from fastapi import APIRouter, Depends, HTTPException, Query
@@ -27,7 +28,7 @@ import clock
 import money
 import spend_service
 from db import get_db
-from financial_month import label_month_for_date
+from financial_month import label_month_for_date, parse_month
 from models import AddedBill, BillChange, Category, IgnoredBill, Transaction, TransactionSource
 
 router = APIRouter(prefix="/recurring", tags=["recurring"])
@@ -158,10 +159,9 @@ def _parse_month(db: Session, month: str | None, today: date) -> tuple[int, int]
     if month is None:
         return label_month_for_date(today, spend_service.get_start_day(db))
     try:
-        parsed = datetime.strptime(month, "%Y-%m")
+        return parse_month(month)
     except ValueError:
-        raise HTTPException(status_code=422, detail="month must be in YYYY-MM format")
-    return parsed.year, parsed.month
+        raise HTTPException(status_code=422, detail="month must be in YYYY-MM format") from None
 
 
 @router.get("")
@@ -206,8 +206,12 @@ def _scan(month: str | None, db: Session, income: bool) -> dict:
         category = tx.category
         kinds = ("income",) if income else ("needs", "wants", "savings")
         if (
-            (tx.amount <= 0 if income else tx.amount >= 0) or tx.is_refund or tx.splits
-            or tx.set_aside_id is not None or category is None or category.type.value not in kinds
+            (tx.amount <= 0 if income else tx.amount >= 0)
+            or tx.is_refund
+            or tx.splits
+            or tx.set_aside_id is not None
+            or category is None
+            or category.type.value not in kinds
         ):
             continue
         if any(_pays(bill, tx) for bill in added):
@@ -245,10 +249,7 @@ def _scan(month: str | None, db: Session, income: bool) -> dict:
             "state": None,
             "remaining": 0,
             "price_change": price_change,
-            "history": [
-                {"date": t.date.isoformat(), "amount_cents": _cents(t, income)}
-                for t in reversed(run[-4:])
-            ],
+            "history": [{"date": t.date.isoformat(), "amount_cents": _cents(t, income)} for t in reversed(run[-4:])],
         }
         nxt = _step(last.date, cadence)
         change = changes.get(key)
@@ -259,7 +260,11 @@ def _scan(month: str | None, db: Session, income: bool) -> dict:
         if day:
             item["day"] = day
             nxt = _moved_to(nxt, last.date, day)
-        step = (lambda d: _months_on(d, cadence[2], day)) if day else (lambda d: _step(d, cadence))
+        step = (
+            (lambda d, cadence=cadence, day=day: _months_on(d, cadence[2], day))
+            if day
+            else (lambda d, cadence=cadence: _step(d, cadence))
+        )
         if key in ignored:
             item["state"] = "ignored"
             item["price_change"] = None
@@ -278,9 +283,7 @@ def _scan(month: str | None, db: Session, income: bool) -> dict:
         else:
             # Files that reach the date and show nothing: due. Files that stop short of it: expected.
             item["state"] = (
-                "due" if reach is not None and nxt <= reach
-                else "expected" if behind or nxt <= asof
-                else "due"
+                "due" if reach is not None and nxt <= reach else "expected" if behind or nxt <= asof else "due"
             )
             remaining, when = 0, nxt
             while when <= end:
@@ -325,10 +328,12 @@ def _added_dates(bill: AddedBill, until: date) -> list[date]:
     return dates
 
 
-def _added_item(bill: AddedBill, rows: list[Transaction], start: date, end: date, asof: date,
-                latest: date | None, behind: bool) -> dict:
+def _added_item(
+    bill: AddedBill, rows: list[Transaction], start: date, end: date, asof: date, latest: date | None, behind: bool
+) -> dict:
     """A bill added by hand, as the scan shows a found one. A due date is settled by a confirmed outgoing
-    payment whose description contains `matches`, within SETTLE_DAYS of it; each payment settles one date."""
+    payment whose description contains `matches`, within SETTLE_DAYS of it; each payment settles one date.
+    """
     paid = [tx for tx in rows if tx.confirmed and _pays(bill, tx)]
     dates = _added_dates(bill, _add_months(max(end, bill.starts), bill.every_months + 1))
     unused = list(paid)
@@ -365,9 +370,11 @@ def _added_item(bill: AddedBill, rows: list[Transaction], start: date, end: date
     if unsettled:
         first = unsettled[0]
         item.update(
-            next_date=first.isoformat(), remaining=len(unsettled),
-            state=("due" if latest is not None and first <= latest
-                   else "expected" if behind or first <= asof else "due"),
+            next_date=first.isoformat(),
+            remaining=len(unsettled),
+            state=(
+                "due" if latest is not None and first <= latest else "expected" if behind or first <= asof else "due"
+            ),
         )
     elif in_month:
         item["state"] = "paid"
@@ -384,9 +391,9 @@ def _starts(value: str | None, day: int) -> date:
     if value is None:
         return _first_on_day(day, _today()).replace(day=1)
     try:
-        return datetime.strptime(value, "%Y-%m").date()
+        return date(*parse_month(value), 1)
     except (TypeError, ValueError):
-        raise HTTPException(status_code=422, detail="The first month must be written as YYYY-MM")
+        raise HTTPException(status_code=422, detail="The first month must be written as YYYY-MM") from None
 
 
 def _check_bill(db: Session, fields: dict, bill_id: int | None = None) -> None:
@@ -396,7 +403,9 @@ def _check_bill(db: Session, fields: dict, bill_id: int | None = None) -> None:
             raise HTTPException(status_code=422, detail="The bill's name is missing")
         same = db.query(AddedBill).filter(AddedBill.name == fields["name"].strip(), AddedBill.id != bill_id).first()
         if same is not None:
-            raise HTTPException(status_code=422, detail=f"There is already an added bill called {same.name} ({ADDED}{same.id})")
+            raise HTTPException(
+                status_code=422, detail=f"There is already an added bill called {same.name} ({ADDED}{same.id})"
+            )
     if "amount_cents" in fields and fields["amount_cents"] is not None and fields["amount_cents"] <= 0:
         raise HTTPException(status_code=422, detail="The amount must be more than zero cents")
     if "day" in fields and fields["day"] is not None and not 1 <= fields["day"] <= 31:
@@ -404,14 +413,20 @@ def _check_bill(db: Session, fields: dict, bill_id: int | None = None) -> None:
     if "every_months" in fields and not 1 <= (fields["every_months"] or 0) <= 12:
         raise HTTPException(status_code=422, detail="How often it comes must be every 1 to 12 months")
     if "matches" in fields and fields["matches"] is not None and len(fields["matches"].strip()) < MIN_MATCH:
-        raise HTTPException(status_code=422, detail=f"The text to find its payments by needs at least {MIN_MATCH} characters")
+        raise HTTPException(
+            status_code=422, detail=f"The text to find its payments by needs at least {MIN_MATCH} characters"
+        )
     if fields.get("category_id") is not None:
         category = db.get(Category, fields["category_id"])
         if category is None:
             raise HTTPException(status_code=422, detail=f"Category {fields['category_id']} does not exist")
         if category.type.value not in BILL_TYPES:
-            raise HTTPException(status_code=422, detail=(
-                f"A fixed bill goes in a needs or wants category; {category.name} is a {category.type.value} category"))
+            raise HTTPException(
+                status_code=422,
+                detail=(
+                    f"A fixed bill goes in a needs or wants category; {category.name} is a {category.type.value} category"
+                ),
+            )
 
 
 class BillIn(BaseModel):
@@ -419,7 +434,9 @@ class BillIn(BaseModel):
     amount_cents: int
     day: int
     every_months: int = 1
-    starts: str | None = None  # YYYY-MM, the calendar month of its first payment; default: the first such day from today
+    starts: str | None = (
+        None  # YYYY-MM, the calendar month of its first payment; default: the first such day from today
+    )
     matches: str | None = None  # text in its payments' bank description; default: the name
     category_id: int | None = None
 
@@ -441,9 +458,13 @@ def add_bill(body: BillIn, db: Session = Depends(get_db)):
     fields["matches"] = fields["matches"] if fields["matches"] is not None else fields["name"]
     _check_bill(db, fields)
     bill = AddedBill(
-        name=body.name.strip(), amount=money.to_decimal(body.amount_cents), day=body.day,
-        every_months=body.every_months, starts=_starts(body.starts, body.day),
-        matches=fields["matches"].strip(), category_id=body.category_id,
+        name=body.name.strip(),
+        amount=money.to_decimal(body.amount_cents),
+        day=body.day,
+        every_months=body.every_months,
+        starts=_starts(body.starts, body.day),
+        matches=fields["matches"].strip(),
+        category_id=body.category_id,
     )
     db.add(bill)
     db.commit()
@@ -451,7 +472,7 @@ def add_bill(body: BillIn, db: Session = Depends(get_db)):
 
 
 def _added(db: Session, key: str) -> AddedBill:
-    bill_id = key[len(ADDED):]
+    bill_id = key[len(ADDED) :]
     bill = db.get(AddedBill, int(bill_id)) if bill_id.isdigit() else None
     if bill is None:
         raise HTTPException(status_code=404, detail=f"There is no added bill with the key '{key}'")
@@ -461,13 +482,21 @@ def _added(db: Session, key: str) -> AddedBill:
 @router.patch("/bills/{key}")
 def update_bill(key: str, body: BillPatch, db: Session = Depends(get_db)):
     """Change a fixed bill: any field of one added by hand; the amount and/or day of one found from payments
-    (null puts back what the payments show)."""
+    (null puts back what the payments show).
+    """
     fields = {k: getattr(body, k) for k in body.model_fields_set}
     if not fields:
-        raise HTTPException(status_code=422, detail="Say what changes: the amount, the day, or for an added bill also name, every_months, starts, matches or category_id")
+        raise HTTPException(
+            status_code=422,
+            detail="Say what changes: the amount, the day, or for an added bill also name, every_months, starts, matches or category_id",
+        )
     if key.startswith(ADDED):
         bill = _added(db, key)
-        none = [k for k in ("name", "amount_cents", "day", "every_months", "starts", "matches") if k in fields and fields[k] is None]
+        none = [
+            k
+            for k in ("name", "amount_cents", "day", "every_months", "starts", "matches")
+            if k in fields and fields[k] is None
+        ]
         if none:
             raise HTTPException(status_code=422, detail=f"An added bill's {none[0]} cannot be left empty")
         _check_bill(db, fields, bill.id)
@@ -490,15 +519,21 @@ def update_bill(key: str, body: BillPatch, db: Session = Depends(get_db)):
 
     other = sorted(set(fields) - {"amount_cents", "day"})
     if other:
-        raise HTTPException(status_code=422, detail=(
-            f"Only the amount and the day of a fixed bill found from payments can be changed, not {', '.join(other)}"))
+        raise HTTPException(
+            status_code=422,
+            detail=(
+                f"Only the amount and the day of a fixed bill found from payments can be changed, not {', '.join(other)}"
+            ),
+        )
     _check_bill(db, fields)
     row = db.get(BillChange, key)
     found = next((i for i in _scan(None, db, income=False)["items"] if i["key"] == key and not i["added"]), None)
     if found is None and row is None:
         raise HTTPException(status_code=404, detail=f"There is no fixed bill with the key '{key}'")
     if found is not None and fields.get("day") is not None and found["cadence"] in ("weekly", "fortnightly"):
-        raise HTTPException(status_code=422, detail=f"{found['name']} comes {found['cadence']}, so it has no day of the month to change")
+        raise HTTPException(
+            status_code=422, detail=f"{found['name']} comes {found['cadence']}, so it has no day of the month to change"
+        )
     if row is None:
         row = BillChange(key=key)
         db.add(row)
@@ -516,8 +551,12 @@ def update_bill(key: str, body: BillPatch, db: Session = Depends(get_db)):
 def delete_bill(key: str, db: Session = Depends(get_db)):
     """Remove a bill added by hand. One found from payments is marked as not a fixed bill instead."""
     if not key.startswith(ADDED):
-        raise HTTPException(status_code=422, detail=(
-            "Only a bill added by hand can be deleted; one found from payments can be marked as not a fixed bill instead"))
+        raise HTTPException(
+            status_code=422,
+            detail=(
+                "Only a bill added by hand can be deleted; one found from payments can be marked as not a fixed bill instead"
+            ),
+        )
     bill = _added(db, key)
     ignored = db.get(IgnoredBill, key)
     if ignored is not None:

@@ -158,13 +158,17 @@
 
 .pace-now.is-open {
   background: var(--bg);
-  box-shadow: inset 0 0 0 2px var(--quiet), 0 0 0 2px var(--bg);
+  box-shadow:
+    inset 0 0 0 2px var(--quiet),
+    0 0 0 2px var(--bg);
 }
 
 [data-theme='night'] .pace-now,
 [data-theme='night'] .pace-now.is-open {
   background: var(--bg);
-  box-shadow: inset 0 0 0 2px var(--gold), 0 0 0 2px var(--bg);
+  box-shadow:
+    inset 0 0 0 2px var(--gold),
+    0 0 0 2px var(--bg);
 }
 
 .pace-cross {
@@ -464,7 +468,6 @@
 }
 
 @media (min-width: 1024px) {
-
   .verdict h1 {
     font-size: 5rem;
   }

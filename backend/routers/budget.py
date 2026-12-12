@@ -1,13 +1,16 @@
-from fastapi import APIRouter, Depends, Query, HTTPException
+from datetime import date
+from decimal import Decimal
+
+from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy.dialects.sqlite import insert
 from sqlalchemy.orm import Session
-from datetime import date, datetime
-from decimal import Decimal
-from db import get_db
-from models import Budget, Category
-from schemas import BudgetPatch
+
 import money
 import spend_service
+from db import get_db
+from financial_month import parse_month
+from models import Budget, Category
+from schemas import BudgetPatch
 
 router = APIRouter(prefix="/budget", tags=["budget"])
 
@@ -30,13 +33,13 @@ def planned_for(db: Session, month_date: date) -> dict[int, Decimal]:
             newest[row.category_id] = row.month
             planned[row.category_id] = row.planned_amount
     return {
-        c.id: planned.get(c.id, starting.get(c.id, Decimal("0")))
+        c.id: planned.get(c.id, starting.get(c.id, Decimal(0)))
         for c in db.query(Category).all()
         if (c.type.value if hasattr(c.type, "value") else str(c.type)) in BUDGETED
     }
 
 
-def _auto_populate(month_date: date, db: Session):
+def auto_populate(month_date: date, db: Session):
     """Give the month its own budget rows, each carrying forward what was last planned."""
     for category_id, amount in planned_for(db, month_date).items():
         # Two requests can fill the same new month at once: the second one simply adds nothing.
@@ -51,13 +54,12 @@ def _auto_populate(month_date: date, db: Session):
 @router.get("")
 def get_budget(month: str = Query(...), db: Session = Depends(get_db)):
     try:
-        parsed = datetime.strptime(month, "%Y-%m")
-        year, mo = parsed.year, parsed.month
+        year, mo = parse_month(month)
     except ValueError:
-        raise HTTPException(status_code=422, detail="month must be in YYYY-MM format")
+        raise HTTPException(status_code=422, detail="month must be in YYYY-MM format") from None
 
     month_date = date(year, mo, 1)
-    _auto_populate(month_date, db)
+    auto_populate(month_date, db)
 
     start_date, end_date = spend_service.financial_month_bounds(db, year, mo)
 
@@ -67,8 +69,7 @@ def get_budget(month: str = Query(...), db: Session = Depends(get_db)):
     skip_cat_ids = {
         c.id
         for c in db.query(Category).all()
-        if (c.type.value if hasattr(c.type, "value") else str(c.type))
-        in ("income", "exclude")
+        if (c.type.value if hasattr(c.type, "value") else str(c.type)) in ("income", "exclude")
     }
 
     parts = spend_service.confirmed_parts_in_range(db, start_date, end_date)
@@ -77,7 +78,7 @@ def get_budget(month: str = Query(...), db: Session = Depends(get_db)):
     rows = db.query(Budget).filter(Budget.month == month_date).all()
     result = []
     for row in rows:
-        actual = actual_by_cat.get(row.category_id, Decimal("0"))
+        actual = actual_by_cat.get(row.category_id, Decimal(0))
         cat = row.category
         cat_type = cat.type.value if hasattr(cat.type, "value") else str(cat.type)
         if cat_type not in BUDGETED:
@@ -100,7 +101,8 @@ def get_budget(month: str = Query(...), db: Session = Depends(get_db)):
 def patch_budget(budget_id: int, body: BudgetPatch, db: Session = Depends(get_db)):
     """Change a category's plan from this row's month on, until the month it was changed again: later
     months that still hold the old amount follow, up to the first one that holds another. Earlier months
-    keep what they had."""
+    keep what they had.
+    """
     row = db.get(Budget, budget_id)
     if not row or row.month is None:
         raise HTTPException(404)
@@ -109,8 +111,10 @@ def patch_budget(budget_id: int, body: BudgetPatch, db: Session = Depends(get_db
     was = row.planned_amount
     row.planned_amount = body.planned_amount
     later = (
-        db.query(Budget).filter(Budget.category_id == row.category_id, Budget.month > row.month)
-        .order_by(Budget.month).all()
+        db.query(Budget)
+        .filter(Budget.category_id == row.category_id, Budget.month > row.month)
+        .order_by(Budget.month)
+        .all()
     )
     changed = 1
     for other in later:

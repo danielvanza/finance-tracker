@@ -9,10 +9,19 @@ import { CHAT_BASE } from '../api'
 import { AllRows, Answer, CardExtras, FileSent, ImportDone, Nudge, Question, Reminder } from './kinds'
 
 const DESKTOP = '(min-width: 1024px)'
-const EXPLAIN = 'Ask anything about the household\'s money, or say what needs sorting out. Every change is shown on a card first, and nothing changes until it is applied.'
+const EXPLAIN =
+  "Ask anything about the household's money, or say what needs sorting out. Every change is shown on a card first, and nothing changes until it is applied."
 const ATTACH = { kind: 'file', accept: '.csv,text/csv', label: 'Attach an ING file' }
 /** Finance's own message kinds (docs/bot.md); the kit draws text, answers, cards and errors. */
-const renderers: Record<string, Renderer> = { file: FileSent, import: ImportDone, question: Question, nudge: Nudge, reminder: Reminder, all_rows: AllRows, answer: Answer }
+const renderers: Record<string, Renderer> = {
+  file: FileSent,
+  import: ImportDone,
+  question: Question,
+  nudge: Nudge,
+  reminder: Reminder,
+  all_rows: AllRows,
+  answer: Answer,
+}
 const cardBody: CardBody = (card, message) => <CardExtras card={card} message={message} />
 
 /**
@@ -63,7 +72,10 @@ export default function Chat() {
         ref={dialog}
         className="chat-dialog"
         aria-label="Chat"
-        onCancel={event => { event.preventDefault(); setOpen(false) }}
+        onCancel={(event) => {
+          event.preventDefault()
+          setOpen(false)
+        }}
       >
         <div className="chat-sheet">
           <span className="chat-grab" aria-hidden="true" />
@@ -80,7 +92,7 @@ export default function Chat() {
             cardBody={cardBody}
             attach={ATTACH}
             onClose={() => setOpen(false)}
-            onChange={() => queryClient.invalidateQueries({ predicate: q => q.queryKey[0] !== 'chat' })}
+            onChange={() => queryClient.invalidateQueries({ predicate: (q) => q.queryKey[0] !== 'chat' })}
             className="hf-chat"
           />
         </div>

@@ -34,7 +34,7 @@ export default function SplitEditor({ totalAmount, categories, rows, onChange, s
           <CategorySelect
             categories={categories}
             value={row.category_id}
-            onChange={id => update(idx, { category_id: id })}
+            onChange={(id) => update(idx, { category_id: id })}
             compact
           />
           <div className="split-amount">
@@ -45,7 +45,7 @@ export default function SplitEditor({ totalAmount, categories, rows, onChange, s
               step="0.01"
               className="field field-num"
               value={row.amount}
-              onChange={e => update(idx, { amount: e.target.value })}
+              onChange={(e) => update(idx, { amount: e.target.value })}
               placeholder="0.00"
               aria-label={`Split part ${idx + 1} amount`}
             />
@@ -60,7 +60,9 @@ export default function SplitEditor({ totalAmount, categories, rows, onChange, s
             <X size={15} aria-hidden="true" />
           </button>
           {seededRefunds?.[idx] && (
-            <span className="tx-tag split-refund" title="This part nets against its category (refund)">refund</span>
+            <span className="tx-tag split-refund" title="This part nets against its category (refund)">
+              refund
+            </span>
           )}
         </div>
       ))}

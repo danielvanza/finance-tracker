@@ -7,41 +7,118 @@ import RecurringLink from '../components/recurring/RecurringLink'
 import RecurringSheet from '../components/recurring/RecurringSheet'
 import type { Recurring, RecurringItem } from '../components/recurring/types'
 
-const item = (over: Partial<RecurringItem> & Pick<RecurringItem, 'key' | 'name' | 'amount_cents' | 'last_date' | 'state'>): RecurringItem => ({
-  category_name: 'Utilities', category_type: 'needs', cadence: 'monthly', next_date: null, remaining: 0,
-  price_change: null, history: over.last_date ? [{ date: over.last_date, amount_cents: over.amount_cents }] : [], ...over,
+const item = (
+  over: Partial<RecurringItem> & Pick<RecurringItem, 'key' | 'name' | 'amount_cents' | 'last_date' | 'state'>,
+): RecurringItem => ({
+  category_name: 'Utilities',
+  category_type: 'needs',
+  cadence: 'monthly',
+  next_date: null,
+  remaining: 0,
+  price_change: null,
+  history: over.last_date ? [{ date: over.last_date, amount_cents: over.amount_cents }] : [],
+  ...over,
 })
 
-const mortgage = item({ key: 'hypotheek ing', name: 'Hypotheek ING', amount_cents: 185000, last_date: '2026-10-26', next_date: '2026-11-26', state: 'paid' })
-const energy = item({ key: 'vattenfall energie', name: 'Vattenfall energie', amount_cents: 9250, last_date: '2026-10-27', next_date: '2026-11-27', state: 'paid' })
-const insurance = item({ key: 'zilveren kruis', name: 'Zilveren Kruis zorgverzekering', amount_cents: 13400, last_date: '2026-10-28', next_date: '2026-11-28', state: 'paid' })
+const mortgage = item({
+  key: 'hypotheek ing',
+  name: 'Hypotheek ING',
+  amount_cents: 185000,
+  last_date: '2026-10-26',
+  next_date: '2026-11-26',
+  state: 'paid',
+})
+const energy = item({
+  key: 'vattenfall energie',
+  name: 'Vattenfall energie',
+  amount_cents: 9250,
+  last_date: '2026-10-27',
+  next_date: '2026-11-27',
+  state: 'paid',
+})
+const insurance = item({
+  key: 'zilveren kruis',
+  name: 'Zilveren Kruis zorgverzekering',
+  amount_cents: 13400,
+  last_date: '2026-10-28',
+  next_date: '2026-11-28',
+  state: 'paid',
+})
 const netflix = item({
-  key: 'netflix', name: 'Netflix', amount_cents: 1999, last_date: '2026-11-01', next_date: '2026-12-01', state: 'paid',
+  key: 'netflix',
+  name: 'Netflix',
+  amount_cents: 1999,
+  last_date: '2026-11-01',
+  next_date: '2026-12-01',
+  state: 'paid',
   price_change: { from_cents: 1799, to_cents: 1999 },
   history: [
-    { date: '2026-11-01', amount_cents: 1999 }, { date: '2026-10-01', amount_cents: 1799 },
-    { date: '2026-09-01', amount_cents: 1799 }, { date: '2026-08-01', amount_cents: 1799 },
+    { date: '2026-11-01', amount_cents: 1999 },
+    { date: '2026-10-01', amount_cents: 1799 },
+    { date: '2026-09-01', amount_cents: 1799 },
+    { date: '2026-08-01', amount_cents: 1799 },
   ],
 })
-const ziggo = item({ key: 'ziggo internet', name: 'Ziggo internet', amount_cents: 4500, last_date: '2026-10-12', next_date: '2026-11-12', state: 'due', remaining: 1 })
-const basicFit = item({ key: 'basic-fit abonnement', name: 'Basic-Fit abonnement', amount_cents: 2999, last_date: '2026-10-15', next_date: '2026-11-15', state: 'due', remaining: 1 })
-const disney = item({ key: 'disney plus', name: 'Disney Plus', amount_cents: 1199, last_date: '2026-08-28', state: 'stopped', category_type: 'wants' })
+const ziggo = item({
+  key: 'ziggo internet',
+  name: 'Ziggo internet',
+  amount_cents: 4500,
+  last_date: '2026-10-12',
+  next_date: '2026-11-12',
+  state: 'due',
+  remaining: 1,
+})
+const basicFit = item({
+  key: 'basic-fit abonnement',
+  name: 'Basic-Fit abonnement',
+  amount_cents: 2999,
+  last_date: '2026-10-15',
+  next_date: '2026-11-15',
+  state: 'due',
+  remaining: 1,
+})
+const disney = item({
+  key: 'disney plus',
+  name: 'Disney Plus',
+  amount_cents: 1199,
+  last_date: '2026-08-28',
+  state: 'stopped',
+  category_type: 'wants',
+})
 
 const base: Recurring = {
-  month: '2026-11', start_date: '2026-10-24', end_date: '2026-11-23', today: '2026-11-09', data_through: '2026-11-08',
-  status: 'ok', due_cents: 0, expected_cents: 0, items: [],
+  month: '2026-11',
+  start_date: '2026-10-24',
+  end_date: '2026-11-23',
+  today: '2026-11-09',
+  data_through: '2026-11-08',
+  status: 'ok',
+  due_cents: 0,
+  expected_cents: 0,
+  items: [],
 }
 
-const normal: Recurring = { ...base, due_cents: 7499, items: [ziggo, basicFit, mortgage, energy, insurance, netflix, disney] }
+const normal: Recurring = {
+  ...base,
+  due_cents: 7499,
+  items: [ziggo, basicFit, mortgage, energy, insurance, netflix, disney],
+}
 const quiet: Recurring = { ...base, items: [mortgage, energy, insurance, netflix] }
 const gap: Recurring = {
-  ...base, status: 'gap', data_through: '2026-10-28', expected_cents: 4500,
+  ...base,
+  status: 'gap',
+  data_through: '2026-10-28',
+  expected_cents: 4500,
   items: [{ ...ziggo, state: 'expected' }, mortgage, disney],
 }
 const none: Recurring = { ...base, status: 'none', items: [] }
 
 const show = (data = normal, onClose = vi.fn()) => {
-  render(<QueryClientProvider client={new QueryClient()}><RecurringSheet data={data} onClose={onClose} /></QueryClientProvider>)
+  render(
+    <QueryClientProvider client={new QueryClient()}>
+      <RecurringSheet data={data} onClose={onClose} />
+    </QueryClientProvider>,
+  )
   return onClose
 }
 
@@ -50,9 +127,17 @@ describe('RecurringSheet', () => {
     show()
     const dialog = screen.getByRole('dialog', { name: 'Recurring payments' })
     expect(within(dialog).getByText('€75 still to pay')).toBeInTheDocument()
-    expect(within(dialog).getByText('Two payments before 23 Nov. Everything else this month is already paid.')).toBeInTheDocument()
-    expect(within(dialog).getAllByRole('heading', { level: 3 }).map(h => h.textContent)).toEqual(['Still to pay', 'Paid this month', 'Stopped?'])
-    expect(within(dialog).getByRole('button', { name: /Ziggo internet/ })).toHaveTextContent('12 Nov · in 3 days · monthly')
+    expect(
+      within(dialog).getByText('Two payments before 23 Nov. Everything else this month is already paid.'),
+    ).toBeInTheDocument()
+    expect(
+      within(dialog)
+        .getAllByRole('heading', { level: 3 })
+        .map((h) => h.textContent),
+    ).toEqual(['Still to pay', 'Paid this month', 'Stopped?'])
+    expect(within(dialog).getByRole('button', { name: /Ziggo internet/ })).toHaveTextContent(
+      '12 Nov · in 3 days · monthly',
+    )
     expect(within(dialog).getByRole('button', { name: /Ziggo internet/ })).toHaveTextContent('€45,00')
   })
 
@@ -65,14 +150,22 @@ describe('RecurringSheet', () => {
     await userEvent.click(row)
     expect(row).toHaveAttribute('aria-expanded', 'true')
     const history = screen.getByRole('region', { name: 'Last payments, Netflix' })
-    expect(within(history).getAllByText(/€/).map(e => e.textContent)).toEqual(['€19,99', '€17,99', '€17,99', '€17,99'])
+    expect(
+      within(history)
+        .getAllByText(/€/)
+        .map((e) => e.textContent),
+    ).toEqual(['€19,99', '€17,99', '€17,99', '€17,99'])
     await userEvent.click(row)
     expect(screen.queryByRole('region', { name: 'Last payments, Netflix' })).toBeNull()
   })
 
   it('names the first payments of next month and what has stopped', () => {
     show()
-    expect(screen.getByText(/From 24 Nov: Hypotheek ING, Vattenfall energie and Zilveren Kruis zorgverzekering, €2\.077 in three days\./)).toBeInTheDocument()
+    expect(
+      screen.getByText(
+        /From 24 Nov: Hypotheek ING, Vattenfall energie and Zilveren Kruis zorgverzekering, €2\.077 in three days\./,
+      ),
+    ).toBeInTheDocument()
     expect(screen.getByRole('button', { name: /Disney Plus/ })).toHaveTextContent('Last paid 28 Aug')
   })
 
@@ -108,10 +201,23 @@ describe('RecurringSheet', () => {
   })
 
   it('marks a bill added by hand, also one with no payment yet', () => {
-    const gym = item({ key: 'added-1', name: 'Sportschool', amount_cents: 4000, last_date: null, next_date: '2026-11-15', state: 'due', remaining: 1, added: true })
+    const gym = item({
+      key: 'added-1',
+      name: 'Sportschool',
+      amount_cents: 4000,
+      last_date: null,
+      next_date: '2026-11-15',
+      state: 'due',
+      remaining: 1,
+      added: true,
+    })
     show({ ...base, due_cents: 4000, items: [gym, { ...gym, key: 'added-2', name: 'Bike lease', state: 'ignored' }] })
-    expect(screen.getByRole('button', { name: /Sportschool/ })).toHaveTextContent('15 Nov · in 6 days · monthly · added by hand')
-    expect(screen.getByRole('button', { name: /Bike lease/ })).toHaveTextContent('Added by hand · monthly · not counted')
+    expect(screen.getByRole('button', { name: /Sportschool/ })).toHaveTextContent(
+      '15 Nov · in 6 days · monthly · added by hand',
+    )
+    expect(screen.getByRole('button', { name: /Bike lease/ })).toHaveTextContent(
+      'Added by hand · monthly · not counted',
+    )
   })
 
   it('closes with the button, the scrim and Escape, and starts on the close button', async () => {
@@ -127,18 +233,24 @@ describe('RecurringSheet', () => {
 })
 
 const respond = (body: Recurring | number) => {
-  const fetchMock = vi.fn(() => Promise.resolve(
-    typeof body === 'number'
-      ? new Response('{}', { status: body })
-      : new Response(JSON.stringify(body), { status: 200 }),
-  ))
+  const fetchMock = vi.fn(() =>
+    Promise.resolve(
+      typeof body === 'number'
+        ? new Response('{}', { status: body })
+        : new Response(JSON.stringify(body), { status: 200 }),
+    ),
+  )
   vi.stubGlobal('fetch', fetchMock)
   return fetchMock
 }
 
 const showLink = () => {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })
-  render(<QueryClientProvider client={qc}><RecurringLink month="2026-11" /></QueryClientProvider>)
+  render(
+    <QueryClientProvider client={qc}>
+      <RecurringLink month="2026-11" />
+    </QueryClientProvider>,
+  )
 }
 
 describe('RecurringLink', () => {
@@ -172,11 +284,14 @@ describe('RecurringLink', () => {
     expect(link).toHaveTextContent('Recurring payments · 4 paid this month')
   })
 
-  it.each([['bank files behind', gap], ['nothing repeating', none]])('is hidden when %s', async (_n, data) => {
+  it.each([
+    ['bank files behind', gap],
+    ['nothing repeating', none],
+  ])('is hidden when %s', async (_n, data) => {
     const fetchMock = respond(data)
     showLink()
     await waitFor(() => expect(fetchMock).toHaveBeenCalled())
-    await new Promise(r => setTimeout(r, 20))
+    await new Promise((r) => setTimeout(r, 20))
     expect(screen.queryByRole('button')).toBeNull()
   })
 
@@ -184,7 +299,7 @@ describe('RecurringLink', () => {
     const fetchMock = respond({ ...normal, end_date: '2026-10-23' })
     showLink()
     await waitFor(() => expect(fetchMock).toHaveBeenCalled())
-    await new Promise(r => setTimeout(r, 20))
+    await new Promise((r) => setTimeout(r, 20))
     expect(screen.queryByRole('button')).toBeNull()
   })
 
@@ -192,7 +307,7 @@ describe('RecurringLink', () => {
     const fetchMock = respond(500)
     showLink()
     await waitFor(() => expect(fetchMock).toHaveBeenCalled())
-    await new Promise(r => setTimeout(r, 20))
+    await new Promise((r) => setTimeout(r, 20))
     expect(screen.queryByRole('button')).toBeNull()
   })
 })

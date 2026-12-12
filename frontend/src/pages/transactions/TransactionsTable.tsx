@@ -1,10 +1,9 @@
 import { useCallback, useEffect, useState, type ReactNode } from 'react'
-import { dayLabel } from '../../dates'
 import { Check, ChevronDown, CircleAlert } from 'lucide-react'
 import { formatCents } from '../../money'
 import type { Category, Transaction } from '../../types'
 import CategorySelect from '../../components/CategorySelect'
-import ChipMenu from './ChipMenu'
+import CountsIn from './CountsIn'
 import { MerchantName, useMerchantSheet } from '../../components/merchants'
 
 interface TransactionsTableProps {
@@ -32,42 +31,6 @@ const COLUMNS = ['Date', 'Description', 'Amount', 'Category', 'Sorted', '']
 const confidenceClass = (c: number) => (c >= 0.8 ? 'tx-conf-high' : c >= 0.5 ? '' : 'tx-conf-low')
 
 const PAGE = 60
-
-const monthName = (label: string, month: 'long' | 'short' = 'long') => {
-  const [y, m] = label.split('-').map(Number)
-  return new Date(y, m - 1, 15).toLocaleDateString('en-GB', { month })
-}
-
-const shiftMonth = (label: string, by: number) => {
-  const [y, m] = label.split('-').map(Number)
-  const d = new Date(y, m - 1 + by, 15)
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`
-}
-
-/** The bank date, which opens a choice of the month the payment counts in: its own, the one before or after. */
-function CountsIn({ tx, onCountsIn }: { tx: Transaction; onCountsIn: (tx: Transaction, month: string | null) => void }) {
-  const own = tx.bank_month
-  const date = <time dateTime={tx.date}>{dayLabel(tx.date)}</time>
-  if (!own) return date
-  const counted = tx.counts_in ?? own
-  const options = [-1, 0, 1].map(by => {
-    const label = shiftMonth(own, by)
-    return { value: label, label: `Counts in ${monthName(label)}${by === 0 ? ' (its date)' : ''}` }
-  })
-  if (!options.some(o => o.value === counted)) options.push({ value: counted, label: `Counts in ${monthName(counted)}` })
-  return (
-    <ChipMenu
-      className="tx-month"
-      label={`Month ${tx.description} counts in`}
-      title="Choose the month this payment counts in"
-      options={options}
-      value={counted}
-      neutral={own}
-      onChange={month => month !== counted && onCountsIn(tx, month === own ? null : month)}
-      trigger={<>{date}{tx.counts_in && <span className="tx-tag">counts in {monthName(tx.counts_in, 'short')}</span>}</>}
-    />
-  )
-}
 
 /** The shop's clean name over the bank's own text (two lines at most); a tap opens the merchant sheet, which holds the whole bank text. */
 function MerchantDescription({ text, tag }: { text: string; tag: ReactNode }) {
@@ -97,15 +60,25 @@ function Description({ text, tag }: { text: string; tag: ReactNode }) {
     return () => ro.disconnect()
   }, [el, measure])
 
-  const content = <>{text}{tag}</>
-  if (!clipped && !open) return <span ref={setEl} className="tx-desc-text">{content}</span>
+  const content = (
+    <>
+      {text}
+      {tag}
+    </>
+  )
+  if (!clipped && !open)
+    return (
+      <span ref={setEl} className="tx-desc-text">
+        {content}
+      </span>
+    )
   return (
     <button
       ref={setEl}
       type="button"
       className="tx-desc-text is-button"
       aria-expanded={open}
-      onClick={() => setOpen(o => !o)}
+      onClick={() => setOpen((o) => !o)}
     >
       {content}
     </button>
@@ -118,7 +91,19 @@ function DescriptionCell({ text, tag }: { text: string; tag: ReactNode }) {
   return available ? <MerchantDescription text={text} tag={tag} /> : <Description text={text} tag={tag} />
 }
 
-export default function TransactionsTable({ transactions, categories, onCategory, onCountsIn, setSplitTx, handleDelete, filtered, selecting, picked, onPick, onClear }: TransactionsTableProps) {
+export default function TransactionsTable({
+  transactions,
+  categories,
+  onCategory,
+  onCountsIn,
+  setSplitTx,
+  handleDelete,
+  filtered,
+  selecting,
+  picked,
+  onPick,
+  onClear,
+}: TransactionsTableProps) {
   const [shown, setShown] = useState(PAGE)
   const hidden = transactions.length - shown
 
@@ -129,12 +114,14 @@ export default function TransactionsTable({ transactions, categories, onCategory
           <tr>
             {selecting && <th className="tx-pick-cell" aria-label="Select" />}
             {COLUMNS.map((h, i) => (
-              <th key={i} className={i === 2 ? 'right' : undefined}>{h}</th>
+              <th key={i} className={i === 2 ? 'right' : undefined}>
+                {h}
+              </th>
             ))}
           </tr>
         </thead>
         <tbody>
-          {transactions.slice(0, shown).map(tx => (
+          {transactions.slice(0, shown).map((tx) => (
             <tr key={tx.id} className={picked.has(tx.id) ? 'is-picked' : undefined}>
               {selecting && (
                 <td className="tx-pick-cell">
@@ -145,34 +132,58 @@ export default function TransactionsTable({ transactions, categories, onCategory
                       onChange={() => onPick(tx.id)}
                       aria-label={`Select ${tx.description}`}
                     />
-                    <span className="tx-box"><Check size={13} aria-hidden="true" /></span>
+                    <span className="tx-box">
+                      <Check size={13} aria-hidden="true" />
+                    </span>
                   </label>
                 </td>
               )}
-              <td className="num tx-date"><CountsIn tx={tx} onCountsIn={onCountsIn} /></td>
+              <td className="num tx-date">
+                <CountsIn tx={tx} onCountsIn={onCountsIn} />
+              </td>
               <td className={`tx-desc${tx.confirmed ? ' strong' : ''}`}>
                 <DescriptionCell
                   text={tx.description}
-                  tag={tx.set_aside_name != null ? (
-                    <span className="tx-tag" title={`Paid from the set-aside "${tx.set_aside_name}": counts in no month's spending`}>set aside</span>
-                  ) : tx.confirmed && tx.categorised_by === 'ai' && (
-                    <span className="tx-tag is-auto" title="Sorted automatically: Claude was sure. Click the category to change it if it is wrong.">auto</span>
-                  )}
+                  tag={
+                    tx.set_aside_name == null ? (
+                      tx.confirmed &&
+                      tx.categorised_by === 'ai' && (
+                        <span
+                          className="tx-tag is-auto"
+                          title="Sorted automatically: Claude was sure. Click the category to change it if it is wrong."
+                        >
+                          auto
+                        </span>
+                      )
+                    ) : (
+                      <span
+                        className="tx-tag"
+                        title={`Paid from the set-aside "${tx.set_aside_name}": counts in no month's spending`}
+                      >
+                        set aside
+                      </span>
+                    )
+                  }
                 />
               </td>
               <td className={`right num tx-amount${tx.amount_cents < 0 ? '' : ' is-in'}`}>
                 {tx.is_refund && (
-                  <span className="tx-tag" title="Refund: reduces the category's spend instead of counting as income">refund</span>
+                  <span className="tx-tag" title="Refund: reduces the category's spend instead of counting as income">
+                    refund
+                  </span>
                 )}
-                {tx.amount_cents < 0 ? '-' : '+'}{formatCents(Math.abs(tx.amount_cents))}
+                {tx.amount_cents < 0 ? '-' : '+'}
+                {formatCents(Math.abs(tx.amount_cents))}
               </td>
               <td className="tx-cat">
                 {tx.splits.length > 0 ? (
                   <div className="tx-splits">
-                    {tx.splits.map(s => (
+                    {tx.splits.map((s) => (
                       <span key={s.id} className="tx-chip">
                         {s.is_refund && (
-                          <span className="tx-tag" title="Refund part: nets against its category">R</span>
+                          <span className="tx-tag" title="Refund part: nets against its category">
+                            R
+                          </span>
                         )}
                         {s.category_name ?? '—'} <span className="num">{formatCents(Math.abs(s.amount_cents))}</span>
                       </span>
@@ -182,10 +193,16 @@ export default function TransactionsTable({ transactions, categories, onCategory
                   <CategorySelect
                     categories={categories}
                     value={tx.category_id}
-                    onChange={id => id !== tx.category_id && onCategory(tx, id)}
+                    onChange={(id) => id !== tx.category_id && onCategory(tx, id)}
                     renderTrigger={({ open, toggle }) => (
-                      <button type="button" className="tx-cat-btn" aria-haspopup="listbox" aria-expanded={open} onClick={toggle}
-                        aria-label={`Change the category of ${tx.description} (now ${tx.category_name ?? 'none'})`}>
+                      <button
+                        type="button"
+                        className="tx-cat-btn"
+                        aria-haspopup="listbox"
+                        aria-expanded={open}
+                        onClick={toggle}
+                        aria-label={`Change the category of ${tx.description} (now ${tx.category_name ?? 'none'})`}
+                      >
                         {tx.category_name ?? <span className="tx-cat-empty">Pick…</span>}
                         <ChevronDown size={13} aria-hidden="true" />
                       </button>
@@ -200,7 +217,10 @@ export default function TransactionsTable({ transactions, categories, onCategory
                       <Check size={12} aria-hidden="true" />
                       {tx.categorised_by ?? 'confirmed'}
                       {tx.categorised_by === 'ai' && tx.ai_confidence != null && (
-                        <span className={`num tx-conf ${confidenceClass(tx.ai_confidence)}`}> {Math.round(tx.ai_confidence * 100)}%</span>
+                        <span className={`num tx-conf ${confidenceClass(tx.ai_confidence)}`}>
+                          {' '}
+                          {Math.round(tx.ai_confidence * 100)}%
+                        </span>
                       )}
                     </span>
                   ) : (
@@ -210,7 +230,9 @@ export default function TransactionsTable({ transactions, categories, onCategory
                     </span>
                   )}
                   {/* The source, unless it only repeats "manual". */}
-                  {!(tx.source === 'manual' && tx.categorised_by === 'manual') && <span className="tx-src lab">{tx.source}</span>}
+                  {!(tx.source === 'manual' && tx.categorised_by === 'manual') && (
+                    <span className="tx-src lab">{tx.source}</span>
+                  )}
                 </span>
               </td>
               <td className="right tx-row-actions">
@@ -243,16 +265,22 @@ export default function TransactionsTable({ transactions, categories, onCategory
                 {filtered ? (
                   <>
                     No payments match these filters.
-                    <span className="tx-empty-action"><button type="button" className="btn" onClick={onClear}>Clear filters</button></span>
+                    <span className="tx-empty-action">
+                      <button type="button" className="btn" onClick={onClear}>
+                        Clear filters
+                      </button>
+                    </span>
                   </>
-                ) : 'No payments yet. Bring in a bank file or add one by hand.'}
+                ) : (
+                  'No payments yet. Bring in a bank file or add one by hand.'
+                )}
               </td>
             </tr>
           )}
         </tbody>
       </table>
       {hidden > 0 && (
-        <button type="button" className="btn btn-wide tx-more" onClick={() => setShown(n => n + PAGE)}>
+        <button type="button" className="btn btn-wide tx-more" onClick={() => setShown((n) => n + PAGE)}>
           Show {Math.min(PAGE, hidden)} more of {hidden}
         </button>
       )}

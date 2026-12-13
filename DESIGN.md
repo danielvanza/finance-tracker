@@ -89,7 +89,7 @@ Finances answers "what is free until payday?" with the hero figure and one pace 
 - **Label and Small**: above a figure (`.ov-label`), 0.95rem weight 500; notes, axis and sub-lines 0.8–0.875rem. Both `--quiet`, sentence case, never uppercase or tracked.
 
 ## Layout
-A floating pill tab bar with the three places (Overview, Money, Plan) on a phone; from 1024 px a side rail with Find, Import, the places, Add and Dashboard. `1rem` is 15px here, so check touch sizes in pixels. Breakpoints: 380 px tightens, 720 px is phone against wider (tables, sheets, columns), 1024 px is the desktop shell, 1600 px uses the full width.
+A floating pill tab bar with the three places (Overview, Money, Plan) on a phone; from 1024 px a side rail with Find, Import, the places, Add and Dashboard. `1rem` is 15px here, so check touch sizes in pixels. Breakpoints: 380 px tightens, 720 px is phone against wider (tables, sheets, columns), 1024 px is the desktop shell, 1600 px uses the full width. Phones cannot zoom (Daniel's choice).
 - **Overview order** (the brief): the figures, the pace line, Needs you, Still to pay, needs / wants / savings; then the folds (Every category) and the report link. From 1024 px Needs you and Still to pay stand beside the hero.
 - **The Position Rule.** Phone tables and the Setup grid are position-based: each cell or section is placed by its number (`transactions.css`, `setup.css`, `import.css`). Adding, removing or moving one means changing the grid in the same edit; a target made 44 px with a negative block margin keeps the row's height, so never grow a phone row with padding. Details in the area docs.
 ### Areas

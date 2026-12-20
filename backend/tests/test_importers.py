@@ -28,7 +28,7 @@ def test_ing_generates_import_hash():
     rows = parse_ing(ING_CSV)
     assert all(r.import_hash for r in rows)
     hashes = [r.import_hash for r in rows]
-    assert len(hashes) == len(set(hashes))  # unique
+    assert len(hashes) == len(set(hashes))
 
 
 def test_ing_keeps_the_note():

@@ -15,7 +15,6 @@ interface Props {
 
 /** What was added, what needs a look, then the next step. The full count folds away. */
 export default function Result({ data, bank, catchup, headingRef, onAgain }: Props) {
-  // Rule matches and guesses Claude was sure of count at once; the doubtful ones need a person.
   const review = data.doubtful + data.uncategorised
   const sorted = data.categorised_by_rule + data.categorised_by_ai
   const added = `${plural(data.imported, 'transaction')}${data.skipped_duplicates ? `, ${data.skipped_duplicates} already in` : ''}`

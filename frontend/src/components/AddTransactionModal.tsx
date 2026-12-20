@@ -21,7 +21,6 @@ interface Props {
   onSaved: () => void
 }
 
-/** The device's own calendar day (toISOString would give the UTC day, yesterday just after midnight). */
 function today() {
   const d = new Date()
   const pad = (n: number) => String(n).padStart(2, '0')
@@ -78,7 +77,6 @@ export default function AddTransactionModal({ categories, onClose, onSaved }: Pr
       })
       onSaved()
       if (another) {
-        // Keeps the date, type and category; the next entry starts at its description.
         setAmount('')
         setDescription('')
         setSaving(false)
@@ -92,7 +90,6 @@ export default function AddTransactionModal({ categories, onClose, onSaved }: Pr
     }
   }
 
-  // Enter in a field, or Ctrl/Cmd+Enter anywhere, saves; the category list keeps its own Enter.
   const onKeyDown = (e: KeyboardEvent) => {
     if (e.key !== 'Enter' || e.shiftKey || e.altKey || saving || (e.target as HTMLElement).closest('.cs-panel')) return
     const inField = (e.target as HTMLElement).tagName === 'INPUT'

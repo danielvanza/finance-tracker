@@ -12,7 +12,6 @@ vi.mock('../api', async (importOriginal) => {
   return { ...actual, api: { ...actual.api, previewImport: vi.fn(), confirmImport: vi.fn(), getPace: vi.fn() } }
 })
 
-/** The pace as the Import page reads it: how far the ING data runs. */
 const pace = (last: string | null, extra: Partial<Pace> = {}): Pace =>
   ({
     month: '2026-11',
@@ -101,7 +100,6 @@ describe('the preview', () => {
     const fold = screen.getByText('Show the 1 row already in').closest('details')!
     expect(fold).not.toHaveAttribute('open')
     expect(within(fold).getByText('Spotify')).toBeInTheDocument()
-    // Amounts never wrap after the minus.
     expect(screen.getAllByText(/^-€|^\+€/).every((c) => c.classList.contains('import-amount'))).toBe(true)
     expect(api.previewImport).toHaveBeenLastCalledWith(expect.any(File))
   })

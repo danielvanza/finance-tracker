@@ -10,13 +10,27 @@ bubble. This module is what is finance's own:
   show_chart (a chart drawn under the reply), web_lookup (public facts from the web, assistant/web.py) and
   search_code and read_code (the app's own source, to explain how it works, assistant/source.py);
 - every change in assistant/actions.py as a card kind: previewed and applied by the app's own router code, with
-  finance's card extras in the card's `data` and `result` (see docs/bot.md); and `merge`, offered by an import only;
+  finance's card extras in the card's `data` and `result`; and `merge`, offered by an import only;
 - the handlers for a bank file (imported in the chat, refused whole when Claude cannot sort it), a photo (shown to
   the model as a picture) and a voice note (heard on this machine first; its words never settle a card);
 - the buttons: a question's answers, Something else, Remember … for next time (assistant/questions.py), and a
   card's Show all and Remember these shops;
 - how each of finance's messages appears in the conversation Claude is given, the starter buttons, the chart
   pictures, and the quiet hours.
+
+Messages finance makes besides the kit's own (text, answer, error, card, new_chat); `payload` is a JSON object:
+
+- user `file`, `photo`, `voice`: `filename`, `size`; a voice note's text is what was heard.
+- assistant `answer`: Claude's words; `payload.options` ("which one?", `[{id, label, detail}]`, at most 10),
+  `chart` and `image`, `export` (`{id, filename, rows, columns, cut_off, title?}`), `about_question`, `transaction_ids`.
+- `all_rows`: every row of a card as `groups`, with `card_id`.
+- `import`: `{imported, skipped, by_rule, by_ai, doubtful, uncategorised, noted}`.
+- `question`: `{status: open|answered, key, name, incoming, transaction_ids, count, total_cents, examples, options,
+  result?, offer?, asked_what?}`; its buttons are answer, something_else and remember.
+- `nudge` (recap, old data, month end) and `reminder` (`reminder_id`): unasked, so they carry `unasked`.
+- `card`: the kit's card; finance's extras are in `data` (changes, purchase, effect, effect_lines, summed_up, rows,
+  payments, head, short_lines, applied_line) and `result` (applied_text, effect, effect_lines, waiting, offer,
+  undo_until); its buttons are show_all, remember_shops and undo_card.
 """
 
 import functools
@@ -59,7 +73,7 @@ from models import Transaction
 logger = logging.getLogger(__name__)
 
 CHANNELS = ("bubble", "telegram")
-TIME_LIMIT_SECONDS = float(os.getenv("CHAT_TIME_LIMIT_SECONDS", "540"))  # Claude's own work on one reply
+TIME_LIMIT_SECONDS = float(os.getenv("CHAT_TIME_LIMIT_SECONDS", "540"))
 MAX_FILE_BYTES = 10 * 1024 * 1024
 MAX_PICTURE_BYTES = 8 * 1024 * 1024
 ONLY_ING = "I can only read an ING export: a CSV file from ING, with English or Dutch column names."
@@ -91,8 +105,6 @@ MERGE_LABELS = {
 }
 
 
-# ---- The tools ------------------------------------------------------------------------------------
-
 _MONTH = r"^\d{4}-(0[1-9]|1[0-2])$"
 DOING = {
     "type": "string",
@@ -119,7 +131,6 @@ def _for_claude(result: dict) -> dict:
 
 
 def _views(ctx: ToolContext) -> queries.Views:
-    """The private copy of the ledger for this reply, built on its first query and closed when the reply ends."""
     views = ctx.state.get("views")
     if views is None:
         views = queries.Views()
@@ -149,13 +160,12 @@ def _show_chart(args: dict, ctx: ToolContext):
         chart = charts.prepare(spec, ctx.state.get("results", []))
         if chart is None:
             return "There is only one number there, so say it rather than draw it.", True
-        charts.render(chart)  # proves it can be drawn before the words promise it
+        charts.render(chart)
     except charts.ChartError as e:
         return f"That chart cannot be drawn: {e}.", True
-    except Exception as e:  # whatever goes wrong with a picture, the words still go out
+    except Exception as e:
         logger.warning("[chat] a chart could not be made: %s", type(e).__name__)
         return "That chart could not be drawn. Leave it out and say so in a few words.", True
-    # The last chart asked for in a reply is the one shown.
     ctx.attach(chart=chart, image={"alt": f"{chart['title'] or 'Chart'}. The figures are in the answer above."})
     return "The chart will be shown under your reply."
 
@@ -188,7 +198,6 @@ NO_FILE = "No file was made"
 
 
 def _export_file(args: dict, ctx: ToolContext):
-    """A lookup's rows as a spreadsheet, kept for 30 days and sent with the reply (docs/bot.md, `export`)."""
     try:
         views = _views(ctx)
     except Exception:
@@ -218,7 +227,7 @@ def _export_file(args: dict, ctx: ToolContext):
         return f"{NO_FILE}: it could not be saved. Say so plainly.", True
     if args.get("title"):
         export["title"] = str(args["title"])[:120]
-    ctx.attach(export=export)  # the last file made in a reply is the one sent
+    ctx.attach(export=export)
     told = (
         f"The file {export['filename']} holds {export['rows']} rows with the columns "
         f"{', '.join(export['columns'])}, and will be sent with your reply."
@@ -407,12 +416,9 @@ TOOLS = [
 ]
 
 
-# ---- Cards ----------------------------------------------------------------------------------------
-
-
 def card_preview(raw: dict) -> Preview:
     """A card from the app's own preview (changes, purchase, budget effect): its lines in the app's words, and
-    everything a chat needs to show it in `data` (docs/bot.md).
+    everything a chat needs to show it in `data`.
     """
     plain = actions.plain(raw)
     effect = raw.get("effect", [])
@@ -426,8 +432,6 @@ def card_preview(raw: dict) -> Preview:
             "summed_up": plain["summed_up"],
             "rows": plain["rows"],
             "payments": plain["payments"],
-            # For a chat that keeps a long card short: its count, its lines without the shops, and one sentence for
-            # once it is applied.
             "head": plain.get("head"),
             "short_lines": plain.get("short_lines"),
             "applied_line": plain.get("applied_line"),
@@ -475,9 +479,6 @@ _TARGET_KEYS = {
 
 
 def _asked(ctx: ChangeContext) -> tuple[str, set]:
-    """What the person said that asked for a change, and every payment offered in the run of "which one?" answers
-    just before it (a payment chosen from those is settled).
-    """
     store = bot().store
     with store.connect() as db:
         said = store.message(ctx.message_id, db) if ctx.message_id else None
@@ -488,7 +489,7 @@ def _asked(ctx: ChangeContext) -> tuple[str, set]:
     chosen_from: set = set()
     for row in earlier:
         if row["kind"] in ("question", "nudge", "reminder", "new_chat"):
-            continue  # what the app said on its own is not part of the exchange
+            continue
         options = json.loads(row["payload"] or "{}").get("options") if row["kind"] == "answer" else None
         if row["role"] == "assistant" and options:
             chosen_from |= {o["id"] for o in options}
@@ -498,9 +499,6 @@ def _asked(ctx: ChangeContext) -> tuple[str, set]:
 
 
 def _check_target(name: str, args: dict, ctx: ChangeContext) -> None:
-    """A change aimed at a payment that looks just like another, when the person has not said which, is refused,
-    so that Claude asks.
-    """
     keys = _TARGET_KEYS.get(name)
     if not keys or ctx.message_id is None:
         return
@@ -528,12 +526,11 @@ def _check_target(name: str, args: dict, ctx: ChangeContext) -> None:
 
 
 def _after_apply(fresh: dict) -> dict:
-    """How many payments wait now, when the card sorted waiting ones, and the offer to remember the shops it sorted."""
     extra: dict = {}
     with SessionLocal() as db:
         sorts = [c for c in fresh["changes"] if c.get("payment") and c["payment"]["how"] in ("moved", "confirmed")]
         if any(c["title"].startswith("Removed category: ") for c in fresh["changes"]):
-            sorts = []  # a category merged away moved its payments; that is no sorting to remember
+            sorts = []
         if any(f["label"] == "Reviewed" for c in sorts for f in c["fields"]):
             extra["waiting"] = db.query(func.count(Transaction.id)).filter(Transaction.confirmed == False).scalar()  # noqa: E712
         rows = [t for t in (db.get(Transaction, c["payment"]["id"]) for c in sorts) if t is not None and t.confirmed]
@@ -561,7 +558,7 @@ def _change_kind(name: str, signature: str, *, for_model: bool = True) -> Change
         except actions.ActionError as e:
             raise ChangeError(str(e)) from None
         result = applied_result(fresh)
-        if ctx.card_id is not None:  # what it changed is kept, so its Undo button can put it back until then
+        if ctx.card_id is not None:
             result["undo_until"] = (clock.now() + timedelta(days=actions.UNDO_DAYS)).isoformat(timespec="seconds")
         try:
             result.update(_after_apply(fresh))
@@ -588,7 +585,6 @@ def _change_kind(name: str, signature: str, *, for_model: bool = True) -> Change
 
 
 def _undone_cards(name: str, args: dict) -> list[int]:
-    """The cards an applied card.undo (or a batch holding some) put back."""
     if name == "card.undo":
         return [args["card_id"]]
     if name == "batch":
@@ -597,7 +593,6 @@ def _undone_cards(name: str, args: dict) -> list[int]:
 
 
 def _mark_undone(card_ids: list[int]) -> None:
-    """An undone card's message says so (`payload.undone`), which takes its Undo button away, also in Telegram."""
     if not card_ids:
         return
     store = bot().store
@@ -609,7 +604,6 @@ def _mark_undone(card_ids: list[int]) -> None:
 
 
 def _can_undo(card: dict, message: dict) -> bool:
-    """An applied card whose changes were kept, not undone yet, applied less than UNDO_DAYS ago."""
     until = (card.get("result") or {}).get("undo_until")
     if card.get("status") != "applied" or not until or (message.get("payload") or {}).get("undone"):
         return False
@@ -689,9 +683,6 @@ def undo_card(ctx: ActionContext) -> None:
         ctx.say("error", f"{e.reason}. Nothing changed.")
 
 
-# ---- Files, photos and voice notes ------------------------------------------------------------------
-
-
 def _merge_offers(new_transactions: list[Transaction], db) -> list[tuple[dict, str]]:
     offers = []
     for manual, bank in import_service.double_entries(new_transactions, db):
@@ -731,7 +722,6 @@ def handle_file(message: Incoming) -> None:
                 "error", f"{claude_cli.explain(e)} Nothing was imported. Send the file again once that is sorted."
             )
             return
-        # The rows are saved from here on, so a failure must not end in "nothing changed".
         merge_check_failed = False
         try:
             offers = _merge_offers(outcome.new_transactions, db)
@@ -796,9 +786,6 @@ def handle_voice(message: Incoming) -> ToModel | None:
     return ToModel(text=heard)
 
 
-# ---- What Claude is given -----------------------------------------------------------------------------
-
-
 def context(ctx: Ctx) -> dict:
     """Bounded: one month, whatever the history holds. Everything else is looked up when a reply needs it."""
     try:
@@ -809,11 +796,11 @@ def context(ctx: Ctx) -> dict:
     return {"payments_waiting_for_an_answer": questions.waiting_count(), "this_month": this_month}
 
 
-_CARD_STATUS = {"open": "pending", "applying": "pending"}  # the words Claude has always been shown
+_CARD_STATUS = {"open": "pending", "applying": "pending"}
 
 
 def history_entry(message: dict) -> dict | None:
-    """How one of finance's messages appears in <conversation>, as it always has."""
+    """How one of finance's messages appears in <conversation>."""
     payload = message.get("payload") or {}
     kind, role = message["kind"], message["role"]
     if role == "system":
@@ -866,8 +853,8 @@ def history_entry(message: dict) -> dict | None:
         return {"from": "app", "import_summary": message["text"]}
     if kind == "error":
         return {"from": "app", "error": message["text"]}
-    entry = {"from": "you", "text": message["text"]}  # an answer, and every row of a card (all_rows)
-    if payload.get("about_question"):  # they pressed "Something else" on a question, and the app asked this
+    entry = {"from": "you", "text": message["text"]}
+    if payload.get("about_question"):
         entry = {
             "from": "app",
             "asked_after_something_else": message["text"],
@@ -955,13 +942,11 @@ def chart_picture(message: dict, theme: str) -> bytes | None:
     return charts.render(chart, theme) if chart else None
 
 
-# ---- The bot ------------------------------------------------------------------------------------------
-
 _bot_guard = threading.Lock()
 
 
 def bot() -> Bot:
-    """The household's bot, made on first use (after the migrations, which copy old chats into its store)."""
+    """The household's bot, made on first use, after the migrations."""
     with _bot_guard:
         return _made_bot()
 

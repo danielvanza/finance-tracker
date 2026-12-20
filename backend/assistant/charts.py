@@ -9,7 +9,6 @@ MAX_SERIES = 6
 _WIDTH_INCHES, _HEIGHT_INCHES, _ROW_INCHES = 5.2, 3.5, 0.2
 OTHER = "Other"
 
-# Validated for colour-blind separation on the card colour of each theme (dataviz validator).
 _THEMES = {
     "day": {
         "surface": "#f4ecdd",
@@ -28,8 +27,9 @@ _THEMES = {
         "series": ["#3987e5", "#d95926", "#199e70", "#c98500", "#d55181", "#008300"],
     },
 }
-_MARKERS = ["o", "s", "^", "D", "v", "P", "X"]  # so a line is never told apart by colour alone
-_lock = threading.Lock()  # the font machinery underneath is not safe to share between threads
+_MARKERS = ["o", "s", "^", "D", "v", "P", "X"]
+# matplotlib is not thread-safe: https://matplotlib.org/stable/users/faq.html#work-with-threads
+_lock = threading.Lock()
 
 
 class ChartError(Exception):
@@ -73,7 +73,7 @@ def prepare(spec, results: list[dict]) -> dict | None:
             raise ChartError("two values for one point")
         table[name][label] = value
     if sum(len(points) for points in table.values()) < 2:
-        return None  # a single number is said, not drawn
+        return None
     if all(re.fullmatch(r"\d{4}-\d{2}(-\d{2})?", label) for label in labels):
         labels.sort()
 
@@ -116,7 +116,6 @@ def exact_label(value: float, unit: str) -> str:
 
 
 def _tick_label(value: float, unit: str) -> str:
-    """The scale along the axis: round numbers, not data."""
     sign = "-" if value < 0 else ""
     if unit in ("cents", "euros"):
         return f"{sign}€{_dutch(abs(value) / 100 if unit == 'cents' else abs(value), 0)}"
@@ -128,7 +127,6 @@ def _colour(colours: dict, index: int, name: str) -> str:
 
 
 def _place_legend(figure, count: int, colours: dict) -> None:
-    """A legend that fits: as many columns as its names allow, and a taller picture when it needs more rows."""
     for columns in range(min(count, 4), 0, -1):
         legend = figure.legend(
             loc="outside lower center",
@@ -211,7 +209,7 @@ def render(chart: dict, theme: str = "day") -> bytes:
                     )
                 base = [b + v for b, v in zip(base, s["values"], strict=False)]
 
-        from assistant.figures import month_name  # here, because figures itself draws on this module
+        from assistant.figures import month_name
 
         shown = [
             month_name(label).replace(" ", "\n") if re.fullmatch(r"\d{4}-\d{2}", label) else label for label in labels

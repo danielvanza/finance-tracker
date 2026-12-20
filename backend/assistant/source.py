@@ -16,7 +16,7 @@ def files() -> dict[str, Path]:
     for top, suffixes in SOURCES.items():
         for path in sorted((ROOT / top).rglob("*")):
             name = path.relative_to(ROOT)
-            # safety: the chat must reach no data or secrets, so only code files that are not links out
+            # safety: the chat reads no data or secrets, only code files that are not links out (docs/adr/0001-safety-rules.md, rule 6)
             if path.suffix in suffixes and not SKIPPED & set(name.parts) and path.resolve() == path and path.is_file():
                 found[name.as_posix()] = path
     return found

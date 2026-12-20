@@ -45,12 +45,13 @@ def runner_config() -> RunnerConfig:
     models = [CHAT_MODEL, *(m for m in CLAUDE_MODELS if m != CHAT_MODEL)]
     config = RunnerConfig(
         claude_bin=os.getenv("CLAUDE_BIN") or None,
+        # safety: Claude runs in botkit's sandbox, its home outside any folder holding a repository (docs/adr/0001-safety-rules.md, rule 8)
         claude_home=_path("CLAUDE_CLI_HOME"),
         claude_models=models,
         codex_home=_path("CODEX_CLI_HOME"),
         default_runner="claude-cli",
         default_model=CHAT_MODEL,
-        # The E2E suite's scripted stand-in for a model (botkit SPEC §12). Never set in production.
+        # safety: botkit's scripted model is for the E2E suite and is never set in production (docs/adr/0001-safety-rules.md, rule 9)
         script_runner=os.getenv("FINANCE_SCRIPT_RUNNER") == "1",
     )
     if os.getenv("CLAUDE_CREDENTIALS"):
@@ -89,7 +90,7 @@ def complete(system: str, prompt: str, model: str, timeout: float) -> str:
 
 
 def explain(error: ClaudeCliError) -> str:
-    """Why Claude could not answer, in the words the chat has always used."""
+    """Why Claude could not answer, in plain words."""
     return {
         "logged_out": "Claude is logged out on this machine, so it cannot answer until someone logs in again.",
         "rate_limited": "Claude has reached its usage limit, so it cannot answer until the limit resets.",

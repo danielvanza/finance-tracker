@@ -3,7 +3,6 @@ import { applyTheme, themeAt, type Theme } from './theme'
 
 const FADE_MS = 700
 
-/** Day and night fade into each other in place: colours and shadows transition, nothing covers the page. */
 function fadeTo(theme: Theme) {
   const root = document.documentElement
   root.classList.add('theme-fading')

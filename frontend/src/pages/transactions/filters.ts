@@ -24,7 +24,6 @@ const inMonth = (tx: Transaction, month: MonthRange) =>
 
 export const OVER_CENTS = 10000
 
-/** Everything a search can match: description, categories (and split categories), the amount as shown and as typed. */
 function haystack(tx: Transaction): string {
   const abs = Math.abs(tx.amount_cents)
   return [

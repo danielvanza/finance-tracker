@@ -5,7 +5,7 @@ export const CHAT_BASE = `${BASE}/chat`
 export const exportUrl = (id: number) => `${BASE}/exports/${id}`
 
 export class ApiError extends Error {
-  readonly status: number // HTTP status; 0 = network failure
+  readonly status: number
   readonly detail: string | null
   constructor(status: number, message: string, detail: string | null) {
     super(message)
@@ -23,7 +23,7 @@ export async function apiFetch<T>(
     const init: RequestInit = { method: opts.method ?? 'GET' }
     if (opts.body !== undefined) {
       if (opts.body instanceof FormData) {
-        init.body = opts.body // browser sets multipart boundary
+        init.body = opts.body
       } else {
         init.headers = { 'Content-Type': 'application/json' }
         init.body = JSON.stringify(opts.body)
@@ -35,9 +35,7 @@ export async function apiFetch<T>(
       try {
         const data = await res.json()
         if (data && typeof data.detail === 'string') detail = data.detail
-      } catch {
-        /* non-JSON body */
-      }
+      } catch {}
       throw new ApiError(res.status, detail ?? (res.statusText || `Request failed (${res.status})`), detail)
     }
     return res.json() as Promise<T>
@@ -128,7 +126,6 @@ export const api = {
   deleteSetAside: (id: number): Promise<import('./types').SetAsides> =>
     apiFetch(`${BASE}/set-asides/${id}`, { method: 'DELETE' }),
 
-  /** Say that a payment is this bill: it then comes out of what was set aside. */
   paySetAside: (id: number, transactionId: number): Promise<import('./types').SetAsides> =>
     apiFetch(`${BASE}/set-asides/${id}/payments`, { method: 'POST', body: { transaction_id: transactionId } }),
 
@@ -181,7 +178,6 @@ export const api = {
 
   deleteRule: (id: number) => apiFetch(`${BASE}/rules/${id}`, { method: 'DELETE' }),
 
-  /** Shops whose payments are always asked about: never sorted by themselves, never a rule. */
   getAskShops: (): Promise<import('./types').AskShop[]> => apiFetch(`${BASE}/rules/ask-shops`, { method: 'GET' }),
 
   alwaysAsk: (transactionId: number): Promise<{ pattern: string; removed_rules: string[] }> =>

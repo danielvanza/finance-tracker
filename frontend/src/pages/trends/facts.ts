@@ -12,10 +12,8 @@ export interface Fact {
   text: string
 }
 
-// A figure that moved by 1% or less counts as the same.
 const SAME_POINTS = 1
 
-/** The 50/30/20 remainder as a share of income: what was left after needs and wants. Null without income. */
 const keptCents = (r: TrendMonth) => r.total_income_cents - r.needs_cents - r.wants_cents
 const keptShare = (r: TrendMonth) =>
   r.total_income_cents > 0 ? Math.round((keptCents(r) / r.total_income_cents) * 100) : null

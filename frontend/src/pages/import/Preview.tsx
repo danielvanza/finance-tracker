@@ -9,7 +9,6 @@ import { showPanel } from './panel'
 
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`
 
-/** "3 – 9 Nov", "28 Oct – 9 Nov", "9 Nov". */
 function coverage(rows: ImportPreviewRow[]) {
   const dates = rows.map((r) => r.date).sort()
   const a = dayLabel(dates[0])
@@ -64,7 +63,6 @@ export default function Preview({ preview, source, file, pace, busy, loading, on
   const seen = rows.filter((r) => r.duplicate)
   const bank = BANKS[source]
 
-  // Only an empty preview asks the file whether it is an ING export at all.
   const [isIng, setIsIng] = useState(true)
   useEffect(() => {
     if (rows.length > 0 || !file) return
@@ -77,7 +75,6 @@ export default function Preview({ preview, source, file, pace, busy, loading, on
     }
   }, [rows.length, file])
 
-  // The panel is new on the page: bring it up and put focus on its heading, as the result does.
   const panel = useRef<HTMLElement>(null)
   const heading = useRef<HTMLHeadingElement>(null)
   useEffect(() => {

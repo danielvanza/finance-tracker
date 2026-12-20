@@ -24,11 +24,6 @@ import {
 import type { CsvTransaction, Report, ReportGroup } from './types'
 import '../../styles/reports.css'
 
-/**
- * The month report at `/report?month=YYYY-MM`: one A4 statement of the month (the verdict, the plan by kind and
- * category, what moved since the month before, the whole month). Without `?month=` it shows the current financial
- * month. It takes no props. On paper it drops the app's chrome and uses the system's paper colours in both themes.
- */
 export default function ReportPage() {
   const [params, setParams] = useSearchParams()
   const [moved, setMoved] = useState(false)
@@ -73,7 +68,6 @@ export default function ReportPage() {
     [pace, budget.data, summary.data, prevSummary.data, prevPace.data, transactions.data],
   )
 
-  // "Save as PDF" names the file after the page title.
   useEffect(() => {
     if (!report) return
     const old = document.title

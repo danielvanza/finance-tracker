@@ -9,7 +9,6 @@ const LABELS = ['Needs', 'Wants', 'Savings']
 /** Setup > Target split: the share of income the household aims to put to needs, wants and savings. */
 export default function TargetSplit() {
   const { data: settings } = useQuery({ queryKey: ['settings'], queryFn: api.getSettings })
-  // The fields start from what is saved, so they wait for it.
   return settings ? <SplitForm saved={settings.target_split} /> : null
 }
 

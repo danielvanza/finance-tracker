@@ -8,11 +8,8 @@ from sqlalchemy.orm import DeclarativeBase, sessionmaker
 
 DATABASE_URL = os.getenv("DATABASE_URL", "sqlite:///./data/finance.db")
 
-# R7: a fresh clone has no gitignored data/ dir, so a sqlite file URL fails at
-# first connect (pytest collection dies on new checkouts). Create the parent
-# directory up front; skip the pure-memory forms.
-if DATABASE_URL.startswith("sqlite:///"):  # excludes bare "sqlite://" memory form
-    db_file = DATABASE_URL[len("sqlite:///") :]  # keeps leading "/" for absolute URLs
+if DATABASE_URL.startswith("sqlite:///"):
+    db_file = DATABASE_URL[len("sqlite:///") :]
     if db_file != ":memory:":
         Path(db_file).parent.mkdir(parents=True, exist_ok=True)
 

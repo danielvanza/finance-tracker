@@ -2,7 +2,8 @@ import { parseToCents, sumCents } from '../money'
 
 export interface SplitRow {
   category_id: number | null
-  amount: string // positive magnitude as typed by the user
+  /** positive magnitude as typed by the user */
+  amount: string
 }
 
 export function splitRowsTotalCents(rows: SplitRow[]): number {
@@ -19,6 +20,5 @@ export function splitRowsValid(rows: SplitRow[], totalAmountCents: number): bool
     })
   )
     return false
-  // Exact integer comparison — magnitudes must sum to the parent's magnitude
   return sumCents(rows.map((r) => Math.abs(parseToCents(r.amount) ?? 0))) === Math.abs(totalAmountCents)
 }

@@ -7,7 +7,6 @@ from money import to_cents, to_decimal
 
 
 def _as_cents(v):
-    # int (and only int, not bool) is already cents under v2
     if isinstance(v, int) and not isinstance(v, bool):
         return v
     return to_cents(v)
@@ -20,8 +19,6 @@ def _as_cents_or_none(v):
 
 
 def _as_euros(v):
-    # int (and only int, not bool/float/str) means cents under v2;
-    # Decimal/float/str are legacy euros
     if isinstance(v, int) and not isinstance(v, bool):
         return to_decimal(v)
     return v
@@ -56,10 +53,13 @@ class ImportConfirmResponse(BaseModel):
     imported: int
     skipped_duplicates: int
     categorised_by_rule: int
-    categorised_by_ai: int  # Claude was sure: these count already
-    doubtful: int  # Claude was not sure: these wait for an answer
+    categorised_by_ai: int
+    """Claude was sure: these count already"""
+    doubtful: int
+    """Claude was not sure: these wait for an answer"""
     uncategorised: int
-    notes_added: int = 0  # rows already in that got the bank's note they were imported without
+    notes_added: int = 0
+    """rows already in that got the bank's note they were imported without"""
 
 
 class SplitIn(BaseModel):
@@ -82,9 +82,8 @@ class SplitOut(BaseModel):
         validation_alias=AliasChoices("amount", "amount_cents"),
         serialization_alias="amount_cents",
     )
-    # NULL DB value means inherit-parent; parent-fallback resolution happens
-    # upstream (aggregate.effective_parts), serializers expose resolved bools.
     is_refund: bool = False
+    """NULL DB value means inherit-parent; parent-fallback resolution happens upstream (aggregate.effective_parts), serializers expose resolved bools."""
 
     @field_validator("amount_cents", mode="before")
     @classmethod
@@ -117,9 +116,8 @@ class TransactionOut(BaseModel):
     set_aside_id: int | None = None
     set_aside_name: str | None = None
     splits: list[SplitOut] = []
-    # The financial month ('YYYY-MM') of the bank date, and the month the payment counts in when a person
-    # moved it to another one (None: it counts in bank_month).
     bank_month: str | None = None
+    """The financial month ('YYYY-MM') of the bank date, and the month the payment counts in when a person moved it to another one (None: it counts in bank_month)."""
     counts_in: str | None = None
 
     @field_validator("amount_cents", mode="before")
@@ -132,8 +130,8 @@ class TransactionPatch(BaseModel):
     category_id: int | None = None
     confirmed: bool | None = None
     is_refund: bool | None = None
-    # None = leave splits untouched; [] = unsplit; 2+ items = replace splits
     splits: list[SplitIn] | None = None
+    """None = leave splits untouched; [] = unsplit; 2+ items = replace splits"""
 
 
 class TransactionCreate(BaseModel):

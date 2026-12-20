@@ -12,7 +12,6 @@ from categorizer.ai import batch_categorise_with_ai
 from categorizer.rules import apply_rules
 from models import RemovedBankRow, Transaction, TransactionSource
 
-# A manual entry this many days from a bank row with the same amount looks like the same payment.
 DOUBLE_ENTRY_DAYS = 7
 
 
@@ -21,10 +20,10 @@ class ImportOutcome:
     imported: int = 0
     skipped: int = 0
     by_rule: int = 0
-    by_ai: int = 0  # Claude was sure: counted at once
-    doubtful: int = 0  # Claude was not sure: waiting for an answer
+    by_ai: int = 0
+    doubtful: int = 0
     uncategorised: int = 0
-    noted: int = 0  # rows already here that got the bank's note they were imported without
+    noted: int = 0
     new_transactions: list[Transaction] = field(default_factory=list)
 
 
@@ -66,7 +65,7 @@ def import_rows(rows: list, db: Session, cli_only: bool = False) -> ImportOutcom
     With cli_only a Claude failure raises before anything is written.
     """
     outcome = ImportOutcome()
-    ai_pending = []  # (index into new_transactions, ParsedTransaction)
+    ai_pending = []
 
     noteless = (
         {t.import_hash: t for t in db.query(Transaction).filter(Transaction.note.is_(None)).all()}

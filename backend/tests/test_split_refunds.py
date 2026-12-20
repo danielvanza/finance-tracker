@@ -29,15 +29,11 @@ def _tx(db, amount, is_refund=False, import_hash="hash-mixed"):
 
 
 def test_mixed_refund_split_aggregation(db):
-    """Acceptance-critical case: parent -250 expense split into an ordinary
-    part (NULL flag -> inherits parent False) and a refund part (explicit
-    True); the refund part nets against spend instead of adding to it.
-    """
     cat_a, cat_b = _categories(db)
     tx = _tx(db, "-250.00", is_refund=False, import_hash="hash-mixed-refund")
     db.add_all(
         [
-            TransactionSplit(transaction_id=tx.id, category_id=cat_a.id, amount=Decimal("-125.00")),  # NULL is_refund
+            TransactionSplit(transaction_id=tx.id, category_id=cat_a.id, amount=Decimal("-125.00")),
             TransactionSplit(transaction_id=tx.id, category_id=cat_b.id, amount=Decimal("-125.00"), is_refund=True),
         ]
     )
@@ -53,9 +49,8 @@ def test_mixed_refund_split_aggregation(db):
     contrib_b = spend_contribution(parts[1][1], parts[1][2])
     assert contrib_a == Decimal("125.00")
     assert contrib_b == Decimal("-125.00")
-    assert contrib_a + contrib_b == 0  # net-zero across the two categories
+    assert contrib_a + contrib_b == 0
 
-    # a POSITIVE refund part must also net against spend (-abs semantics)
     assert spend_contribution(Decimal("40.00"), True) == Decimal("-40.00")
 
 
@@ -73,12 +68,8 @@ def test_null_part_flag_inherits_parent_true(db):
     tx = _tx(db, "90.00", is_refund=True, import_hash="hash-null-inherits")
     db.add_all(
         [
-            TransactionSplit(
-                transaction_id=tx.id, category_id=cat_a.id, amount=Decimal("60.00")
-            ),  # NULL -> inherit True
-            TransactionSplit(
-                transaction_id=tx.id, category_id=cat_b.id, amount=Decimal("30.00")
-            ),  # NULL -> inherit True
+            TransactionSplit(transaction_id=tx.id, category_id=cat_a.id, amount=Decimal("60.00")),
+            TransactionSplit(transaction_id=tx.id, category_id=cat_b.id, amount=Decimal("30.00")),
         ]
     )
     db.commit()

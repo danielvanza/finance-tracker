@@ -1,7 +1,3 @@
-/* Pressing things: everything you can tap sinks a little and tints, then springs back
-   (--press-in, --press-out). press.ts marks the pressed element with .is-pressed and holds it at
-   least 120 ms, so a quick tap still shows the whole press; :active covers the keyboard. */
-
 .btn,
 .back,
 .find-chip,

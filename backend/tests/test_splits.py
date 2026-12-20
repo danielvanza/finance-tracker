@@ -141,7 +141,7 @@ def test_aggregates_read_parts_not_parent(client, db):
     )
 
     data = client.get("/dashboard/summary?month=2026-03").json()
-    assert data["total_expenses_cents"] == 25000  # no double counting, nothing lost
+    assert data["total_expenses_cents"] == 25000
     food_row = next(d for d in data["category_breakdown"] if d["category_id"] == food.id)
     misc_row = next(d for d in data["category_breakdown"] if d["category_id"] == misc.id)
     assert food_row["actual_cents"] == 12500

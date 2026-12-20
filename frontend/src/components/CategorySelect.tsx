@@ -36,7 +36,6 @@ export default function CategorySelect({
 
   const selected = categories.find((c) => c.id === value) ?? null
 
-  /* ── Group categories by type ── */
   const grouped = useMemo(() => {
     const q = search.toLowerCase().trim()
     const filtered = q ? categories.filter((c) => c.name.toLowerCase().includes(q)) : categories
@@ -48,10 +47,8 @@ export default function CategorySelect({
     return groups
   }, [categories, search])
 
-  /* Flat list for keyboard navigation */
   const flatItems = useMemo(() => grouped.flatMap((g) => g.items), [grouped])
 
-  /* ── Close on outside click ── */
   useEffect(() => {
     if (!open) return
     const handle = (e: MouseEvent) => {
@@ -69,7 +66,6 @@ export default function CategorySelect({
     return () => document.removeEventListener('mousedown', handle)
   }, [open])
 
-  /* Opening starts with an empty search and nothing highlighted. */
   const openMenu = () => {
     setSearch('')
     setHighlightIdx(-1)
@@ -77,12 +73,10 @@ export default function CategorySelect({
   }
   const toggle = () => (open ? setOpen(false) : openMenu())
 
-  /* Focus search when opening */
   useEffect(() => {
     if (open) requestAnimationFrame(() => searchRef.current?.focus())
   }, [open])
 
-  /* Scroll highlighted item into view */
   useEffect(() => {
     if (highlightIdx < 0 || !listRef.current) return
     const el = listRef.current.querySelector(`[data-idx="${highlightIdx}"]`) as HTMLElement | null
@@ -125,29 +119,22 @@ export default function CategorySelect({
 
   const meta = selected ? TYPE_META[selected.type] : null
 
-  /* ── Portal position: track trigger button rect ── */
   const [panelPos, setPanelPos] = useState<{ top: number; left: number; width: number; maxHeight: number } | null>(null)
 
   useEffect(() => {
     if (!open || !containerRef.current) return
     const update = () => {
       const rect = containerRef.current!.getBoundingClientRect()
-      // Use a wider panel for grid layout (min 360px, or trigger width if wider)
       const panelWidth = Math.min(Math.max(rect.width, compact ? 320 : 400), window.innerWidth - 16)
-      // Centre the panel horizontally relative to the trigger
       const left = rect.left - (panelWidth - rect.width) / 2
-      // Clamp so it doesn't go off-screen horizontally
       const clampedLeft = Math.max(8, Math.min(left, window.innerWidth - panelWidth - 8))
-      // Decide whether to open below or above
       const spaceBelow = window.innerHeight - rect.bottom - 8
       const spaceAbove = rect.top - 8
-      const panelMaxHeight = 420 // upper bound
+      const panelMaxHeight = 420
       if (spaceBelow >= Math.min(panelMaxHeight, 200) || spaceBelow >= spaceAbove) {
-        // Open below
         const maxHeight = Math.min(panelMaxHeight, spaceBelow)
         setPanelPos({ top: rect.bottom + 6, left: clampedLeft, width: panelWidth, maxHeight })
       } else {
-        // Flip above
         const maxHeight = Math.min(panelMaxHeight, spaceAbove)
         setPanelPos({
           top: rect.top - 6 - Math.min(panelMaxHeight, spaceAbove),
@@ -190,7 +177,6 @@ export default function CategorySelect({
         </button>
       )}
 
-      {/* Portaled to body to escape overflow:hidden */}
       {open &&
         panelPos &&
         createPortal(

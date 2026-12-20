@@ -6,9 +6,6 @@ interface ErrorBannerProps {
   onDismiss?: () => void
 }
 
-// Shared inline error banner (role="alert"). One implementation for every
-// page-level failure surface; components with their own inline error <p>
-// reuse describeApiError instead of mounting this.
 export default function ErrorBanner({ message, title = 'Something went wrong', onDismiss }: ErrorBannerProps) {
   return (
     <div role="alert" className="notice notice-error">

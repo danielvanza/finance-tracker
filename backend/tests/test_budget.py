@@ -28,7 +28,6 @@ def test_budget_autopopulates_from_defaults(client):
 
 
 def test_budget_excludes_income_categories(client, db):
-    """Income categories should not appear in budget rows."""
     r = client.get("/budget?month=2026-04")
     rows = r.json()
     names = [r["category_name"] for r in rows]
@@ -38,9 +37,7 @@ def test_budget_excludes_income_categories(client, db):
 
 
 def test_budget_actual_uses_financial_month(client, db):
-    """Actual spend should use financial month date range, not calendar month."""
     cat = db.query(Category).filter_by(name="Food - Essential").first()
-    # Mar 25 is inside "April 2026" financial month (start_day=24: Mar 24–Apr 23)
     db.add(
         Transaction(
             date=date(2026, 3, 25),
@@ -53,7 +50,6 @@ def test_budget_actual_uses_financial_month(client, db):
             import_hash="hash-budget-1",
         )
     )
-    # Mar 23 is inside "March 2026" financial month (Feb 24–Mar 23), NOT April
     db.add(
         Transaction(
             date=date(2026, 3, 23),
@@ -71,7 +67,6 @@ def test_budget_actual_uses_financial_month(client, db):
     r = client.get("/budget?month=2026-04")
     rows = r.json()
     food_row = next(r for r in rows if r["category_name"] == "Food - Essential")
-    # Only Mar 25 transaction should count for April budget
     assert food_row["actual_amount_cents"] == 10000
 
 

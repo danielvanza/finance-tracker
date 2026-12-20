@@ -172,7 +172,6 @@ describe('ReviewCard incoming-money choice', () => {
   it('shows only expense categories for negative amount transactions', () => {
     wrap(<ReviewCard transaction={expenseTx} categories={allCategories} onConfirm={vi.fn()} onSkip={vi.fn()} />)
     fireEvent.click(screen.getByRole('button', { name: 'Something else…' }))
-    // No income/refund/transfer choice for outgoing money
     expect(screen.queryByRole('radiogroup')).not.toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: /food/i }))
     const optionTexts = screen.getAllByRole('option').map((o) => o.textContent)
@@ -197,13 +196,11 @@ describe('ReviewCard incoming-money choice', () => {
     wrap(<ReviewCard transaction={incomeTx} categories={allCategories} onConfirm={onConfirm} onSkip={vi.fn()} />)
     fireEvent.click(screen.getByRole('button', { name: 'Something else…' }))
     fireEvent.click(screen.getByRole('radio', { name: 'Refund' }))
-    // Category select now offers expense categories, defaulting to the first
     fireEvent.click(screen.getByRole('button', { name: /food/i }))
     const optionTexts = screen.getAllByRole('option').map((o) => o.textContent)
     expect(optionTexts).toContain('Food')
     expect(optionTexts).toContain('Fun')
     expect(optionTexts).not.toContain('Salary')
-    // Pick Fun and confirm
     fireEvent.click(screen.getAllByRole('option').find((o) => o.textContent === 'Fun')!)
     fireEvent.click(screen.getByRole('button', { name: /confirm refund/i }))
     expect(onConfirm).toHaveBeenCalledWith(incomeTx.id, { category_id: 3, is_refund: true })
@@ -251,7 +248,6 @@ describe('ReviewCard splitting', () => {
     fireEvent.change(amountInputs[0], { target: { value: '125' } })
     fireEvent.change(amountInputs[1], { target: { value: '125' } })
 
-    // Pick categories for both parts
     const selects = screen.getAllByRole('button', { name: /select category/i })
     fireEvent.click(selects[0])
     fireEvent.click(screen.getAllByRole('option').find((o) => o.textContent === 'Food')!)

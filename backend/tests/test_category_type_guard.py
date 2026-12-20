@@ -1,4 +1,4 @@
-"""Category-type change guard (S1): PATCH /categories/{id} must refuse type
+"""Category-type change guard: PATCH /categories/{id} must refuse type
 changes on categories that are still referenced, unless force:true.
 """
 

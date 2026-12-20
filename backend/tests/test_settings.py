@@ -27,7 +27,6 @@ def test_patch_setting_valid(client):
     assert r.status_code == 200
     assert r.json()["value"] == "15"
 
-    # Verify it persisted
     r2 = client.get("/settings")
     assert r2.json()["financial_month_start_day"] == "15"
 

@@ -3,7 +3,6 @@ import { fireEvent, render, screen } from '@testing-library/react'
 import PaceLine from '../pages/month/PaceLine'
 import type { Pace } from '../types'
 
-// A 30-day month with a €3.000 plan: €100 a day by plan.
 const daily = (days: number, perDay: number) =>
   Array.from({ length: days }, (_, i) => ({
     date: `2026-11-${String(i + 1).padStart(2, '0')}`,
@@ -41,7 +40,6 @@ const pace = (over: Partial<Pace>): Pace =>
 
 describe('PaceLine', () => {
   it('says the verdict for the last day the files show when they stop before today', () => {
-    // Ten days at €120 a day against €100 a day planned: €200 over by 10 Nov.
     render(<PaceLine pace={pace({ daily: daily(10, 12000), data_through: '2026-11-10' })} />)
     expect(screen.getByText('€200 over pace by 10 Nov')).toBeInTheDocument()
     expect(document.querySelector('.pace')!.classList.contains('is-over')).toBe(true)

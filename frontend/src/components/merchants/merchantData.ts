@@ -60,7 +60,6 @@ const typeOf = (categories: Category[]) => {
   return (id: number | null): CategoryType | null => (id == null ? null : (byId.get(id) ?? null))
 }
 
-/** What a part adds to the merchant's spend: an expense adds, a refund takes off. Null = not spend here. */
 function spendOf(
   part: Part,
   type: CategoryType | null,

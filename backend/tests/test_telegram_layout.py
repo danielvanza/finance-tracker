@@ -25,9 +25,6 @@ RESULT = ("waiting", "offer")
 
 
 def card(**values) -> dict:
-    """A card's message as the kit's API gives it (docs/bot.md): the card's extras under data and result, what was
-    remembered in the message's payload, and its buttons worked out by the app.
-    """
     flat = {
         "id": 7,
         "status": "open",
@@ -88,7 +85,6 @@ def test_claudes_words_get_bold_leads_bullets_and_a_folded_long_list():
     assert shown.startswith("<b>96 wait</b>, at A&amp;B &lt;now&gt;.\n• one\n• two\n\nGroups:\n")
     assert "<blockquote expandable>item 0\nitem 1" in shown and "item 6</blockquote>\n<b>Where to start?</b>" in shown
     assert balanced(shown)
-    # Six items are a list, not a fold; a lone asterisk or a hyphen inside a line is left alone.
     assert "blockquote" not in rich("\n".join(f"- item {i}" for i in range(6)))
     assert rich("2 * 3 - 1 and **bold**") == "2 * 3 - 1 and <b>bold</b>"
 
@@ -141,7 +137,6 @@ def test_an_applied_card_is_a_sentence_the_budget_and_what_is_left():
         "<blockquote>Rec &amp; Fun this month: €575,44 of €100,00</blockquote>\n63 payments still wait."
     )
     assert buttons == [[{"text": "Remember these 25 shops", "callback_data": "b:70:remember_shops"}]]
-    # Once the offer is taken up the button goes and the message says what was remembered.
     text, buttons = shown(
         card(
             status="applied",
@@ -158,13 +153,11 @@ def test_an_applied_card_is_a_sentence_the_budget_and_what_is_left():
     )
     assert text.endswith("</blockquote>\nNothing is waiting any more.\nRemembered 25 shops for next time.")
     assert buttons is None
-    # A card of one change keeps its own line; one of a few keeps a line each.
     assert shown(card(status="applied"))[0] == "<b>Applied.</b> Sample Shop · 5 Sep · -€10,00: now Clothing"
     assert (
         shown(card(status="applied", lines=["One", "Two"], waiting=1))[0]
         == "<b>Applied.</b>\nOne\nTwo\n1 payment still waits."
     )
-    # A row too long for one message is cut, so the applied card stays one message.
     long = shown(card(status="applied", lines=["Add: " + "x" * 5000], effect_lines=["Misc this month: €1,00"]))[0]
     assert len(long) <= TEXT_LIMIT and long.endswith("…\n<blockquote>Misc this month: €1,00</blockquote>")
 

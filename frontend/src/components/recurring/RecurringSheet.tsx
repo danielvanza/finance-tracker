@@ -19,7 +19,6 @@ const addDays = (iso: string, n: number) => new Date((dayNumber(iso) + n) * 86_4
 const list = (names: string[]) =>
   names.length < 2 ? names.join('') : `${names.slice(0, -1).join(', ')} and ${names.at(-1)}`
 
-/** When the next payment comes, in the words of the day it is today. */
 function dueWhen(item: RecurringItem, today: string) {
   const next = item.next_date!
   const away = daysBetween(today, next)
@@ -41,7 +40,6 @@ function Row({
   data: Recurring
   open: boolean
   onToggle: () => void
-  /** Leave this payment out of the fixed bills, or count it again. */
   onCount: (item: RecurringItem, counted: boolean) => void
 }) {
   const id = `rc-hist-${item.key.replaceAll(/\W+/g, '-')}`
@@ -95,7 +93,6 @@ function Row({
   )
 }
 
-/** What the sheet says first: the sum still to pay, or why it can't say. */
 function lead(data: Recurring, due: RecurringItem[], expected: RecurringItem[]) {
   const end = dayLabel(data.end_date)
   if (data.status === 'none') {
@@ -130,7 +127,6 @@ function lead(data: Recurring, due: RecurringItem[], expected: RecurringItem[]) 
   return { head: 'Nothing more to pay', sub: `Every repeating payment due before ${end} is already paid.` }
 }
 
-/** The first payments of the next month, so a quiet month doesn't look like a free one. */
 function nextMonth(data: Recurring) {
   const edge = addDays(data.end_date, 7)
   const soon = data.items

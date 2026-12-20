@@ -39,7 +39,7 @@ def test_create_manual_transaction(client, db):
     assert body["confirmed"] is True
     assert body["categorised_by"] == "manual"
     tx = db.get(Transaction, body["id"])
-    assert tx.import_hash  # synthetic hash still satisfies NOT NULL + unique
+    assert tx.import_hash
 
 
 def test_manual_transaction_skips_review_queue(client, db):

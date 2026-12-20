@@ -122,7 +122,7 @@ describe('GoalsSection', () => {
     expect(row.querySelector('.meter b')).toHaveStyle({ left: '36%' })
     expect(row.querySelector('.meter i')).toHaveStyle({ width: '41.333333333333336%' })
     const buffer = screen.getByRole('button', { name: /Buffer/ })
-    expect(buffer.querySelector('.meter b')).toBeNull() // no date, no tick
+    expect(buffer.querySelector('.meter b')).toBeNull()
   })
 
   it('invites a first goal when there are none, and adds it', async () => {

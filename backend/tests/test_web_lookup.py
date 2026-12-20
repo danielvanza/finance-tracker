@@ -41,9 +41,6 @@ def assistant_tool(name: str) -> dict:
 
 @pytest.fixture
 def env(tmp_path, monkeypatch):
-    """A set-up login with botkit's sandbox pieces faked: the binaries found, the hazard check passing (pytest's
-    folders sit under /tmp, which may hold a .git), and run_process replaced by `runs`, which plays events.
-    """
     monkeypatch.setenv("CLAUDE_CLI_HOME", str(tmp_path / "cli"))
     credential = tmp_path / "cred.json"
     credential.write_text("{}")
@@ -102,7 +99,7 @@ def test_a_lookup_runs_in_its_own_private_home_with_only_the_question(env):
     web_home = env["tmp"] / "cli-web"
     bound = command.index("/sandbox/home")
     assert command[bound - 1] == str(web_home / "home")
-    assert str(env["tmp"] / "cli") + "/" not in " ".join(command)  # nothing of the chat's own home
+    assert str(env["tmp"] / "cli") + "/" not in " ".join(command)
     assert command[0] == "/usr/bin/bwrap" and "--tmpfs" in command
     assert command[command.index("--") + 1 :][:1] == ["/sandbox/bin/claude"]
     assert command[-2:] == ["WebSearch", "WebFetch"]
@@ -121,7 +118,6 @@ def test_a_lookup_runs_in_its_own_private_home_with_only_the_question(env):
 
 
 def test_it_runs_while_the_chat_holds_its_own_home(env):
-    """The chat's run keeps CLAUDE_CLI_HOME locked while a tool runs; a lookup sharing it would wait forever."""
     chat_home = PrivateHome("claude", env["tmp"] / "cli", env["tmp"] / "cred.json", ".credentials.json")
     with chat_home.one_at_a_time(None, lambda: False):
         assert web.lookup("Enschede afvalstoffenheffing 2027")

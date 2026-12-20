@@ -25,7 +25,7 @@ def clean_filename(name: str | None) -> str:
     """Plain words for a file name: no folders, no odd characters, at most MAX_NAME long, ending in .csv."""
     stem = re.sub(r"\.csv$", "", (name or "").strip(), flags=re.IGNORECASE)
     stem = stem.replace("/", " ").replace("\\", " ")
-    stem = re.sub(r"[^\w\- ]+", " ", stem)  # letters (any language), digits, _, - and spaces
+    stem = re.sub(r"[^\w\- ]+", " ", stem)
     stem = re.sub(r"\s+", " ", stem).strip(" -_.")[:MAX_NAME].strip(" -_.")
     return f"{stem or 'export'}.csv"
 
@@ -63,7 +63,7 @@ def _cell(value) -> str:
     if isinstance(value, bytes):
         return ""
     text = str(value)
-    # Text from a bank description could start like a formula; a spreadsheet must show it, not run it.
+    # safety: text that starts like a formula gets an apostrophe, so a spreadsheet shows it (docs/adr/0001-safety-rules.md, rule 5)
     return "'" + text if text.startswith(_FORMULA_START) else text
 
 

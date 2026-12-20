@@ -25,22 +25,19 @@ from models import Category, Transaction
 
 logger = logging.getLogger(__name__)
 
-QUESTIONS_OPEN = 3  # how many questions about waiting payments are in front of the household at once
+QUESTIONS_OPEN = 3
 QUESTION_CHANNEL = "telegram"
 HISTORY_LIMIT = 400
-NOTE_CHARS = 80  # how much of what a payer typed is shown beside a payment in a question
-REMEMBER_NAME = 30  # how much of a shop's name fits on the button that offers to remember it
+NOTE_CHARS = 80
+REMEMBER_NAME = 30
 SOMETHING_ELSE = "Tell me in a few words what {name} is, and I will sort it."
 SOMETHING_ELSE_LABEL = "Something else"
 
 
 def _bot():
-    from assistant.bot import bot  # the bot needs this module for its actions, so it is reached at call time
+    from assistant.bot import bot
 
     return bot()
-
-
-# ---- The questions --------------------------------------------------------------------------------
 
 
 def _question_text(group: guesses.Group) -> str:
@@ -69,7 +66,6 @@ def question_buttons(payload: dict) -> list[dict]:
 
 
 def _open_questions(db, channel: str) -> list[dict]:
-    """The questions in a channel still waiting for an answer, newest first, as stored messages."""
     rows = db.execute(
         "SELECT id, payload, delivered FROM bot_messages WHERE channel = ? AND kind = 'question'"
         " ORDER BY id DESC LIMIT ?",
@@ -114,8 +110,8 @@ def _can_judge() -> bool:
     return bool(claude_cli.enabled() or os.getenv("ANTHROPIC_API_KEY"))
 
 
-_no_answer: set[int] = set()  # payments Claude was asked about and gave no answer for, since the app started
-_asking = threading.Lock()  # an import, a finished backlog and the nudge tick may all ask at the same moment
+_no_answer: set[int] = set()
+_asking = threading.Lock()
 
 
 def ask_questions(channel: str = QUESTION_CHANNEL, unasked: bool = False) -> int:
@@ -183,9 +179,6 @@ def remembered_text(rules: list) -> str:
     if len(rules) == 1:
         return f"Remembered: “{rules[0].pattern}” → {rules[0].category.name}."
     return f"Remembered {len(rules)} shops for next time."
-
-
-# ---- The question's buttons (botkit actions) ------------------------------------------------------
 
 
 def _question_payload(ctx: ActionContext) -> dict | None:
@@ -258,9 +251,6 @@ def something_else(ctx: ActionContext) -> None:
     )
 
 
-# ---- After an import, and at startup ------------------------------------------------------------
-
-
 def after_import(asked_in_chat: bool = False) -> None:
     """New rows are in: ask about the ones Claude was not sure of.
 
@@ -269,7 +259,6 @@ def after_import(asked_in_chat: bool = False) -> None:
     (nudges.tick asks them then).
     """
     _ask_unless_night(asked_in_chat)
-    # Rows the import ran out of time for are judged in the background, and asked about after that.
     with SessionLocal() as db:
         unjudged = any(t.ai_options is None and not t.is_refund for t in guesses.waiting(db))
     if unjudged and _can_judge():
@@ -289,12 +278,8 @@ _settling = threading.Lock()
 
 
 def _settle_backlog(asked_in_chat: bool = False) -> None:
-    """Payments nobody has judged yet (those that waited from before guesses were sure-or-doubtful, or that an
-    import ran out of time for): judge them now, a hundred at a time, then ask about the rest, those Claude could
-    not be reached for included.
-    """
     if not _settling.acquire(blocking=False):
-        return  # already at it
+        return
     try:
         for _ in range(50):
             with SessionLocal() as db:
@@ -319,9 +304,6 @@ def resume() -> None:
 def waiting_count() -> int:
     with SessionLocal() as db:
         return db.query(func.count(Transaction.id)).filter(Transaction.confirmed == False).scalar()  # noqa: E712
-
-
-# ---- What nudges.py says unasked ------------------------------------------------------------------
 
 
 def _unshown_nudges(db, channel: str) -> list:

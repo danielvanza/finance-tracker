@@ -42,7 +42,6 @@ def planned_for(db: Session, month_date: date) -> dict[int, Decimal]:
 def auto_populate(month_date: date, db: Session):
     """Give the month its own budget rows, each carrying forward what was last planned."""
     for category_id, amount in planned_for(db, month_date).items():
-        # Two requests can fill the same new month at once: the second one simply adds nothing.
         db.execute(
             insert(Budget)
             .values(category_id=category_id, month=month_date, planned_amount=amount)
@@ -63,9 +62,6 @@ def get_budget(month: str = Query(...), db: Session = Depends(get_db)):
 
     start_date, end_date = spend_service.financial_month_bounds(db, year, mo)
 
-    # Actual spend for the financial month: expenses netted with refunds,
-    # split transactions counted per part. May go below zero when a category
-    # is refunded more than it was spent this month.
     skip_cat_ids = {
         c.id
         for c in db.query(Category).all()
@@ -119,7 +115,7 @@ def patch_budget(budget_id: int, body: BudgetPatch, db: Session = Depends(get_db
     changed = 1
     for other in later:
         if other.planned_amount != was:
-            break  # changed again in that month: it and what follows keep their own
+            break
         other.planned_amount = body.planned_amount
         changed += 1
     db.commit()

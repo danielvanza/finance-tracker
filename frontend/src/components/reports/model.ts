@@ -6,7 +6,6 @@ import type { Report, ReportGroup, ReportKind, ReportMove, ReportRow } from './t
 const KINDS: ReportKind[] = ['needs', 'wants', 'savings']
 const LABELS: Record<ReportKind, string> = { needs: 'Needs', wants: 'Wants', savings: 'Savings' }
 
-/** Under half a euro is not worth a line: it would read "€0 more". */
 const NEGLIGIBLE = 50
 
 const MONTHS = (label: string, style: 'short' | 'long') =>
@@ -54,7 +53,6 @@ function headline(p: Pace): { headline: string; sentence: string } {
   }
 }
 
-/** Plan by category: this month's plan rows, plus any category that has spending but no plan row. */
 function rowsFor(input: ReportInput, comparing: boolean) {
   const prevSpent = new Map<number, number>()
   const prevNames = new Map<number, { name: string; kind: ReportKind }>()
@@ -85,7 +83,6 @@ function rowsFor(input: ReportInput, comparing: boolean) {
       rows.set(c.category_id, make(c.category_id, c.category_name, c.type, c.actual_cents, c.planned_cents))
     }
   }
-  // Spent last month and nothing this month: only "what moved" needs it.
   const gone: ReportRow[] = []
   if (comparing) {
     for (const [id, info] of prevNames) {
@@ -156,8 +153,6 @@ export function buildReport(input: ReportInput): Report {
       : null,
   }
 }
-
-// What a row says, in whole euros, the same way on the page and in the copied text.
 
 const OVER = (r: ReportRow) => r.plan > 0 && r.spent - r.plan >= NEGLIGIBLE
 

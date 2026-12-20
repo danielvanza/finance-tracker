@@ -44,8 +44,7 @@ def taken_from_savings(category: Category | None, amount: Decimal) -> bool:
 def spend_contribution(amount: Decimal, is_refund: bool) -> Decimal:
     """Signed contribution to category spend. Expenses contribute -amount.
     Refunds net against spend regardless of sign: -abs(amount) (a same-sign
-    negative refund part must not count as fresh spend). For every pre-v2 case
-    (positive refunds, negative expenses) this equals the historic -amount.
+    negative refund part must not count as fresh spend).
     """
     return -abs(amount) if is_refund else -amount
 

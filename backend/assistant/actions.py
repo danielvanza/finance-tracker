@@ -139,9 +139,6 @@ def describe_transaction(tx: Transaction) -> dict:
     }
 
 
-# ---- The operations -----------------------------------------------------------------------------
-
-
 def _get(db: Session, model, row_id: Any, label: str):
     row = db.get(model, row_id) if isinstance(row_id, int) and not isinstance(row_id, bool) else None
     if row is None:
@@ -210,7 +207,7 @@ def _update_transaction(db: Session, a: dict):
         raise ActionError("This transaction is split, so change its split parts instead")
     confirmed = a.get("confirmed")
     if a.get("category_id") is not None and confirmed is None:
-        confirmed = True  # a person naming the category is a review
+        confirmed = True
     if "counts_in" in a:
         if a["counts_in"] is not None and not isinstance(a["counts_in"], str):
             raise ActionError("counts_in is a month as 'YYYY-MM', or null for the month of the payment's own date")
@@ -245,7 +242,6 @@ def _split_transaction(db: Session, a: dict):
 
 
 def _purchase_category(db: Session, a: dict) -> tuple[Transaction, int]:
-    """The purchase a refund belongs to, and the category the refund must be booked in."""
     purchase = _get(db, Transaction, a.get("purchase_id"), "purchase")
     if purchase.amount >= 0:
         raise ActionError("The original purchase must be an outgoing payment")
@@ -305,7 +301,7 @@ def _confirm_guesses(db: Session, a: dict):
         tx.confirmed = True
         tx.categorised_by = "manual"
     db.flush()
-    for tx in rows:  # each confirmed shop's other waiting payments follow
+    for tx in rows:
         guesses.settle_like(db, tx)
     db.commit()
 
@@ -340,7 +336,6 @@ def _set_budget(db: Session, a: dict):
 
 
 def _budget_month(db: Session, a: dict) -> tuple[int, int]:
-    """The month a plan change starts in: the one named, or the current financial month."""
     if a.get("month") is not None:
         return _month(a["month"])
     return label_month_for_date(clock.today(), spend_service.get_start_day(db))
@@ -379,7 +374,6 @@ def _prepare_copy(db: Session, a: dict):
 
 
 def _whole_euros(cents: int) -> int:
-    """Cents rounded to whole euros, half up, in cents."""
     return int((Decimal(cents) / 100).quantize(Decimal(1), rounding=ROUND_HALF_UP)) * 100
 
 
@@ -443,7 +437,6 @@ _TYPE_WORDS = {
 
 
 def _merge_category(db: Session, a: dict):
-    """Everything of one category goes into another and the first is removed."""
     source = _get(db, Category, a.get("from_id"), "category to merge away")
     target = _get(db, Category, a.get("into_id"), "category to merge into")
     if source.id == target.id:
@@ -460,8 +453,6 @@ def _merge_category(db: Session, a: dict):
             f"Both {source.name} and {target.name} have a savings goal; remove one of them first (goal.delete)"
         )
 
-    # The plan first, while both categories' rows are still there to read: each month with a row for either
-    # gets the two plans added, so the total stays the same.
     months = {b.month for b in db.query(Budget).filter(Budget.category_id.in_((source.id, target.id)))}
     plans = {}
     for m in months:
@@ -487,7 +478,7 @@ def _merge_category(db: Session, a: dict):
     for model in (Transaction, TransactionSplit):
         db.query(model).filter_by(category_id=source.id).update({"category_id": target.id}, synchronize_session=False)
     for tx in db.query(Transaction).filter(Transaction.confirmed == False).all():  # noqa: E712
-        if source.id in (tx.ai_options or []):  # what a waiting payment could be
+        if source.id in (tx.ai_options or []):
             tx.ai_options = list(dict.fromkeys(target.id if i == source.id else i for i in tx.ai_options))
     if goal:
         goal["category_id"] = target.id
@@ -499,13 +490,11 @@ def _merge_category(db: Session, a: dict):
 
 
 def _starting_plan(db: Session, category: Category) -> Decimal:
-    """The starting amount, the row with no month."""
     row = db.query(Budget).filter_by(category_id=category.id, month=None).first()
     return row.planned_amount if row else Decimal(0)
 
 
 def _goal_in(g: dict) -> dict:
-    """A stored goal in the shape the goals endpoint takes, its start date kept."""
     return {
         "name": g["n"],
         "category_id": g["c"],
@@ -517,7 +506,6 @@ def _goal_in(g: dict) -> dict:
 
 
 def _set_goal(db: Session, a: dict):
-    """Add a savings goal for a category, or change the one it has."""
     goals = [_goal_in(g) for g in goals_router.stored(db)]
     current = next((g for g in goals if g["category_id"] == a.get("category_id")), None)
     if current is None:
@@ -570,9 +558,6 @@ def _prepare_batch(db: Session, a: dict):
             OPS[name].prepare(db, args)
 
 
-# ---- Reminders ------------------------------------------------------------------------------------
-
-
 def _reminder_text(value: Any) -> str:
     text = " ".join(_text(value, "reminder text").split())
     if len(text) > reminders.MAX_TEXT:
@@ -581,7 +566,6 @@ def _reminder_text(value: Any) -> str:
 
 
 def _reminder_time(value: Any) -> datetime:
-    """'YYYY-MM-DD' (9:00 that day) or 'YYYY-MM-DDTHH:MM', in the household's time."""
     wrong = ActionError("The time is not valid: use YYYY-MM-DD, or YYYY-MM-DDTHH:MM for a time of day")
     if not isinstance(value, str):
         raise wrong
@@ -605,9 +589,6 @@ def _reminder_every(value: Any) -> str | None:
 
 
 def _first_time(anchor: datetime, every: str | None, now: datetime) -> datetime:
-    """When a reminder asked for at `anchor` first goes out. A single time in the past is refused; a repeating
-    one is moved on to its next time.
-    """
     if every:
         return reminders.next_after(anchor, every, reminders.minute(now), inclusive=True)
     if anchor < reminders.minute(now):
@@ -665,7 +646,6 @@ _BILL_FIELDS = ("name", "amount_cents", "day", "every_months", "starts", "matche
 
 
 def _bill_args(a: dict, op: str) -> dict:
-    """A bill change's fields, refusing one the app does not know."""
     unknown = sorted(set(a) - {"key", *_BILL_FIELDS})
     if unknown:
         raise ActionError(f"{op} has no field '{unknown[0]}'; it takes key and {', '.join(_BILL_FIELDS)}")
@@ -696,10 +676,6 @@ def _is_manual(tx: Transaction) -> bool:
 
 
 def _delete_transaction(db: Session, a: dict):
-    """Remove a manual entry, or an imported bank row (a duplicate, a wrong row). A removed bank row is noted
-    (`RemovedBankRow`) so that importing its file again does not bring it back. Its split parts go with it; one
-    paid from a set-aside must be unlinked first, so the card shows the set-aside counting it as unpaid again.
-    """
     tx = _get(db, Transaction, a.get("id"), "transaction")
     if _is_manual(tx):
         transactions_router.delete_transaction(tx.id, db)
@@ -713,11 +689,11 @@ def _delete_transaction(db: Session, a: dict):
         )
     if db.get(RemovedBankRow, tx.import_hash) is None:
         db.add(RemovedBankRow(import_hash=tx.import_hash, date=tx.date, amount=tx.amount, description=tx.description))
-    db.delete(tx)  # its split parts go with it
+    db.delete(tx)
     db.commit()
 
 
-UNDO_DAYS = 7  # an applied card shows its Undo button this long
+UNDO_DAYS = 7
 
 
 def _jsonable(value):
@@ -729,7 +705,6 @@ def _jsonable(value):
 
 
 def _from_json(column, value):
-    """A stored value back in its column's own Python type."""
     if value is None:
         return None
     if isinstance(column.type, DateTime):
@@ -742,7 +717,6 @@ def _from_json(column, value):
 
 
 def _touched(before: dict, after: dict) -> list[dict]:
-    """Every row whose content differs between two snapshots, JSON-safe: [{table, key, before, after}]."""
     rows = []
     for model in _TABLES:
         name = model.__table__.name
@@ -767,7 +741,6 @@ def _row_now(db: Session, table, key) -> dict | None:
 
 
 def _row_name(db: Session, table_name: str, row: dict) -> str:
-    """A row as the household would name it, for a refusal."""
 
     def when(value) -> str:
         return _short_date(date.fromisoformat(value)) if value else ""
@@ -806,7 +779,6 @@ def _row_name(db: Session, table_name: str, row: dict) -> str:
 
 
 def _undo_card(db: Session, a: dict):
-    """Put back every row an applied card changed, as it was before; refused when one was changed since."""
     card_id = a.get("card_id")
     record = (
         db.query(AppliedChange).filter_by(card_id=card_id).first()
@@ -841,13 +813,13 @@ def _undo_card(db: Session, a: dict):
 
     order = [m.__table__.name for m in _TABLES]
     rows = sorted(record.rows, key=lambda e: order.index(e["table"]))
-    for entry in reversed(rows):  # what the card added goes first, so nothing it held is in the way
+    for entry in reversed(rows):
         if entry["before"] is None:
             db.execute(tables[entry["table"]].delete().where(pk(entry)))
     for entry in rows:
         if entry["before"] is not None and entry["after"] is not None:
             db.execute(tables[entry["table"]].update().where(pk(entry)).values(**restore(entry)))
-        elif entry["before"] is not None:  # what it removed comes back with its own id
+        elif entry["before"] is not None:
             db.execute(tables[entry["table"]].insert().values(**restore(entry)))
     record.undone_at = clock.now()
     db.commit()
@@ -860,7 +832,7 @@ def _record(conn, card_id: int, name: str, rows: list[dict]) -> None:
 @dataclass(frozen=True)
 class Op:
     run: Callable[[Session, dict], Any]
-    signature: str  # what the prompt tells the model about its arguments
+    signature: str
     prepare: Callable[[Session, dict], Any] | None = None
 
 
@@ -1013,7 +985,6 @@ OPS: dict[str, Op] = {
     ),
 }
 
-# Reached only from an import's Merge card, never from the model.
 SERVER_OPS: dict[str, Op] = {"merge": Op(_merge, "")}
 
 
@@ -1034,9 +1005,6 @@ def _run_op(name: str, args: dict, db: Session) -> None:
         raise ActionError(f"The change was not complete: {e.errors()[0]['msg']}") from e
     except TypeError as e:
         raise ActionError("The change was not complete") from e
-
-
-# ---- Reading what changed -----------------------------------------------------------------------
 
 
 def _plain(value):
@@ -1064,7 +1032,6 @@ def _flag(v) -> str:
 
 
 def _every(months) -> str:
-    """How often a set-aside's bill comes back, in words."""
     if not months:
         return "No, once"
     return "Every year" if months == 12 else f"Every {months} months"
@@ -1198,7 +1165,6 @@ def _changes(before: dict, after: dict, start_day: int = spend_service.DEFAULT_S
     names = _Names(before, after, start_day)
 
     def tx_title(tx: dict) -> str:
-        # The word joiner keeps a minus sign on the same line as its amount.
         amount = eur(_cents_of(tx["amount"]), signed=True).replace("-", "-\u2060")
         return f"{tx['description']} · {_short_date(tx['date'])} · {amount}"
 
@@ -1243,7 +1209,6 @@ def _changes(before: dict, after: dict, start_day: int = spend_service.DEFAULT_S
                 "title": heading + tx_title(row),
                 "fields": fields,
                 "payment": {
-                    # A row that is only being added has no id yet that will still be its id at Apply.
                     "id": tx_id if old else None,
                     "how": how,
                     "shop": guesses.shop_pattern(row["description"]),
@@ -1309,7 +1274,6 @@ def _changes(before: dict, after: dict, start_day: int = spend_service.DEFAULT_S
         "No longer counted: ",
         "Counted again: ",
     )
-    # A removed bank row is said on the payment's own line; only one removed or let back on its own is said here.
     with_payment = {
         (new or old)["import_hash"]
         for tx_id in set(before["transactions"]) ^ set(after["transactions"])
@@ -1363,7 +1327,7 @@ def _changes(before: dict, after: dict, start_day: int = spend_service.DEFAULT_S
         "Changed: ",
         "As the payments show again: ",
     )
-    for change in bill_changes:  # a new correction says only what it changes
+    for change in bill_changes:
         if change["title"].startswith("Changed: "):
             change["fields"] = [f for f in change["fields"] if f["after"] != as_found]
     out += bill_changes
@@ -1394,7 +1358,6 @@ def _changes(before: dict, after: dict, start_day: int = spend_service.DEFAULT_S
 
 
 def _setting_value(setting: dict) -> str:
-    """A setting's value in plain words, where the stored form is terse."""
     value = setting["value"]
     if setting["key"] == "nudges":
         return value.capitalize()
@@ -1421,7 +1384,6 @@ def _tx_category_ids(tx: dict, snap: dict) -> set[int]:
 
 
 def _affected_months(before: dict, after: dict, db: Session) -> set[tuple[int, int]]:
-    """Label months (year, month) whose spend or plan this change touches."""
     start_day = spend_service.get_start_day(db)
     months: set[tuple[int, int]] = set()
     for snap, other in ((before, after), (after, before)):
@@ -1435,7 +1397,6 @@ def _affected_months(before: dict, after: dict, db: Session) -> set[tuple[int, i
 
 
 def _totals(db: Session, months: set[tuple[int, int]]) -> dict[tuple, dict]:
-    """The Month page's figures for each budgeted category, and for needs, wants and savings."""
     totals: dict[tuple, dict] = {}
     categories = [c for c in db.query(Category).all() if c.type.value in _TYPES_WITH_BUDGET]
     for year, mo in months:
@@ -1464,10 +1425,6 @@ def _effect(
     label_before: tuple[int, int],
     label_after: tuple[int, int],
 ) -> list[dict]:
-    """What moved. Named categories first; needs, wants and savings only if no single category tells it.
-
-    "This month" compares the current month on each side, as a start-day change can relabel it.
-    """
 
     def as_current(totals: dict, label: tuple[int, int]) -> dict:
         return {(*k[:2], *((0, 0) if k[2:] == label else k[2:])): v for k, v in totals.items()}
@@ -1503,9 +1460,6 @@ def _purchase(name: str, args: dict, db: Session) -> dict | None:
     return describe_transaction(purchase) if purchase else None
 
 
-# ---- Preview and apply --------------------------------------------------------------------------
-
-
 def _execute(
     name: str,
     args: dict,
@@ -1513,13 +1467,6 @@ def _execute(
     precheck: Callable[[Any], None] | None = None,
     card_id: int | None = None,
 ) -> dict:
-    """Run the action in one transaction. Without on_commit it is only a preview.
-
-    The session's commits (the routers') become savepoints, so nothing lands until the end.
-    The write lock is taken first, so two taps on Apply run one after the other; precheck then
-    stops the second before it touches anything. With a card_id, what the change did to each row is
-    kept (`AppliedChange`) in the same transaction, so card.undo can put it back.
-    """
     with database.engine.connect() as conn:
         conn.exec_driver_sql("BEGIN IMMEDIATE")
         session = Session(bind=conn, join_transaction_mode="create_savepoint", autoflush=False)
@@ -1533,7 +1480,6 @@ def _execute(
             this_month = label_month_for_date(clock.today(), start_day)
             before = _snapshot(conn)
 
-            # The session's own savepoint must not enclose this one, or its commits would end it.
             session.commit()
             conn.execute(sql("SAVEPOINT chat_preview"))
             _run_op(name, args, session)
@@ -1597,9 +1543,7 @@ def apply(
     return _execute(name, args, checked, precheck, card_id)
 
 
-# ---- The card in plain words --------------------------------------------------------------------
-
-SIMPLE_CHANGES = 3  # up to this many changes are said one line each; more are summed up per category
+SIMPLE_CHANGES = 3
 _GROUP_LINES = 12
 _SHOPS = 3
 _OTHER_LINES = 4
@@ -1615,7 +1559,6 @@ _ACTIONS = {
 
 
 def _plain_line(change: dict) -> str:
-    """One change in one line, in the app's own words."""
     fields = {f["label"]: f for f in change["fields"]}
     payment = change.get("payment")
     title = change["title"]
@@ -1666,7 +1609,6 @@ _REMOVED_CATEGORY = "Removed category: "
 
 
 def _removal_lines(others: list[dict]) -> list[str]:
-    """What a category's removal does besides moving its payments (a merge): its rules, plan and goal."""
 
     def after(change: dict, label: str) -> str:
         return next(f["after"] for f in change["fields"] if f["label"] == label)
@@ -1695,9 +1637,6 @@ def _removal_lines(others: list[dict]) -> list[str]:
 
 
 def _summed_up(payments: list[dict], others: list[dict], shops_named: bool = True) -> list[str]:
-    """Many changes, summed up per category with counts and totals, and the shops that weigh most
-    when `shops_named`.
-    """
     groups: dict[tuple[str, str], list[dict]] = {}
     for change in payments:
         groups.setdefault((change["payment"]["how"], change["payment"]["category"]), []).append(change)
@@ -1739,7 +1678,6 @@ def plain(preview: dict) -> dict:
     changes = preview["changes"]
     payments = [c for c in changes if c.get("payment")]
     others = [c for c in changes if not c.get("payment")]
-    # A remembered shop comes with nearly every confirmation; it is not a change of its own to read through.
     removing = any(c["title"].startswith(_REMOVED_CATEGORY) for c in others)
     remembered = [c for c in others if payments and not removing and c["title"].startswith(("New: Rule", "Rule "))]
     told = [c for c in changes if c not in remembered]
@@ -1758,7 +1696,6 @@ def plain(preview: dict) -> dict:
         "summed_up": True,
         "rows": len(changes),
         "payments": len(payments),
-        # The same without the shops, for a chat that keeps a card short, and one sentence for once it is applied.
         "head": head,
         "short_lines": _summed_up(payments, others, shops_named=False),
         "applied_line": _applied_line(payments, len(changes)),
@@ -1766,7 +1703,6 @@ def plain(preview: dict) -> dict:
 
 
 def _applied_line(payments: list[dict], changes: int) -> str:
-    """A card with many changes, once applied, in one sentence."""
     sorted_now = [c for c in payments if c["payment"]["how"] in ("moved", "confirmed")]
     said = []
     if sorted_now:

@@ -11,7 +11,6 @@ const KINDS = [
 
 type Tone = 'ok' | 'watch' | 'over'
 
-/** On track, running ahead of the share of the month gone, or over plan. Savings is never "over". */
 function toneOf(actual: number, plan: number, elapsed: number | null, saving: boolean): Tone {
   if (plan <= 0) return 'ok'
   if (!saving && actual > plan) return 'over'
@@ -49,7 +48,6 @@ export default function Groups({
   const typeOf = new Map(categories.map((c) => [c.id, c.type]))
   const today =
     pace.month === pace.current_month && pace.day_number !== null ? (pace.day_number - 0.5) / pace.days_total : null
-  // Up to three categories heading over, across the groups, in group order.
   const heading = KINDS.flatMap(({ type }) =>
     type === 'savings'
       ? []

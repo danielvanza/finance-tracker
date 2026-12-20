@@ -22,14 +22,12 @@ const TABS = [
   { to: '/setup', label: 'Plan' },
 ]
 
-/** Which of the three places a path belongs to: Money holds payments and trends, Overview its report. */
 function placeOf(pathname: string) {
   if (pathname === '/' || pathname === '/report') return '/'
   if (pathname === '/transactions' || pathname === '/trends') return '/transactions'
   if (pathname === '/setup') return '/setup'
 }
 
-/** Money's two views: every payment, and how the months compare. */
 function MoneySwitch({ pathname }: { pathname: string }) {
   return (
     <nav className="subnav" aria-label="Money">
@@ -43,7 +41,6 @@ function MoneySwitch({ pathname }: { pathname: string }) {
   )
 }
 
-/** The pressed-in well that glides from the old tab to the new one, as on the dashboard. */
 function useTabWell(current: string | undefined) {
   const nav = useRef<HTMLElement>(null)
   const well = useRef<HTMLSpanElement>(null)
@@ -118,7 +115,6 @@ function Shell() {
               to={t.to}
               aria-current={t.to === current ? 'page' : undefined}
               onClick={(e) => {
-                // The tab you are on: back to the top of it, unless a search is there to clear.
                 if (t.to === current && pathname === t.to && !search) {
                   e.preventDefault()
                   scrollToTop()
@@ -144,7 +140,6 @@ function Shell() {
           <Route path="/setup" element={<Setup />} />
           <Route path="/report" element={<ReportPage />} />
           <Route path="/import" element={<Import />} />
-          {/* The old pages, so bookmarks still land somewhere sensible. */}
           <Route path="/budget" element={<Navigate to="/" replace />} />
           <Route path="/analytics" element={<Navigate to="/trends" replace />} />
           <Route path="/rules" element={<Navigate to="/setup" replace />} />

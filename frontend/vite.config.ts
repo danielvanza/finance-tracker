@@ -3,10 +3,10 @@ import { defineConfig } from 'vite'
 import react from '@vitejs/plugin-react'
 
 export default defineConfig({
-  // Deployed under a sub-path (e.g. /finances/): set FINANCES_BASE when building.
+  // FINANCES_BASE is the sub-path the built app is served under; default '/'.
   base: process.env.FINANCES_BASE ?? '/',
   plugins: [react()],
-  // Make sure bot-kit and the app share one React.
+  // Bot-kit and the app must share one React copy: https://react.dev/warnings/invalid-hook-call-warning
   resolve: { dedupe: ['react', 'react-dom'] },
   server: {
     proxy: {

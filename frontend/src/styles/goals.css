@@ -1,6 +1,3 @@
-/* Savings goals on Trends: one panel, a row per goal. Meters are the shared .meter; the sheet is the
-   shared .sheet. Only what is particular to goals lives here. */
-
 .goals-panel {
   padding-block: 0.35rem 1.15rem;
 }

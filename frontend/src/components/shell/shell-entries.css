@@ -1,4 +1,3 @@
-/* Find, Add and Import: 44px chips in the phone's top row; a field and rows in the desktop side panel. */
 .find-chip,
 .add-chip,
 .import-chip {
@@ -93,7 +92,6 @@
     white-space: nowrap;
   }
 
-  /* Under the tabs, one more quiet row. */
   .add-row {
     order: 2;
     display: flex;
@@ -108,7 +106,6 @@
   }
 }
 
-/* The key hints rest hidden in the side panel and show while the pointer or focus is in it. */
 @media (min-width: 1024px) {
   .side .kbd {
     opacity: 0;

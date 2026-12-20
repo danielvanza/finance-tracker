@@ -1,7 +1,7 @@
-// Integer-cents money helpers (F1 S3). Decisions:
-// D1: formatCents never emits '+', only '-'; call sites compose signs.
-// D2: parseToCents treats bare digit input as WHOLE EUROS ("1250" -> 125000 cents).
-// D3: HALF_UP rounding via string arithmetic; Number() never sees fractional strings.
+/**
+ * Money as integer cents. `formatCents` never emits '+', only '-' (call sites compose signs). `parseToCents` reads bare
+ * digits as whole euros ("1250" is 125000 cents) and rounds half up on the third decimal, by string arithmetic.
+ */
 const GROUP = new Intl.NumberFormat('nl-NL', { maximumFractionDigits: 0 })
 
 export function formatCents(cents: number): string {
@@ -35,8 +35,6 @@ export function parseToCents(raw: string): number | null {
   const intPart = sepIdx === -1 ? body : body.slice(0, sepIdx)
   const fracPart = sepIdx === -1 ? '' : body.slice(sepIdx + 1)
 
-  // Pad frac right to 2 digits; HALF_UP on the first discarded (3rd) digit,
-  // decided purely by char comparison against '5'.
   const f0 = fracPart.length > 0 ? fracPart[0] : '0'
   const f1 = fracPart.length > 1 ? fracPart[1] : '0'
   const f2 = fracPart.at(2)

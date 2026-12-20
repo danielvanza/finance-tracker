@@ -33,7 +33,6 @@ from models import AddedBill, BillChange, Category, IgnoredBill, Transaction, Tr
 
 router = APIRouter(prefix="/recurring", tags=["recurring"])
 
-# name, nominal days between payments, months between payments (0 = counted in days)
 CADENCES = (
     ("weekly", 7, 0),
     ("fortnightly", 14, 0),
@@ -42,13 +41,13 @@ CADENCES = (
     ("yearly", 365, 12),
 )
 MIN_PAYMENTS = 3
-AMOUNT_SPREAD = 0.25  # every payment within 25% of the median (energy may vary)
-STEADY_SPREAD = 0.01  # payments this close are "the same price"
-STOP_AFTER = 1.6  # cadences of silence, with bank files reaching past it, before "stopped"
-BEHIND_DAYS = 7  # bank files further behind than this can't say what has been paid
+AMOUNT_SPREAD = 0.25
+STEADY_SPREAD = 0.01
+STOP_AFTER = 1.6
+BEHIND_DAYS = 7
 BANK_SOURCES = (TransactionSource.ing,)
-SETTLE_DAYS = 10  # a matching payment this close to an added bill's date settles it
-ADDED = "added-"  # the key of an added bill is this and its id
+SETTLE_DAYS = 10
+ADDED = "added-"
 MIN_MATCH = 3
 BILL_TYPES = ("needs", "wants")
 EVERY = {1: "monthly", 3: "quarterly", 12: "yearly"}
@@ -81,7 +80,6 @@ def _step(d: date, cadence: tuple[str, int, int]) -> date:
 
 
 def _on_day(d: date, day: int) -> date:
-    """That month's `day`, or its last day when the month is shorter."""
     return date(d.year, d.month, min(day, calendar.monthrange(d.year, d.month)[1]))
 
 
@@ -90,24 +88,20 @@ def _months_on(d: date, months: int, day: int) -> date:
 
 
 def _moved_to(nxt: date, last: date, day: int) -> date:
-    """The date on `day` nearest to when the payments say the next one comes, after the last payment."""
     options = [_months_on(nxt, k, day) for k in (-1, 0, 1)]
     return min((d for d in options if d > last), key=lambda d: abs((d - nxt).days))
 
 
 def _cadence_of(gap: int):
-    """The cadence a gap in days belongs to, or None. Short cadences allow a narrower wobble."""
     best = min(CADENCES, key=lambda c: abs(gap - c[1]))
     return best if abs(gap - best[1]) <= min(4, round(best[1] * 0.15)) else None
 
 
 def _cents(tx: Transaction, income: bool = False) -> int:
-    """What a payment is worth, positive: expenses are stored negative, income positive."""
     return money.to_cents(tx.amount) if income else -money.to_cents(tx.amount)
 
 
 def _regular_run(txs: list[Transaction], income: bool = False):
-    """The newest unbroken run of payments on one cadence, (cadence, payments), or None."""
     if len(txs) < MIN_PAYMENTS:
         return None
     cadence = _cadence_of((txs[-1].date - txs[-2].date).days)
@@ -121,8 +115,6 @@ def _regular_run(txs: list[Transaction], income: bool = False):
         run.append(tx)
     run.reverse()
     cents = lambda t: _cents(t, income)  # noqa: E731
-    # Weekly and fortnightly payments must cost the same each time; shopping trips that happen to
-    # land a week apart vary.
     spread = AMOUNT_SPREAD if cadence[1] >= 30 else STEADY_SPREAD
     while len(run) >= MIN_PAYMENTS:
         mid = median_low([cents(t) for t in run])
@@ -133,7 +125,6 @@ def _regular_run(txs: list[Transaction], income: bool = False):
 
 
 def _steady_tail(cents: list[int]) -> list[int]:
-    """The newest payments that all cost about what the last one did."""
     tail = [cents[-1]]
     for c in reversed(cents[:-1]):
         if abs(c - cents[-1]) > cents[-1] * STEADY_SPREAD:
@@ -143,7 +134,6 @@ def _steady_tail(cents: list[int]) -> list[int]:
 
 
 def _price(cents: list[int]) -> tuple[int, dict | None]:
-    """What the payment costs now, and the rise if the price went up in the last two payments."""
     now = _steady_tail(cents)
     before = cents[: len(cents) - len(now)]
     was = _steady_tail(before) if before else []
@@ -202,7 +192,7 @@ def _scan(month: str | None, db: Session, income: bool) -> dict:
     groups: dict[str, list[Transaction]] = {}
     for tx in rows:
         if tx.source in BANK_SOURCES:
-            bank_reach[tx.source] = tx.date  # rows run oldest first
+            bank_reach[tx.source] = tx.date
         category = tx.category
         kinds = ("income",) if income else ("needs", "wants", "savings")
         if (
@@ -215,7 +205,7 @@ def _scan(month: str | None, db: Session, income: bool) -> dict:
         ):
             continue
         if any(_pays(bill, tx) for bill in added):
-            continue  # a payment of a bill added by hand belongs to that bill
+            continue
         key = _key(tx.description)
         if key:
             groups.setdefault(key, []).append(tx)
@@ -242,8 +232,8 @@ def _scan(month: str | None, db: Session, income: bool) -> dict:
             "cadence": cadence[0],
             "amount_cents": amount,
             "added": False,
-            "found_amount_cents": amount,  # what the payments show, before a person's change
-            "day": None,  # the day a person moved it to
+            "found_amount_cents": amount,
+            "day": None,
             "last_date": last.date.isoformat(),
             "next_date": None,
             "state": None,
@@ -272,7 +262,7 @@ def _scan(month: str | None, db: Session, income: bool) -> dict:
             continue
         if reach is not None and (reach - last.date).days > STOP_AFTER * cadence[1]:
             if (asof - last.date).days > 4 * cadence[1]:
-                continue  # long gone: not worth a row
+                continue
             item["state"] = "stopped"
             item["price_change"] = None
             items.append(item)
@@ -281,7 +271,6 @@ def _scan(month: str | None, db: Session, income: bool) -> dict:
         if nxt > end:
             item["state"] = "paid" if last.date >= start else "later"
         else:
-            # Files that reach the date and show nothing: due. Files that stop short of it: expected.
             item["state"] = (
                 "due" if reach is not None and nxt <= reach else "expected" if behind or nxt <= asof else "due"
             )
@@ -320,7 +309,6 @@ def _pays(bill: AddedBill, tx: Transaction) -> bool:
 
 
 def _added_dates(bill: AddedBill, until: date) -> list[date]:
-    """Every date an added bill is due, from its first up to `until`."""
     dates, k = [], 0
     while (d := _months_on(bill.starts, k * bill.every_months, bill.day)) <= until:
         dates.append(d)
@@ -331,9 +319,6 @@ def _added_dates(bill: AddedBill, until: date) -> list[date]:
 def _added_item(
     bill: AddedBill, rows: list[Transaction], start: date, end: date, asof: date, latest: date | None, behind: bool
 ) -> dict:
-    """A bill added by hand, as the scan shows a found one. A due date is settled by a confirmed outgoing
-    payment whose description contains `matches`, within SETTLE_DAYS of it; each payment settles one date.
-    """
     paid = [tx for tx in rows if tx.confirmed and _pays(bill, tx)]
     dates = _added_dates(bill, _add_months(max(end, bill.starts), bill.every_months + 1))
     unused = list(paid)
@@ -382,7 +367,6 @@ def _added_item(
 
 
 def _first_on_day(day: int, today: date) -> date:
-    """The first date on `day` from today on."""
     d = _on_day(today, day)
     return d if d >= today else _months_on(today, 1, day)
 
@@ -397,7 +381,6 @@ def _starts(value: str | None, day: int) -> date:
 
 
 def _check_bill(db: Session, fields: dict, bill_id: int | None = None) -> None:
-    """Refuse what a bill cannot be, saying which field is wrong."""
     if "name" in fields:
         if not (fields["name"] or "").strip():
             raise HTTPException(status_code=422, detail="The bill's name is missing")
@@ -434,10 +417,8 @@ class BillIn(BaseModel):
     amount_cents: int
     day: int
     every_months: int = 1
-    starts: str | None = (
-        None  # YYYY-MM, the calendar month of its first payment; default: the first such day from today
-    )
-    matches: str | None = None  # text in its payments' bank description; default: the name
+    starts: str | None = None
+    matches: str | None = None
     category_id: int | None = None
 
 

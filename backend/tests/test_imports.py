@@ -59,7 +59,6 @@ def test_confirm_keeps_the_bank_note(client, db):
 
 
 def test_reimport_fills_in_a_note_that_was_not_kept(client, db):
-    """Rows from before notes were kept get theirs when the same file comes in again, and only then."""
     from models import Transaction
 
     client.post("/import/confirm", data={"source": "ing"}, files={"file": ("ing.csv", NOTED, "text/csv")})

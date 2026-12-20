@@ -1,4 +1,4 @@
-"""R7 regression guard: importing db.py must create missing sqlite directories.
+"""Importing db.py must create missing sqlite directories.
 
 Runs a subprocess so DATABASE_URL is set before db is ever imported (the
 module reads the env var at import time and would otherwise already be
@@ -22,7 +22,7 @@ PROBE = (
 
 def test_import_creates_missing_sqlite_dirs(tmp_path):
     target = tmp_path / "x" / "y" / "probe.db"
-    assert not target.parent.exists()  # nested dir must not pre-exist
+    assert not target.parent.exists()
 
     result = subprocess.run(
         [sys.executable, "-c", PROBE],
@@ -35,5 +35,5 @@ def test_import_creates_missing_sqlite_dirs(tmp_path):
     )
 
     assert result.returncode == 0, result.stderr
-    assert result.stdout.strip().endswith("1")  # SELECT 1 worked end-to-end
+    assert result.stdout.strip().endswith("1")
     assert target.parent.is_dir()

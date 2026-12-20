@@ -28,11 +28,6 @@ export function undoneLine(answer: Answer, reverted: number): string {
   return `Put ${answer.description} back in the queue${rows}.${rule}`
 }
 
-/**
- * Put back what the answer changed and nothing else. A payment is only put back while it is still as the
- * answer left it (confirmed, in that category; a shop's followers still sorted by the shop's answer), so
- * a change made since by a person, an import or the bot is never undone. One PATCH per row, as bulk.ts does.
- */
 export async function undoAnswer(
   answer: Answer,
 ): Promise<{ reverted: number; problem?: { title: string; message: string } }> {

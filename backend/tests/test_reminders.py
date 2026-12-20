@@ -16,12 +16,11 @@ from assistant import bot as chat_bot
 from db import Base
 from models import Reminder
 
-NOW = datetime(2026, 11, 21, 10, 30)  # a Saturday morning
+NOW = datetime(2026, 11, 21, 10, 30)
 
 
 @pytest.fixture
 def app(tmp_path, monkeypatch):
-    """A scratch database that the actions, the sender and the lookups all use, and a scratch chat store."""
     engine = create_engine(f"sqlite:///{tmp_path / 'finance.db'}", connect_args={"check_same_thread": False})
     Base.metadata.create_all(engine)
     sessions = sessionmaker(bind=engine)
@@ -30,7 +29,7 @@ def app(tmp_path, monkeypatch):
     for module in (reminders, nudges, queries):
         monkeypatch.setattr(module, "SessionLocal", sessions)
     monkeypatch.setenv("BOT_DB_PATH", str(tmp_path / "bot.db"))
-    monkeypatch.setenv("NUDGES", "off")  # the tick then sends reminders and nothing else
+    monkeypatch.setenv("NUDGES", "off")
     chat_bot._made_bot.cache_clear()
     monkeypatch.setattr(clock, "now", lambda: NOW)
     yield sessions
@@ -59,9 +58,6 @@ def refused(args: dict, name: str = "reminder.add") -> str:
     with pytest.raises(actions.ActionError) as e:
         actions.preview(name, args)
     return str(e.value)
-
-
-# ---- Setting them -------------------------------------------------------------------------------
 
 
 def test_a_card_for_a_new_reminder_reads_well(app):
@@ -100,7 +96,7 @@ def test_a_night_time_is_said_to_be_held_until_morning(app):
         ({"text": "Hi", "at": "2026-13-45"}, "The time is not valid"),
         ({"text": "Hi", "at": "2026-11-25T09:00+01:00"}, "without a time zone"),
         ({"text": "Hi", "at": "2026-11-25", "every": "day"}, "every week, month or year"),
-        ({"text": "Hi", "at": "2026-11-21"}, "has already passed"),  # 9:00 today, and it is 10:30
+        ({"text": "Hi", "at": "2026-11-21"}, "has already passed"),
         (
             {"text": "Hi", "at": "2026-11-20T12:00"},
             "Fri 20 Nov 2026 at 12:00 has already passed (it is Sat 21 Nov 2026 at 10:30 now)",
@@ -170,7 +166,7 @@ def test_update_and_delete_refuse_what_cannot_be_done(app):
     assert "has already passed" in refused({"id": 1, "at": "2026-11-01"}, "reminder.update")
     assert refused({"id": 1, "text": "Hi"}, "reminder.update") == "That would not change anything"
     with app() as db:
-        db.get(Reminder, 1).next_at = None  # sent
+        db.get(Reminder, 1).next_at = None
         db.commit()
     assert "already been sent" in refused({"id": 1, "text": "Hello"}, "reminder.update")
 
@@ -195,9 +191,6 @@ def test_reminders_can_be_batched(app):
     assert [r.text for r in stored(app)] == ["A", "B"]
 
 
-# ---- Sending them -------------------------------------------------------------------------------
-
-
 def test_tick_sends_a_due_reminder_once_even_with_nudges_off(app):
     make({"text": "Move money to savings", "at": "2026-11-21T10:45"})
     assert nudges.tick(datetime(2026, 11, 21, 10, 40)) == [] and sent_messages() == []
@@ -219,7 +212,7 @@ def test_a_reminder_in_the_quiet_hours_waits_for_the_first_allowed_moment(app):
 
 def test_a_repeating_reminder_missed_for_weeks_is_sent_once_then_moves_to_a_future_time(app):
     make({"text": "Bins", "at": "2026-11-23T08:00", "every": "week"})
-    assert nudges.tick(datetime(2026, 12, 20, 12, 0)) == ["reminder"]  # four Mondays later
+    assert nudges.tick(datetime(2026, 12, 20, 12, 0)) == ["reminder"]
     assert len(sent_messages()) == 1
     assert stored(app)[0].next_at == datetime(2026, 12, 21, 8, 0)
     assert nudges.tick(datetime(2026, 12, 20, 12, 1)) == []
@@ -255,9 +248,6 @@ def test_a_reminder_that_could_not_be_posted_is_tried_again(app, monkeypatch):
         assert nudges.tick(datetime(2026, 11, 21, 11, 0)) == []
     assert stored(app)[0].next_at == datetime(2026, 11, 21, 10, 35)
     assert reminders.send_due(datetime(2026, 11, 21, 11, 1)) == 1
-
-
-# ---- Showing them -------------------------------------------------------------------------------
 
 
 def test_claude_can_look_reminders_up_and_the_chats_show_them(app):

@@ -11,7 +11,7 @@ class ParsedTransaction:
     description: str
     source: str
     import_hash: str
-    note: str = ""  # what the bank wrote with the payment, as it stands in the file
+    note: str = ""
 
 
 def make_hash(source: str, date: date, amount: Decimal, description: str, *extra: str) -> str:

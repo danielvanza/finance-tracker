@@ -19,5 +19,9 @@ export default defineConfig([
       ecmaVersion: 2020,
       globals: globals.browser,
     },
+    rules: {
+      // A catch block may be empty: three places drop an optional lookup (the Undo offer) when it fails.
+      'no-empty': ['error', { allowEmptyCatch: true }],
+    },
   },
 ])

@@ -23,7 +23,8 @@ class SetAsideIn(BaseModel):
     name: str
     amount_cents: int = Field(gt=0, le=MAX_CENTS)
     due_month: str = Field(pattern=MONTH)
-    every_months: int | None = Field(default=12, ge=2, le=60)  # how often it comes back (3: quarterly); None: once
+    every_months: int | None = Field(default=12, ge=2, le=60)
+    """how often it comes back (3: quarterly); None: once"""
 
 
 class SetAsidePatch(BaseModel):
@@ -31,7 +32,8 @@ class SetAsidePatch(BaseModel):
     name: str | None = None
     amount_cents: int | None = Field(default=None, gt=0, le=MAX_CENTS)
     due_month: str | None = Field(default=None, pattern=MONTH)
-    every_months: int | None = Field(default=None, ge=2, le=60)  # sent as null: it comes once
+    every_months: int | None = Field(default=None, ge=2, le=60)
+    """sent as null: it comes once"""
 
 
 class PaymentIn(BaseModel):
@@ -103,7 +105,7 @@ def patch_set_aside(bill_id: int, body: SetAsidePatch, db: Session = Depends(get
 def delete_set_aside(bill_id: int, db: Session = Depends(get_db)):
     bill = _bill(db, bill_id)
     for tx in list(bill.payments):
-        tx.set_aside_id = None  # the payment counts as ordinary spending again
+        tx.set_aside_id = None
     db.delete(bill)
     db.commit()
     return set_asides.month_view(db)

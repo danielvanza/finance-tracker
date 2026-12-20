@@ -1,6 +1,5 @@
 import type { Pace, Transaction } from '../../types'
 
-/** Before this many days have passed there is too little to say where anything is heading. */
 const EARLY_DAYS = 5
 
 /** Whole days of the month that are over and covered by the bank files, or null while it is too early or unknown. */

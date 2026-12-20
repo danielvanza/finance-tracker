@@ -14,9 +14,6 @@ import type {
   ChatRowGroup,
 } from '../types'
 
-/** Finance's own message kinds in the bubble (docs/bot.md), and its card extras; Chat.tsx hands them to the bubble.
- *  The kit draws text, answers, cards and errors itself. */
-
 const payloadOf = <T,>(message: Message) => (message.payload ?? {}) as unknown as T
 
 /** A bank file sent in the chat: its name, with a paperclip. */
@@ -152,11 +149,10 @@ export function FileLink({ file }: { file: ChatExport }) {
   )
 }
 
-/** A chart under the words, in the app's theme (as the kit draws it). */
 function AnswerImage({ message, client }: Pick<RendererProps, 'message' | 'client'>) {
   const theme = useTheme()
   const src = client.imageUrl(message.id, theme)
-  const [failed, setFailed] = useState<string | null>(null) // the picture that would not load; another theme tries again
+  const [failed, setFailed] = useState<string | null>(null)
   const image = message.payload?.image as { alt?: unknown } | undefined
   if (failed === src) return <p className="bk-reply bk-error">The picture could not be shown.</p>
   const alt = (typeof image?.alt === 'string' && image.alt) || 'A picture. The figures are in the answer above.'
@@ -193,7 +189,6 @@ function AnswerView({ message, bot, client }: RendererProps) {
  *  made, if any, as a download under the words. */
 export const Answer: Renderer = (props) => <AnswerView {...props} />
 
-/** Every row of a card that was summed up, for when someone wants to see them. */
 function EveryRow({ changes }: { changes: ChatChange[] }) {
   return (
     <details className="hf-all">

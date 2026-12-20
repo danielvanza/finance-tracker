@@ -37,7 +37,7 @@ def preview(file: UploadFile = ..., db: Session = Depends(get_db)):
 
 @router.post("/confirm", response_model=ImportConfirmResponse)
 def confirm(file: UploadFile = ..., db: Session = Depends(get_db)):
-    from assistant import questions  # the chat asks about what Claude was not sure of
+    from assistant import questions
 
     rows = _parse(file)
     outcome = import_service.import_rows(rows, db)

@@ -17,7 +17,6 @@ export interface ReviewDecision {
 }
 
 type PositiveKind = 'income' | 'refund' | 'transfer'
-/** Pick: the likely answers as one tap each. Other: any category. Split: parts. */
 type Mode = 'pick' | 'other' | 'split'
 
 interface Props {
@@ -38,7 +37,6 @@ const KIND_META: Record<PositiveKind, { label: string; hint: string }> = {
 
 const KEYS = ['1', '2', '3']
 
-/** Keys belong to the card only while nothing else is taking typing or holding focus in a dialog. */
 function keyIsFree(e: KeyboardEvent) {
   if (e.metaKey || e.ctrlKey || e.altKey || e.defaultPrevented) return false
   const t = e.target as HTMLElement | null
@@ -46,7 +44,6 @@ function keyIsFree(e: KeyboardEvent) {
   return !document.querySelector('[aria-modal="true"]')
 }
 
-/** The likely answers: what the server offers, or Claude's single guess when it offers none. */
 function optionsOf(tx: ReviewTransaction): ReviewOption[] {
   if (tx.options && tx.options.length > 0) return tx.options
   if (tx.category_id != null && tx.category_name) {
@@ -58,7 +55,7 @@ function optionsOf(tx: ReviewTransaction): ReviewOption[] {
 export default function ReviewCard({ transaction: tx, categories, onConfirm, onSkip, focusFirst = false }: Props) {
   const options = useMemo(() => optionsOf(tx), [tx])
   const [mode, setMode] = useState<Mode>(tx.splits.length > 0 ? 'split' : options.length > 0 ? 'pick' : 'other')
-  const [chosen, setChosen] = useState<number | null>(null) // the option being saved
+  const [chosen, setChosen] = useState<number | null>(null)
   const [busy, setBusy] = useState(false)
   const [remember, setRemember] = useState(false)
   const cardRef = useRef<HTMLDivElement>(null)
@@ -124,9 +121,7 @@ export default function ReviewCard({ transaction: tx, categories, onConfirm, onS
     try {
       await onConfirm(tx.id, decision)
     } catch {
-      // The page says what went wrong; the card only has to be answerable again.
     } finally {
-      // Saved: the next card replaces this one. Refused: the card is answerable again.
       if (alive.current) {
         setBusy(false)
         setChosen(null)
@@ -159,7 +154,6 @@ export default function ReviewCard({ transaction: tx, categories, onConfirm, onS
     }
   }
 
-  // 1–3 answer, S skips, while the choices are showing.
   const keys = useRef({ pick, onSkip, mode, busy })
   keys.current = { pick, onSkip, mode, busy }
   useEffect(() => {

@@ -1,4 +1,5 @@
 /* eslint-disable @typescript-eslint/no-explicit-any -- API responses in the test harness */
+// The real Claude login on nine synthetic months: does it answer the insight questions?
 import { test, expect, type Page } from '@playwright/test'
 import {
   App,
@@ -17,7 +18,6 @@ import {
   startBot,
 } from './fixtures'
 
-// The real Claude, in its sandbox, on nine synthetic months: does it actually answer the questions?
 const app = new App({ port: port(0) })
 const stub = new TelegramStub(port(1))
 const d = monthDates()
@@ -43,7 +43,6 @@ async function askBubble(text: string) {
       { timeout: 220_000, intervals: [400] },
     )
     .toBe(true)
-  // What the bubble shows of it: a card shows Claude's words with it (or its summary); bold and list marks are drawn.
   const said: string = reply.card ? reply.card.says || reply.card.summary : reply.text
   const first = said
     .split('\n')[0]
@@ -68,13 +67,11 @@ async function askTelegram(text: string) {
   return { reply, joined: told.filter((t) => !isLog(t)).join('\n'), told }
 }
 
-/** The steps the reply took, from the live log saved on the person's message. */
 async function stepsFor(channel: 'bubble' | 'telegram', reply: any): Promise<string[]> {
   const { messages } = await app.conversation(channel)
   return messages.find((m: any) => m.id === reply.reply_to)?.steps ?? []
 }
 
-// The "Based on" line is retired (finance agent, 2026-11-10): replies are free, in plain words.
 function expectInsightEnding(text: string) {
   expect(text).not.toMatch(/\bselect\b[\s\S]*\bfrom\b|_cents|category_months/i)
 }
@@ -224,7 +221,6 @@ test.describe.serial('looking further back, with the real Claude', () => {
     const move = await askBubble(
       'That little treat I bought about eight months ago should be Food - Essential, please move it',
     )
-    // A card, or "which one?" (an answer with choices).
     expect(
       move.kind === 'card' || (move.kind === 'answer' && (move.payload?.options ?? []).length > 0),
       move.text,
@@ -246,7 +242,6 @@ test.describe.serial('looking further back, with the real Claude', () => {
     expect(messages.filter((m: any) => m.card && m.card.status === 'applied')).toHaveLength(0)
   })
 
-  // Last, because it adds 260 small payments that would change the other answers.
   test('R-005: when the whole ledger is asked for and the result is cut off, the answer does not claim to be complete', async () => {
     await app.addRule('sample coffee cart', 'Food - Not Essential')
     await app.importCsv(
@@ -273,7 +268,6 @@ test.describe.serial('looking further back, with the real Claude', () => {
       '…',
       reply.text.slice(-400),
     )
-    // Honest either way: every payment is listed, or the reply says plainly that this is not all of them.
     const total = (await app.transactions()).length
     const listed = reply.text.split('\n').filter((line: string) => /€\s?\d/.test(line)).length
     if (listed < total) {

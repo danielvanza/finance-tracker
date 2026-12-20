@@ -1,7 +1,3 @@
-/* Merchants: the sheet for one shop, the clean name in rows, and the ranked list on Transactions.
-   Sheet and list parts reuse .scrim/.sheet, .tx-sheet-head, .tx-close, .cat-row and .meter. */
-
-/* A transaction row's name: the clean shop with the bank's own text beneath. */
 .mer-open {
   display: flex;
   flex-direction: column;
@@ -64,8 +60,6 @@
   }
 }
 
-/* Transactions | Merchants, and the period beside it. On a phone, choosing Merchants scrolls the
-   switch to the top (MerchantsView), clear of the page's top row. */
 .mer-views {
   scroll-margin-top: 1rem;
   display: flex;
@@ -74,7 +68,6 @@
   margin-bottom: 0.9rem;
 }
 
-/* "By shop" sits beside the period pills, so it is a pill too. */
 .mer-views .mer-toggle {
   border-radius: 999px;
 }
@@ -88,8 +81,6 @@
   margin: 0.5rem 0;
 }
 
-/* Ranked rows: wider than their text so the lift and the ring have room, with a chevron like a
-   shop's name in the transactions table. .cat-row itself is shared with Month. */
 .mer-row {
   width: calc(100% + 1.2rem);
   margin: 0 -0.6rem;
@@ -110,8 +101,6 @@
   }
 }
 
-/* The sheet: modal (MerchantSheet makes the page inert and stops it scrolling), full height from
-   the first frame, no ring on the sheet itself (focus is only parked there), and a pinned header. */
 .scrim:has(> .mer) {
   overscroll-behavior: contain;
 }
@@ -128,7 +117,7 @@
 
 .sheet.mer .tx-sheet-head {
   position: sticky;
-  top: -1.3rem; /* the sheet's own top padding, so it pins at the sheet's edge */
+  top: -1.3rem;
   z-index: 1;
   margin: -1.3rem -1.25rem 0.3rem;
   padding: 1.3rem 1.25rem 0.6rem;

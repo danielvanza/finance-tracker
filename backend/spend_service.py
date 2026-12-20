@@ -1,7 +1,7 @@
 """Shared aggregation queries for the dashboard/budget/transactions routers.
 
 Single seam for: financial-month bounds, the confirmed-transactions query,
-and effective-parts grouping (S4). Every total in the app flows through here;
+and effective-parts grouping. Every total in the app flows through here;
 routers must not hand-roll these loops.
 """
 
@@ -39,8 +39,7 @@ def confirmed_parts_in_range(db, start_date, end_date):
         )
         .all()
     )
-    # A bill paid from a set-aside counts only for the part that had not been set aside yet.
-    import set_asides  # it needs this module's start day
+    import set_asides
 
     start_day = get_start_day(db)
     return [p for t in txs for p in set_asides.counted_parts(t, start_day)]
@@ -48,8 +47,7 @@ def confirmed_parts_in_range(db, start_date, end_date):
 
 def spend_totals_by_category(parts, skip_cat_ids=frozenset()):
     """category_id -> spend contribution (refunds netted) for spend-bearing
-    parts outside skip_cat_ids. Mirrors the former dashboard/budget loops:
-    is_spend_part(amount, refund) gates, spend_contribution signs.
+    parts outside skip_cat_ids: is_spend_part(amount, refund) gates, spend_contribution signs.
     """
     totals: dict[int, Decimal] = {}
     for cid, amount, refund in parts:

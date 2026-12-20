@@ -29,7 +29,6 @@ function shiftMonth(label: string, by: number) {
 
 const eurosOrShort = (cents: number) => (cents < 0 ? `${formatEuros(-cents)} short` : formatEuros(cents))
 
-/** One sum per line, the last one the total. */
 function Sum({ lines, total }: { lines: Array<[string, string, string?]>; total: [string, string] }) {
   return (
     <dl>
@@ -56,7 +55,6 @@ const nextDay = (iso: string) => {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
 }
 
-/** How the headline is worked out as one sum, then the plan's own sum, with the bills and set-asides they allow for. */
 function Ledger({ p, free, daysToPayday }: { p: Pace; free: FreeToSpend; daysToPayday: number }) {
   const qc = useQueryClient()
   const leaveOut = async (key: string) => {
@@ -206,7 +204,6 @@ function Ledger({ p, free, daysToPayday }: { p: Pace; free: FreeToSpend; daysToP
   )
 }
 
-/** The headline: what is free until payday, or what the month came to, or why it can't be said yet. */
 function Hero({ p }: { p: Pace }) {
   if (p.status === 'empty') {
     return (
@@ -338,7 +335,6 @@ export default function Month() {
   const [picked, setPicked] = useState<string | undefined>()
   const [actionError, setActionError] = useState('')
 
-  // Moving to another month keeps the one on screen, dimmed, until the next one has arrived.
   const paceQuery = useQuery({
     queryKey: ['pace', picked ?? 'current'],
     queryFn: () => api.getPace(picked),

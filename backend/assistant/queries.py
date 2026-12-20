@@ -40,12 +40,11 @@ ROW_CAP = 200
 QUERY_SECONDS = 2
 MAX_TEXT = 140
 MAX_VALUE_LENGTH = 20_000
-QUIET_DAYS = 3  # a bank's rows this far from a month's edge mean its files start late or stop early
-HOLE_DAYS = 14  # this long without a row inside a month means part of a bank's file is missing
-MIN_DATES_FOR_RHYTHM = 4  # a bank seen on fewer days than this can't be said to be missing from a month
+QUIET_DAYS = 3
+HOLE_DAYS = 14
+MIN_DATES_FOR_RHYTHM = 4
 _BANK_SOURCES = (TransactionSource.ing,)
 
-# What Claude is told it can read. Every column of the DDL below is described here.
 SCHEMA = """spending: one row per effective part of a confirmed transaction, exactly as the Month page counts them (a split gives one row per part; a bill paid from a set-aside is here only for the part that had not been set aside yet). Columns: month ('YYYY-MM', the financial month), date, transaction_id, description, merchant (lower-case words that group one shop's rows), source, category, category_type (needs, wants, savings, income, exclude), amount_cents (signed, as at the bank), spend_cents (what it adds to spending: positive for an expense or money put into savings, negative for a refund or money taken from savings, 0 otherwise), counts_as (spend, refund, taken_from_savings, income, excluded, uncategorised, other), is_split. month is the month the payment counts in, which is not the month of its date when a person moved it (transactions.counts_on).
 category_months: one row per expense category per financial month that has any rows, zero included, equal to the Month page. Columns: month, category, category_type (needs, wants, savings), spent_cents (refunds already netted; can be negative).
 month_totals: one row per financial month that has any rows. Columns: month, income_cents, expenses_cents, needs_cents, wants_cents, savings_cents, left_over_cents.
@@ -161,12 +160,7 @@ def _authorise(action: int, first, second, _database, _trigger) -> int:
         action in (sqlite3.SQLITE_SELECT, sqlite3.SQLITE_RECURSIVE)
         or (
             action == sqlite3.SQLITE_READ
-            and (
-                first in _TABLES
-                or (
-                    second == "" and not str(first).startswith(("sqlite_", "pragma_", "dbstat"))
-                )  # count(*) over a WITH
-            )
+            and (first in _TABLES or (second == "" and not str(first).startswith(("sqlite_", "pragma_", "dbstat"))))
         )
         or (action == sqlite3.SQLITE_FUNCTION and (second or "").lower() in _FUNCTIONS)
     )
@@ -199,8 +193,8 @@ class _Month:
     mo: int
     start: date
     end: date
-    parts: list = field(default_factory=list)  # (category_id, amount, refund): the Month page's input
-    bank_dates: dict = field(default_factory=dict)  # bank name -> the days it has rows
+    parts: list = field(default_factory=list)
+    bank_dates: dict = field(default_factory=dict)
     to_review: int = 0
 
 
@@ -213,10 +207,6 @@ def _months_between(first: tuple[int, int], last: tuple[int, int], start_day: in
 
 
 def _rhythms(txs: list[Transaction]) -> dict[str, tuple[date, int, int]]:
-    """For each bank with a history: its first day, and how far from an edge and how long a silence is odd.
-
-    A card account has rows most days; a savings account perhaps twice a month. Each is held to its own pace.
-    """
     days: dict[str, set[date]] = {}
     for tx in txs:
         if tx.source in _BANK_SOURCES:
@@ -233,7 +223,6 @@ def _rhythms(txs: list[Transaction]) -> dict[str, tuple[date, int, int]]:
 
 
 def _missing(month: _Month, today: date, rhythms: dict) -> list[str]:
-    """Which bank's rows are missing from this month, in plain phrases."""
     reach = min(month.end, today)
     phrases = []
     for bank, (first_seen, edge, hole) in rhythms.items():
@@ -261,7 +250,6 @@ def _status(month: _Month, today: date, missing: list[str]) -> str:
 
 
 def _fill_setup(conn: sqlite3.Connection, db) -> None:
-    """The household's set-up: categories, plans, rules, set-asides, reminders and savings goals."""
     names = {c.id: c.name for c in db.query(Category).all()}
     conn.executemany(
         "INSERT INTO categories VALUES (?,?,?,?)",
@@ -370,7 +358,6 @@ def _by_kind(spent: dict, categories: dict) -> Counter:
 
 
 def _fill(conn: sqlite3.Connection, db) -> None:
-    """Copy the ledger in, resolved the way the Month page resolves it. Writes nothing to the real database."""
     _fill_setup(conn, db)
     conn.commit()
     today = clock.today()
@@ -441,7 +428,6 @@ def _fill(conn: sqlite3.Connection, db) -> None:
         if not tx.confirmed:
             month.to_review += 1
             continue
-        # A bill paid from a set-aside is here only for the part that had not been set aside yet.
         for category_id, amount, refund in set_asides.counted_parts(tx, start_day):
             month.parts.append((category_id, amount, refund))
             spending.append(
@@ -528,7 +514,6 @@ class Views:
             _fill(self._conn, db)
         self._conn.execute("PRAGMA query_only = ON")
         self._conn.setlimit(sqlite3.SQLITE_LIMIT_ATTACHED, 0)
-        # The time limit can only act between steps, so no single step may get long: short text, short patterns.
         self._conn.setlimit(sqlite3.SQLITE_LIMIT_LENGTH, MAX_VALUE_LENGTH)
         self._conn.setlimit(sqlite3.SQLITE_LIMIT_SQL_LENGTH, MAX_VALUE_LENGTH)
         self._conn.setlimit(sqlite3.SQLITE_LIMIT_LIKE_PATTERN_LENGTH, 200)
@@ -588,14 +573,8 @@ class Views:
         }
 
 
-# ---- The Month page, as it shows a month ----------------------------------------------------------
-
-
 @contextmanager
 def _untouched():
-    """A session for reading the Month page's figures. Opening a month fills in its plan, as the page
-    does; here that is rolled back, so a lookup never changes anything.
-    """
     with database.engine.connect() as conn:
         conn.exec_driver_sql("BEGIN")
         session = Session(bind=conn, join_transaction_mode="create_savepoint", autoflush=False)
@@ -656,7 +635,6 @@ def month_overview(label: str | None = None) -> dict:
             )
             free = pace["free"]
             if free is not None:
-                # The Month page's headline: money in less spent, saved, fixed bills still to come and set-asides.
                 out.update(
                     free_to_spend_cents=free["free_cents"],
                     free_per_day_cents=free["per_day_cents"],

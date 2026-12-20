@@ -58,7 +58,6 @@ vi.mock('../api', () => ({
       }),
     ),
   },
-  // The recurring link asks for its own data; nothing repeating yet keeps it hidden.
   BASE: '/api',
   apiFetch: vi.fn(() => Promise.resolve({ status: 'none', items: [] })),
   ApiError: class extends Error {},

@@ -28,7 +28,7 @@ import type { Category } from '../types'
 import { answerLine, undoAnswer, undoneLine, type Answer } from './transactions/answer'
 
 const NOTE_MS = 8000
-const SORTED_MS = 2600 // how long "All sorted" stays before it folds away
+const SORTED_MS = 2600
 
 export default function Transactions() {
   const qc = useQueryClient()
@@ -37,14 +37,9 @@ export default function Transactions() {
   const [splitTx, setSplitTx] = useState<Transaction | null>(null)
   const [actionError, setActionError] = useState('')
   const [view, setView] = useState<MerchantView>('transactions')
-  // Payments answered on this visit (with the ones that followed), so the bar can show how far along the queue is.
   const [cleared, setCleared] = useState(0)
   const [allSorted, setAllSorted] = useState(false)
 
-  // The search and the filter chips live in the URL (?q=, review=1, month=1, category=<id>, source=ing,
-  // over=1): Back returns to them, and a link (Month's, the command palette's) can open them. The URL is
-  // the only copy of the chips; the box keeps its own text so typing never waits on the router, the URL
-  // follows it, and a URL we didn't write (another search link while on this page) replaces it.
   const [params, setParams] = useSearchParams()
   const urlQ = params.get('q') ?? ''
   const [q, setQLocal] = useState(urlQ)
@@ -54,7 +49,6 @@ export default function Transactions() {
     else if (!written.current.has(urlQ)) setQLocal(urlQ)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [urlQ])
-  // One call per change: router updates are not queued, so two in a row would overwrite each other.
   const writeParams = (patch: Record<string, string | null>) =>
     setParams(
       (prev) => {
@@ -77,7 +71,6 @@ export default function Transactions() {
   const [picked, setPicked] = useState<ReadonlySet<number>>(new Set())
   const [busy, setBusy] = useState(false)
   const [bulkError, setBulkError] = useState<{ title: string; message: string } | null>(null)
-  // After a person corrects a payment the app sorted by itself: offer to always ask about its shop.
   const [offer, setOffer] = useState<{ tx: Transaction; category: string; asked?: string } | null>(null)
 
   const {
@@ -88,13 +81,11 @@ export default function Transactions() {
     queryKey: ['transactions', 'list'],
     queryFn: () => api.getTransactions(),
   })
-  // The review queue is its own count: filtering or loading the list must not change it.
   const { data: waiting } = useQuery({
     queryKey: ['transactions', 'to-review'],
     queryFn: () => api.getTransactions({ confirmed: 'false' }),
   })
   const reviewCount = waiting ? waiting.length : null
-  // "This month" is the financial month the pace endpoint names, never the calendar.
   const { data: pace } = useQuery({ queryKey: ['pace', 'current'], queryFn: () => api.getPace() })
   const month: MonthRange | null =
     pace && pace.month === pace.current_month ? { start: pace.start_date, end: pace.end_date, label: pace.month } : null
@@ -112,7 +103,6 @@ export default function Transactions() {
     enabled: showReview,
   })
 
-  // A category that no longer exists (an old address) filters nothing.
   const known =
     urlChips.categoryId == null || categories.length === 0 || categories.some((c) => c.id === urlChips.categoryId)
   const filters: ListFilters = { q, ...urlChips, categoryId: known ? urlChips.categoryId : null }
@@ -128,10 +118,7 @@ export default function Transactions() {
     qc.invalidateQueries({ queryKey: ['review'] })
   }
 
-  // The last answer from the review card, said once above the chat button with an Undo. It goes on the
-  // next answer, on Skip, after a few seconds, and when the page is left.
   const [note, setNote] = useState<{ line: string; answer: Answer | null; n: number } | null>(null)
-  // Held while focus is inside it (keyed by the line, so a removed button can't leave the next line held).
   const [heldNote, setHeldNote] = useState<number | null>(null)
   const noteSeq = useRef(0)
   const noteHeld = note != null && heldNote === note.n
@@ -141,7 +128,6 @@ export default function Transactions() {
     return () => window.clearTimeout(timer)
   }, [note, noteHeld])
 
-  // After Confirm or Skip the next card takes focus on its category, so the keyboard carries on.
   const focusNext = useRef(false)
 
   const handleConfirm = async (id: number, decision: ReviewDecision) => {
@@ -152,13 +138,10 @@ export default function Transactions() {
       queryKey: ['transactions', 'to-review'],
       queryFn: () => api.getTransactions({ confirmed: 'false' }),
     }
-    // What was waiting before the answer, so what left the queue with it can be told apart afterwards.
     let before: Transaction[] | null = null
     try {
       before = qc.getQueryData<Transaction[]>(queue.queryKey) ?? (await qc.fetchQuery(queue))
-    } catch {
-      /* the answer still goes through; there is just no Undo for it */
-    }
+    } catch {}
     const row = reviewTx?.id === id ? reviewTx : before?.find((t) => t.id === id)
     try {
       await api.patchTransaction(id, { ...decision, confirmed: true })
@@ -172,9 +155,7 @@ export default function Transactions() {
       try {
         const after = new Set((await qc.fetchQuery({ ...queue, staleTime: 0 })).map((t) => t.id))
         followed = before.filter((t) => t.id !== id && !after.has(t.id)).map((t) => t.id)
-      } catch {
-        /* unknown: no Undo, rather than one that might miss rows */
-      }
+      } catch {}
     }
     setCleared((n) => n + 1 + (followed?.length ?? 0))
     invalidate()
@@ -246,7 +227,6 @@ export default function Transactions() {
     setBulkError(null)
   }
 
-  // No bulk endpoint: one PATCH per row, and the rows that failed stay ticked.
   const runBulk = async (rows: typeof pickedRows, job: () => Promise<BulkOutcome>) => {
     setBusy(true)
     setBulkError(null)
@@ -321,11 +301,9 @@ export default function Transactions() {
   const reviewSkeleton = showReview && reviewLoading && reviewCount !== 0
   const onlySkippedLeft = showReview && !reviewTx && !reviewLoading && !reviewError && skippedIds.length > 0
   const reviewVisible = (showReview && !!reviewTx) || reviewSkeleton || onlySkippedLeft
-  // Put away with Later: one line keeps the count and brings the card back.
   const reviewParked = !reviewVisible && !allSorted && reviewCount != null && reviewCount > 0
   const total = cleared + (reviewCount ?? 0)
 
-  // The queue emptied on this visit: say so for a moment, then fold away.
   useEffect(() => {
     if (cleared > 0 && reviewCount === 0 && skippedIds.length === 0) setAllSorted(true)
   }, [cleared, reviewCount, skippedIds.length])
@@ -338,7 +316,6 @@ export default function Transactions() {
   return (
     <MerchantSheetProvider>
       <div className="tx-page">
-        {/* The Payments | Trends switch above names the page; this heading is for screen readers. */}
         <h1 className="sr-only">Payments</h1>
 
         {actionError && <ErrorBanner message={actionError} onDismiss={() => setActionError('')} />}

@@ -15,7 +15,7 @@ def is_sign_compatible(amount, category: Category) -> bool:
     return cat_type in ("needs", "wants", "savings")
 
 
-SHORT = 6  # a text shorter than this only fits as a word of its own
+SHORT = 6
 
 
 def squeeze(text: str) -> str:

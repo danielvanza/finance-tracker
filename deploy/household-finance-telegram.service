@@ -1,7 +1,14 @@
-# systemd user unit for the household's finance bot; separate from Hermes and Arnold. Needs an env file (mode 600)
-# with TELEGRAM_BOT_TOKEN (from BotFather), TELEGRAM_ALLOWED_USER_IDS (the two accounts, comma-separated) and
-# TELEGRAM_GROUP_ID (the household group; see README, "Setting up the Telegram group").
-# Install: systemctl --user link <this file>, enable --now.
+# systemd user unit for the household's finance bot. Install: systemctl --user link <this file>, enable --now.
+# Needs the env file below (mode 600) with TELEGRAM_BOT_TOKEN (from BotFather), TELEGRAM_ALLOWED_USER_IDS (the two
+# numeric accounts, comma-separated) and TELEGRAM_GROUP_ID (the household group's numeric id).
+# Setting up the group:
+#   1. In BotFather turn the bot's group privacy off (/setprivacy, Disable), or Telegram hands the bot commands only.
+#   2. Make a group with the two of you and add the bot.
+#   3. Put both account ids in TELEGRAM_ALLOWED_USER_IDS and restart the bot. Without a group id it answers nobody.
+#   4. Write anything in the group; `journalctl --user -u household-finance-telegram` then names the group's id.
+#      Put it in TELEGRAM_GROUP_ID and restart.
+# safety: from then on the bot works in that group only, for those accounts; anything else gets silence
+# (docs/adr/0001-safety-rules.md, rule 2).
 [Unit]
 Description=Household Finance Telegram bot (talks to 127.0.0.1:18600)
 After=household-finance.service

@@ -22,7 +22,6 @@ export default function NeedsYou({
 }) {
   const isCurrent = pace.month === pace.current_month
   const overAll = pace.status === 'ok' ? overCategories(rows, categories) : []
-  // A big overrun gets its own red row (three at most); small ones share one quiet line, so €6 over never looks like €119.
   const over = overAll.filter((o) => isMarked(o)).slice(0, 3)
   const little = overAll.filter((o) => !isMarked(o))
   const newest = pace.newest_bank_date

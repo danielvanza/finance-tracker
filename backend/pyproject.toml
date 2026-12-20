@@ -34,7 +34,7 @@ py-modules = []
 bot-kit = { path = "../vendor/bot_kit-0.1.0-py3-none-any.whl" }
 
 [tool.ruff]
-# Entries for code that predates the lint rules; see AGENTS.md "Lint and format".
+# Entries for code that predates the lint rules. Entries are only ever removed.
 extend = "ruff-baseline.toml"
 # Longest line the formatter leaves alone.
 line-length = 120
@@ -55,9 +55,9 @@ ignore = [
 allowed-confusables = ["×", "–"]
 
 [tool.ruff.lint.extend-per-file-ignores]
-# Tests assert, name what they check, call private helpers and use fake secrets (AGENTS.md "Testing").
+# Tests assert, name what they check, call private helpers and use fake secrets.
 "tests/**" = ["S101", "D1", "S106", "S603", "SLF001"]
-# Alembic loads its scripts by path; its folders are not packages (AGENTS.md "Database").
+# Alembic loads its scripts by path; its folders are not packages.
 "alembic/**" = ["INP001"]
 # main.py reads .env before it imports the modules that read the environment.
 "main.py" = ["E402"]
@@ -67,5 +67,5 @@ allowed-confusables = ["×", "–"]
 known-third-party = ["alembic"]
 
 [tool.ruff.lint.flake8-bugbear]
-# Calls allowed as a parameter default: FastAPI's dependency markers (AGENTS.md "Framework").
+# Calls allowed as a parameter default: FastAPI's dependency markers.
 extend-immutable-calls = ["fastapi.Depends", "fastapi.Query", "fastapi.File", "fastapi.Form", "fastapi.Header"]

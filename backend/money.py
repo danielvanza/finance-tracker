@@ -1,10 +1,4 @@
-"""Money conversion helpers for the v2 wire format.
-
-Decision: monetary values cross the API boundary as integer cents
-(`*_cents` fields), eliminating float/Decimal ambiguity in JSON payloads.
-The database stays Numeric(12, 2) (Decimal euros); conversions happen at
-the schema boundary via to_cents()/to_decimal().
-"""
+"""Money conversion helpers: money crosses the API as integer cents (`*_cents` fields); the database holds Numeric(12, 2) euros, converted at the schema boundary by to_cents() and to_decimal()."""
 
 from decimal import ROUND_HALF_UP, Decimal
 
@@ -20,7 +14,7 @@ def to_cents(value) -> int:
     elif isinstance(value, Decimal):
         d = value
     else:
-        d = Decimal(str(float(value)))  # kills float binary noise: 19.99 -> '19.99'
+        d = Decimal(str(float(value)))
     return int(d.quantize(_CENT, rounding=ROUND_HALF_UP) * 100)
 
 

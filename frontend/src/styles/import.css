@@ -1,5 +1,3 @@
-/* Import: choose the file, check the preview, confirm, see what happened. After a gap a short path leads through it. */
-
 .import-back {
   margin-bottom: 1rem;
 }
@@ -25,7 +23,6 @@
   color: var(--text);
 }
 
-/* The drop zone is the file input, stretched invisibly over a well. */
 .import-drop {
   position: relative;
   flex: 1;
@@ -45,7 +42,6 @@
     background-color var(--press-out);
 }
 
-/* The upload mark is the tappable thing: a soft green disc, the accent glyph. */
 .import-drop > svg {
   box-sizing: content-box;
   padding: 0.6rem;
@@ -65,7 +61,6 @@
   font-size: 0.85rem;
 }
 
-/* A finger cannot drop a file here, so a phone is not told to. */
 @media (pointer: coarse) {
   .import-drop .import-or {
     display: none;
@@ -83,13 +78,11 @@
     background-color var(--press-in);
 }
 
-/* A file dragged anywhere over the page marks the well it will land in. */
 .import-drop.is-over {
   outline: 2px dashed var(--accent);
   outline-offset: 4px;
 }
 
-/* Once a preview is showing, the chooser folds to one slim row; the file can still be changed. */
 .import-steps:has(~ .import-preview) :is(.import-hint, .btn-wide) {
   display: none;
 }
@@ -141,7 +134,6 @@
   height: 12rem;
 }
 
-/* The panels below the chooser stop where it stops, and a new one is scrolled to 1rem from the top, clear of the tab slab on a phone. */
 .import-preview,
 .import-alert,
 .import-done {
@@ -153,7 +145,6 @@
   scroll-margin-top: 1rem;
 }
 
-/* A new panel arrives with one short rise; reduced motion turns it off (base.css). */
 .import-preview,
 .import-done {
   animation: import-in 0.28s var(--ease-out) both;
@@ -166,12 +157,10 @@
   }
 }
 
-/* The shared banner stops at 40rem; here it runs as wide as the panels around it. */
 .import-alert .notice {
   max-width: none;
 }
 
-/* Preview: the confirm sits above the rows, which can run to hundreds. */
 .import-preview {
   padding: 1.15rem 0.75rem;
   margin-bottom: 1.2rem;
@@ -209,7 +198,6 @@
   white-space: nowrap;
 }
 
-/* Rows already in fold away under the new ones; the chevron says the line opens. */
 .import-fold > summary,
 .import-more > summary {
   display: flex;
@@ -277,7 +265,6 @@
   color: var(--quiet);
 }
 
-/* What happened: the heading, the sentence, the one line that needs a look, the button, the count folded away. */
 .import-done > * + * {
   margin-top: 0.9rem;
 }
@@ -335,7 +322,6 @@
   color: var(--ink);
 }
 
-/* Picking up after a gap: the banks behind, the review, the month. */
 .import-path {
   max-width: 72rem;
   margin-bottom: 1.2rem;
@@ -360,7 +346,6 @@
   list-style: none;
 }
 
-/* A strip of steps; from 900px each one is a raised tile. */
 .import-path li {
   display: flex;
   flex-direction: column;
@@ -411,13 +396,11 @@
   color: var(--ok);
 }
 
-/* With the result showing, the steps stay as progress and the result carries the words. */
 .import-path:has(~ .import-done) .import-path-title {
   display: none;
 }
 
 @media (min-width: 721px) {
-  /* The description takes whatever width the table has and cuts off at its edge. */
   .import-desc {
     width: 100%;
     max-width: 0;
@@ -436,7 +419,6 @@
     width: auto;
   }
 
-  /* Both tables share their columns, so the rows already in line up under the new ones. */
   .table.card-table.import-table {
     display: table;
     table-layout: fixed;
@@ -451,7 +433,6 @@
     width: 8rem;
   }
 
-  /* Head and fold start at the text edge of the cells (0.75rem of cell padding). */
   .import-preview-head,
   .import-fold > summary {
     padding-inline: 0.75rem;
@@ -486,7 +467,6 @@
   }
 }
 
-/* 1rem is 15 px here, so the shared button needs lifting to a full touch target. */
 @media (max-width: 720px) {
   .import-done-actions .btn {
     flex: 1 1 100%;

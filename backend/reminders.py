@@ -21,7 +21,7 @@ from models import Reminder
 logger = logging.getLogger(__name__)
 
 CHANNEL = "telegram"
-DEFAULT_HOUR = 9  # a date alone means 9:00
+DEFAULT_HOUR = 9
 EVERY = ("week", "month", "year")
 MAX_TEXT = 300
 
@@ -52,9 +52,8 @@ def minute(now: datetime) -> datetime:
 
 
 def _post(reminder: Reminder) -> None:
-    from assistant.questions import _bot  # the bot needs the assistant's modules, so it is reached at call time
+    from assistant.questions import _bot
 
-    # Not through questions.post_nudge: that replaces what nobody has been shown yet, and a reminder must not be lost.
     _bot().post(CHANNEL, "reminder", reminder.text, {"reminder_id": reminder.id}, unasked=True)
 
 

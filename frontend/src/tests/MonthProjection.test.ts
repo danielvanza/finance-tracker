@@ -2,7 +2,6 @@ import { describe, it, expect } from 'vitest'
 import { categoryStatus, elapsedShare, paymentsByCategory } from '../pages/month/projection'
 import type { Pace, Transaction } from '../types'
 
-// Day 17 of 31, plan 5.350, files reach yesterday. Rent (1.868) and a second big payment sit in the first days.
 const spentPerDay = [
   99.35, 0, 1868.14, 92.5, 212.64, 14.69, 32.37, 40.64, 1217.99, 31.3, 109.67, 82.75, 0, 67.63, 57.86, 35.68,
 ]

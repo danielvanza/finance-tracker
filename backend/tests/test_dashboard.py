@@ -18,7 +18,6 @@ def client(db):
     cat = db.query(Category).filter_by(name="Food - Essential").first()
     salary_cat = db.query(Category).filter_by(name="Salary").first()
 
-    # Transaction on Mar 25 — inside "April 2026" financial month (start_day=24: Mar 24 – Apr 23)
     db.add(
         Transaction(
             date=date(2026, 3, 25),
@@ -31,7 +30,6 @@ def client(db):
             import_hash="hash-test-1",
         )
     )
-    # Income on Mar 24 — also inside "April 2026" financial month
     db.add(
         Transaction(
             date=date(2026, 3, 24),
@@ -44,7 +42,6 @@ def client(db):
             import_hash="hash-test-2",
         )
     )
-    # Transaction on Mar 23 — inside "March 2026" (Feb 24 – Mar 23), NOT April
     db.add(
         Transaction(
             date=date(2026, 3, 23),
@@ -63,25 +60,20 @@ def client(db):
 
 
 def test_dashboard_uses_financial_month(client):
-    """April 2026 with start_day=24 should include Mar 24–Apr 23 transactions."""
     r = client.get("/dashboard/summary?month=2026-04")
     assert r.status_code == 200
     body = r.json()
-    # Mar 25 expense and Mar 24 income are in April financial month
     assert body["total_income_cents"] == 346026
     assert body["total_expenses_cents"] == 6740
 
 
 def test_dashboard_excludes_out_of_range(client):
-    """Mar 23 transaction should NOT appear in April 2026 (start_day=24)."""
     r = client.get("/dashboard/summary?month=2026-04")
     body = r.json()
-    # Only 67.40 expense, NOT 67.40 + 20.00
     assert body["total_expenses_cents"] == 6740
 
 
 def test_dashboard_income_breakdown(client):
-    """Dashboard should include income_breakdown with categorised income."""
     r = client.get("/dashboard/summary?month=2026-04")
     body = r.json()
     assert "income_breakdown" in body
@@ -91,7 +83,6 @@ def test_dashboard_income_breakdown(client):
 
 
 def test_dashboard_category_breakdown_excludes_income(client):
-    """category_breakdown should only include expense categories."""
     r = client.get("/dashboard/summary?month=2026-04")
     body = r.json()
     for item in body["category_breakdown"]:
@@ -114,11 +105,6 @@ TRENDS_ENTRY_KEYS = {
 
 @pytest.fixture
 def trends_client(db):
-    """Factory in the client-fixture style: seed via run_seed + explicit
-    Transaction rows (import_hash auto-assigned), TestClient via dependency
-    override. rows: {date, amount, description, category, confirmed=True,
-    is_refund=False, source="ing"}.
-    """
 
     def _make(rows):
         app.dependency_overrides[get_db] = lambda: db
@@ -170,13 +156,11 @@ def test_trends_excludes_exclude_type_categories(trends_client, db):
     r = client.get("/dashboard/trends", params={"months": 2, "end_month": "2026-04"})
     assert r.status_code == 200
     april = _month_entry(r.json(), "2026-04")
-    # Exclude-cat spend is dropped from every bucket
     assert april["total_expenses_cents"] == 6000
     assert april["needs_cents"] == 6000
     assert april["wants_cents"] == 0 and april["savings_cents"] == 0
     assert april["total_income_cents"] == 0
 
-    # Totals unchanged vs without the exclude transaction
     move_tx = db.query(Transaction).filter_by(description="Internal move").one()
     db.delete(move_tx)
     db.commit()
@@ -201,9 +185,7 @@ def test_trends_refunds_net_into_expenses(trends_client):
     r = client.get("/dashboard/trends", params={"months": 2, "end_month": "2026-04"})
     assert r.status_code == 200
     april = _month_entry(r.json(), "2026-04")
-    # -100.00 spend + +40.00 refund nets to 6000c expenses
     assert april["total_expenses_cents"] == 6000
-    # The refund must NOT count as income
     assert april["total_income_cents"] == 0
 
 
@@ -236,14 +218,12 @@ def test_trends_ignores_unconfirmed_transactions(trends_client):
     r = client.get("/dashboard/trends", params={"months": 2, "end_month": "2026-04"})
     assert r.status_code == 200
     april = _month_entry(r.json(), "2026-04")
-    # Only the confirmed pair counts; unconfirmed rows contribute nothing
     assert april["total_income_cents"] == 250000
     assert april["total_expenses_cents"] == 6000
     assert april["needs_cents"] == 6000
 
 
 def test_trends_chronological_order_and_windowing(trends_client):
-    # Mar 23 is inside label March (Feb 24 – Mar 23); Mar 25 inside label April
     client = trends_client(
         [
             {
@@ -267,7 +247,6 @@ def test_trends_chronological_order_and_windowing(trends_client):
     assert labels == ["2026-01", "2026-02", "2026-03", "2026-04"]
     assert body["start_month"] == "2026-01" and body["end_month"] == "2026-04"
     jan, feb, march, april = body["series"]
-    # Mar 25 tx lands in label April, Mar 23 tx in label March
     assert jan["total_expenses_cents"] == 0
     assert feb["total_expenses_cents"] == 0
     assert march["total_expenses_cents"] == 2000

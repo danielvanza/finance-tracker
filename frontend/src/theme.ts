@@ -3,7 +3,6 @@
 
 export type Theme = 'day' | 'night'
 
-// Amsterdam. The sun, not the clock, decides; the browser's zone only picks the calendar day.
 const LAT = 52.37
 const LON = 4.9
 const RAD = Math.PI / 180
@@ -34,7 +33,6 @@ function localDay(now: number, offset: number) {
   return new Date(d.getFullYear(), d.getMonth(), d.getDate() + offset, 12)
 }
 
-/** The natural period `now` falls in: day from sunrise to sunset, night from sunset to sunrise. */
 export type Daylight = { natural: Theme; from: number; to: number }
 
 export function daylightAt(now: number): Daylight {
@@ -44,14 +42,12 @@ export function daylightAt(now: number): Daylight {
   return { natural: 'night', from: today.sunset, to: sunTimes(localDay(now, 1)).sunrise }
 }
 
-// A manual flip is kept per browser until the next natural change.
-
 export function readOverride(now: number): Theme | null {
   try {
     const saved = JSON.parse(localStorage.getItem(OVERRIDE_KEY) ?? 'null')
     if (saved && now < saved.until && (saved.theme === 'day' || saved.theme === 'night')) return saved.theme
   } catch {
-    // unreadable or blocked storage: auto
+    // getItem throws a SecurityError when storage is blocked: https://developer.mozilla.org/en-US/docs/Web/API/Window/localStorage#exceptions
   }
   return null
 }
@@ -61,7 +57,7 @@ export function setOverride(theme: Theme | null, until: number) {
     if (theme) localStorage.setItem(OVERRIDE_KEY, JSON.stringify({ theme, until }))
     else localStorage.removeItem(OVERRIDE_KEY)
   } catch {
-    // storage unavailable: the flip lasts until reload
+    // setItem throws when storage is full or blocked: https://developer.mozilla.org/en-US/docs/Web/API/Storage/setItem#exceptions
   }
 }
 

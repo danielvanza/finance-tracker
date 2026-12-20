@@ -45,8 +45,6 @@ export default function MerchantSheet({
   const [saved, setSaved] = useState('')
   const [shown, setShown] = useState(FIRST)
 
-  // Modal for real: the page behind can neither take focus nor scroll, Tab wraps inside the sheet,
-  // and on close everything is put back before focus returns to the row that opened it.
   useEffect(() => {
     const before = document.activeElement as HTMLElement | null
     const sheet = sheetRef.current
@@ -61,7 +59,7 @@ export default function MerchantSheet({
       if (e.key === 'Escape' && !e.defaultPrevented) onClose()
       if (e.key !== 'Tab' || !sheet) return
       const active = document.activeElement
-      if (active !== sheet && !sheet.contains(active)) return // a picker open beside the sheet
+      if (active !== sheet && !sheet.contains(active)) return
       const stops = [
         ...sheet.querySelectorAll<HTMLElement>(
           'a[href], button:not(:disabled), select, input:not(:disabled), [tabindex]:not([tabindex="-1"])',

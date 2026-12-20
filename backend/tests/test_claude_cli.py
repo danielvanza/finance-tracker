@@ -36,7 +36,7 @@ def test_categoriser_uses_the_login_when_set_up(cli_env, db):
     api.assert_not_called()
     request = run.call_args.args[0]
     assert "ALBERT HEIJN" in request.prompt
-    assert request.tools == []  # sorting runs with no tools at all
+    assert request.tools == []
 
 
 def test_a_failed_run_leaves_transactions_for_review(cli_env, db):

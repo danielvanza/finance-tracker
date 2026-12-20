@@ -24,15 +24,12 @@ interface TransactionsTableProps {
   onClear: () => void
 }
 
-// Phone cards in transactions.css place these columns by position: keep the two in step. Select
-// mode puts a tick column first, which moves every other column up by one (the .has-pick rules).
 const COLUMNS = ['Date', 'Description', 'Amount', 'Category', 'Sorted', '']
 
 const confidenceClass = (c: number) => (c >= 0.8 ? 'tx-conf-high' : c >= 0.5 ? '' : 'tx-conf-low')
 
 const PAGE = 60
 
-/** The shop's clean name over the bank's own text (two lines at most); a tap opens the merchant sheet, which holds the whole bank text. */
 function MerchantDescription({ text, tag }: { text: string; tag: ReactNode }) {
   return (
     <div className="tx-desc-merchant">
@@ -42,7 +39,6 @@ function MerchantDescription({ text, tag }: { text: string; tag: ReactNode }) {
   )
 }
 
-/** Two lines of the description; when there is more, tapping or pressing Enter on it opens all of it, and again closes it. */
 function Description({ text, tag }: { text: string; tag: ReactNode }) {
   const [open, setOpen] = useState(false)
   const [el, setEl] = useState<HTMLElement | null>(null)
@@ -52,7 +48,6 @@ function Description({ text, tag }: { text: string; tag: ReactNode }) {
     if (el) setClipped(el.scrollHeight > el.clientHeight + 1)
   }, [el])
 
-  // The observer reports once when it starts watching, then whenever the width changes.
   useEffect(() => {
     if (!el || typeof ResizeObserver === 'undefined') return
     const ro = new ResizeObserver(measure)
@@ -85,7 +80,6 @@ function Description({ text, tag }: { text: string; tag: ReactNode }) {
   )
 }
 
-/** The merchant name where a merchant sheet is available, the plain two-line description where it is not. */
 function DescriptionCell({ text, tag }: { text: string; tag: ReactNode }) {
   const { available } = useMerchantSheet()
   return available ? <MerchantDescription text={text} tag={tag} /> : <Description text={text} tag={tag} />
@@ -229,7 +223,6 @@ export default function TransactionsTable({
                       review
                     </span>
                   )}
-                  {/* The source, unless it only repeats "manual". */}
                   {!(tx.source === 'manual' && tx.categorised_by === 'manual') && (
                     <span className="tx-src lab">{tx.source}</span>
                   )}

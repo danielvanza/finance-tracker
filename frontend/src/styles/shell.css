@@ -22,6 +22,14 @@
   border-radius: 6px;
 }
 
+@media (max-width: 720px) {
+  .side .brand {
+    display: inline-flex;
+    align-items: center;
+    min-height: var(--tap);
+  }
+}
+
 .brand:hover {
   text-decoration: none;
 }

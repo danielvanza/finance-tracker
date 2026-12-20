@@ -133,7 +133,8 @@ export default function MerchantsView({ onView }: { onView: (view: MerchantView)
             )}
             {ranked.length > shown && (
               <button type="button" className="btn btn-wide tx-more" onClick={() => setShown((n) => n + STEP)}>
-                Show {Math.min(STEP, ranked.length - shown)} more of {ranked.length - shown}
+                Show {Math.min(STEP, ranked.length - shown)} more
+                {ranked.length - shown > STEP && ` of ${ranked.length - shown}`}
               </button>
             )}
           </section>

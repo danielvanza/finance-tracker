@@ -11,9 +11,8 @@
     ],
     "shared": [
       "contracts/**",
-      "design/**",
       "README.md",
-      "SETUP.md",
+      "GLOSSARY.md",
       "AGENTS.md",
       ".gitignore",
       "dev.sh"

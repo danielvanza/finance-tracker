@@ -8,6 +8,7 @@ import SetAsides from '../components/SetAsides'
 import TargetSplit from '../components/TargetSplit'
 import OwnNames from '../components/OwnNames'
 import YourData from '../components/reports/YourData'
+import TourSection from '../components/tour/TourSection'
 import { SETUP_SECTIONS } from './setup/sections'
 
 const calm = () => !window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
@@ -86,6 +87,7 @@ export default function Setup() {
         <TargetSplit />
         <OwnNames />
         <Settings />
+        <TourSection />
         <YourData />
       </div>
     </>

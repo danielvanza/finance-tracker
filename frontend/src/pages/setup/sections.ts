@@ -11,5 +11,6 @@ export const SETUP_SECTIONS = [
   { id: 'target-split', label: 'Target split' },
   { id: 'own-accounts', label: 'Own accounts' },
   { id: 'month-start', label: 'Start day' },
+  { id: 'tour', label: 'Tour' },
   { id: 'your-data', label: 'Your data' },
 ]

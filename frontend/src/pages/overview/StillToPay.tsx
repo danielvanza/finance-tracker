@@ -10,7 +10,7 @@ export default function StillToPay({ free }: { free: FreeToSpend }) {
   const total = free.bills_cents + free.set_aside_cents
   const bills = [...free.bills].sort((a, b) => (a.next_date ?? '9999').localeCompare(b.next_date ?? '9999'))
   return (
-    <section className="ov-card" aria-labelledby="still-to-pay">
+    <section className="ov-card" aria-labelledby="still-to-pay" data-tour="topay">
       <h2 id="still-to-pay" className="ov-card-head">
         Still to pay before payday
         {total > 0 && <span className="num">{formatEuros(total)}</span>}

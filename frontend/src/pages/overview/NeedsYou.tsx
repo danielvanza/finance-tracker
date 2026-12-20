@@ -102,7 +102,7 @@ export default function NeedsYou({
   }
 
   return (
-    <section className="ov-card" aria-labelledby="needs-you">
+    <section className="ov-card" aria-labelledby="needs-you" data-tour="needs">
       <h2 id="needs-you">Needs you</h2>
       {items.length > 0 ? (
         <ul className="ov-list">{items}</ul>

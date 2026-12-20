@@ -208,7 +208,12 @@ function SpendingChart({
 
   return (
     <div className="trend-plot" ref={plotRef}>
-      <ResponsiveContainer width="100%" height="100%" onResize={(width) => onResize(width)}>
+      <ResponsiveContainer
+        width="100%"
+        height="100%"
+        initialDimension={{ width: 320, height: 256 }}
+        onResize={(width) => onResize(width)}
+      >
         <BarChart
           data={rows}
           margin={{ top: 22, right: compact ? 20 : showNames ? 56 : 8, bottom: 0, left: 0 }}

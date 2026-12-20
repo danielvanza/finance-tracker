@@ -380,6 +380,22 @@
       "frontend_caller": "api.clearMonthStart"
     },
     {
+      "id": "tour-get",
+      "method": "GET",
+      "path": "/tour",
+      "request": {},
+      "response": "{ seen: boolean } for the person named in the X-Finances-User header",
+      "frontend_caller": "api.getTour"
+    },
+    {
+      "id": "tour-seen",
+      "method": "PUT",
+      "path": "/tour",
+      "request": {},
+      "response": "{ seen: true }",
+      "frontend_caller": "api.markTourSeen"
+    },
+    {
       "id": "chat-conversation-get",
       "method": "GET",
       "path": "/chat/conversation",

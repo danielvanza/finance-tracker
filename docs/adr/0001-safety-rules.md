@@ -15,6 +15,7 @@ Context: the app holds a household's bank data, has no sign-in of its own, and t
 7. **The web lookup is only the web.** It is a separate sandboxed Claude run whose only tools are WebSearch and WebFetch, in its own private home `<CLAUDE_CLI_HOME>-web`; its first event must show exactly that and any other tool kills the run. It is sent a public question only. (`backend/assistant/web.py`)
 8. **Claude runs sandboxed.** Sorting and the chat's default runner use botkit's bubblewrap sandbox with no settings and an empty `/home`; `CLAUDE_CLI_HOME` stays outside any folder holding `.git`, `CLAUDE.md`, `AGENTS.md`, `.claude` or `.codex`, and the login token is linked, never copied. (`backend/categorizer/claude_cli.py`)
 9. **No scripted model in production.** `FINANCE_SCRIPT_RUNNER` (botkit's "Test script" runner) exists for the E2E suite and is never set in production. (`backend/categorizer/claude_cli.py`)
+10. **A person is only who the proxy says.** `X-Finances-User` names the signed-in person (the first-run tour is remembered per person by it) and is trusted because the life dashboard's proxy sets it and never passes on one a browser sent; without it everyone counts as one person. It must never decide what someone may see or change. (`backend/routers/tour.py`)
 
 ## Consequences
 

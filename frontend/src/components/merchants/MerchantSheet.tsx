@@ -308,7 +308,8 @@ export default function MerchantSheet({
           {history}
           {model.history.length > shown && (
             <button type="button" className="btn btn-wide tx-more" onClick={() => setShown((n) => n + STEP)}>
-              Show {Math.min(STEP, model.history.length - shown)} more of {model.history.length - shown}
+              Show {Math.min(STEP, model.history.length - shown)} more
+              {model.history.length - shown > STEP && ` of ${model.history.length - shown}`}
             </button>
           )}
         </section>

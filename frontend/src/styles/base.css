@@ -20,6 +20,7 @@
   --on-accent: #ffffff;
   --accent-soft: #dcede5;
   --ok: #2e8a55;
+  --ok-ink: #267548; /* green as text: 4.5:1 on white and on the ground */
   --watch: #d9902b; /* amber: today, ahead of plan */
   --watch-ink: #8f530c;
   --watch-soft: #fbebd5;
@@ -48,6 +49,7 @@
   --on-accent: #0f1a14;
   --accent-soft: #1f3a2d;
   --ok: #7fd8a8;
+  --ok-ink: #7fd8a8;
   --watch: #e8b04b;
   --watch-ink: #e8b04b;
   --watch-soft: #3a2e17;

@@ -74,7 +74,7 @@ export default function PaceLine({ pace }: { pace: Pace }) {
   const showToday = today !== null && x(today) > 16 && x(today) < 78
 
   return (
-    <div className={`pace${verdict?.over ? ' is-over' : ''}`}>
+    <div className={`pace${verdict?.over ? ' is-over' : ''}`} data-tour="pace">
       <div
         className="pace-plot"
         tabIndex={0}

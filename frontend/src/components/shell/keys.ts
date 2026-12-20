@@ -36,6 +36,7 @@ export const PLACES = [
     words: 'payday salary period',
   },
   { label: 'Your data', sub: 'Plan · Your data', to: '/setup#your-data', words: 'export download csv backup' },
+  { label: 'Tour', sub: 'Plan · Tour', to: '/setup#tour', words: 'replay tour help guide welcome' },
   { label: 'Month report', sub: 'Overview · Report', to: '/report', words: 'summary print pdf' },
   { label: 'Recurring payments', sub: 'Overview · Recurring', to: '/', words: 'subscriptions regular bills' },
   { label: 'Savings goals', sub: 'Money · Trends', to: '/trends', words: 'goal target saving' },

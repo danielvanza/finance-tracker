@@ -25,6 +25,7 @@ from routers.recurring import router as recurring_router
 from routers.rules import router as rules_router
 from routers.set_asides import router as set_asides_router
 from routers.settings import router as settings_router
+from routers.tour import router as tour_router
 from routers.transactions import router as transactions_router
 from seed import run_seed
 
@@ -50,6 +51,7 @@ app.include_router(set_asides_router)
 app.include_router(recurring_router)
 app.include_router(goals_router)
 app.include_router(exports_router)
+app.include_router(tour_router)
 
 with SessionLocal() as session:
     run_seed(session)

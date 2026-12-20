@@ -142,7 +142,7 @@
 }
 
 .trend-whole-ledger dd.trend-whole-part {
-  font: 400 0.78rem/1.35 var(--sans);
+  font: 400 0.8rem/1.35 var(--sans);
   letter-spacing: 0;
   color: var(--quiet);
   overflow-wrap: anywhere;
@@ -257,7 +257,7 @@
 }
 
 .trend-plot .trend-name {
-  font: 400 0.75rem/1 var(--sans);
+  font: 400 0.8rem/1 var(--sans);
   fill: var(--text);
 }
 

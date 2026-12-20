@@ -6,8 +6,8 @@ Context: a household uses the app on a phone first, in day and night themes, and
 
 ## Rules
 
-1. **Status colours mean status.** Green is under plan or done, amber is watch or over pace, red is over plan or an error. Never use them for decoration or to tell categories apart. The pace line is green under pace and amber over it, the colour of its pill.
-2. **Small text is `--quiet`.** `--muted` is for graphic marks, the plan line and disabled controls only. A summary that opens something reads in `--text` or `--accent`.
+1. **Status colours mean status.** Green (`--ok-ink` for text) is under plan or done, amber is watch or over pace, red is over plan or an error. Never use them for decoration or to tell categories apart. The pace line is green under pace and amber over it, the colour of its pill.
+2. **Small text and labels are `--quiet`.** `--muted` is for graphic marks, the plan line and disabled controls only. A summary that opens something reads in `--text` or `--accent`.
 3. **Series colours belong to Trends.** `--series-*` are not status colours; Month's meters stay `--fill`.
 4. **Use the Forest names.** `styles/base.css` keeps the clay names (`--shu`, `--raise`, `--press`, `--gold`, `--moss`) as aliases with Forest's values; new code uses the Forest names.
 5. **One family.** Geist, tabular figures, sentence case; no uppercase or tracked labels, cream, italic serif, neon, glass, KPI tile rows or donuts.
@@ -22,6 +22,7 @@ Context: a household uses the app on a phone first, in day and night themes, and
 14. **Print is one A4 page.** `@page report` is named so other pages keep the browser's print setup; tokens switch to `Canvas` and `CanvasText` on `html:root[data-theme]:has(.report)`; shadows and shell chrome go off. Report tables use `@container` rules, never viewport queries; figures are whole euros except the whole-month block.
 15. **Words.** British spelling, neutral about which of the two people is reading, "more than planned" for spent over plan. Name what a person does, not the tool ("They count once a category is picked"). Error text is the server's sentence alone, never "Server error 422:". Overruns are red only at €20 and a tenth of the plan (`figures.isMarked`), three rows at most; smaller ones share one amber line.
 16. **Both themes, two widths.** Check every visual change in day and night at 390 px and on a desktop. Phones cannot zoom (Daniel's choice).
+17. **The first-run tour's words are approved.** `components/tour/steps.ts` holds them: changing a word needs Daniel. A step points at the elements marked `data-tour="<at>"` that are on screen (several elements of one key make one box; a step with none on screen is passed over); adding a step means a mark on the real element and a line in `steps.ts`. The tour is modal like a sheet (rule 11, Escape skips) and Plan's last section replays it.
 
 ## Consequences
 

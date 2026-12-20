@@ -210,6 +210,7 @@ export class App {
         { timeout: 30_000 },
       )
       .toBe(200)
+    await fetch(`${this.base}/api/tour`, { method: 'PUT' })
   }
 
   async stop() {

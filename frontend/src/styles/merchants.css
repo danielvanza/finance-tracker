@@ -48,7 +48,7 @@
 
 .mer-raw {
   max-width: 100%;
-  font-size: 0.74rem;
+  font-size: 0.8rem;
   font-weight: 400;
   color: var(--quiet);
 }
@@ -196,7 +196,7 @@
 }
 
 .mer-amt {
-  font-size: 0.72rem;
+  font-size: 0.8rem;
   color: var(--quiet);
 }
 
@@ -319,7 +319,7 @@
 
 .mer-tx-cat {
   display: block;
-  font-size: 0.78rem;
+  font-size: 0.8rem;
   color: var(--quiet);
 }
 

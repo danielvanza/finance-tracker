@@ -274,7 +274,7 @@ export default function TransactionsTable({
       </table>
       {hidden > 0 && (
         <button type="button" className="btn btn-wide tx-more" onClick={() => setShown((n) => n + PAGE)}>
-          Show {Math.min(PAGE, hidden)} more of {hidden}
+          Show {Math.min(PAGE, hidden)} more{hidden > PAGE && ` of ${hidden}`}
         </button>
       )}
     </div>

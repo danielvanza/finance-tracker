@@ -328,7 +328,7 @@
 .rev-amount.is-in,
 .tx-table td.tx-amount.is-in,
 .strong-amount.is-in {
-  color: var(--ok);
+  color: var(--ok-ink);
 }
 
 .rev-amount.is-in .amount small {
@@ -386,7 +386,7 @@
 
 .rev-choice-note {
   flex: none;
-  font-size: 0.78rem;
+  font-size: 0.8rem;
   font-weight: 500;
   color: var(--quiet);
 }
@@ -459,7 +459,7 @@
   min-width: 1.35rem;
   padding: 0.1rem 0.35rem;
   border-radius: 6px;
-  font: 500 0.75rem/1.3 var(--sans);
+  font: 500 0.8rem/1.3 var(--sans);
   text-align: center;
   color: var(--quiet);
   box-shadow: inset 0 0 0 1px var(--hair);
@@ -604,7 +604,7 @@
 .tx-chip {
   padding: 0.15rem 0.55rem;
   border-radius: var(--r-chip);
-  font-size: 0.78rem;
+  font-size: 0.8rem;
   color: var(--ink);
   background: var(--sunk);
   box-shadow: none;
@@ -938,7 +938,7 @@
 }
 
 .btn.split-balance.is-balanced:disabled {
-  color: var(--ok);
+  color: var(--ok-ink);
 }
 
 .btn.split-balance.is-over {
@@ -1006,7 +1006,7 @@
 .cs-badge {
   flex: none;
   font: 500 0.8rem/1.3 var(--sans);
-  color: var(--muted);
+  color: var(--quiet);
 }
 
 .cs-chevron {
@@ -1145,6 +1145,12 @@
     color: var(--quiet);
     background: none;
     box-shadow: none;
+  }
+
+  .tx-month > button {
+    min-height: var(--tap);
+    margin: -0.87rem -0.45rem;
+    padding-inline: 0.45rem;
   }
 
   .tx-cat-btn {

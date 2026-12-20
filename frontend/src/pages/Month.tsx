@@ -104,7 +104,8 @@ function Ledger({ p, free, daysToPayday }: { p: Pace; free: FreeToSpend; daysToP
             <>Nothing is free to spend this month.</>
           ) : (
             <>
-              {e(free.free_cents)} over {daysToPayday} days, today included = <b>{e(free.per_day_cents)}</b> a day.
+              {e(free.free_cents)} over {daysToPayday} day{daysToPayday === 1 ? '' : 's'}, today included ={' '}
+              <b>{e(free.per_day_cents)}</b> a day.
             </>
           )}
         </p>
@@ -251,21 +252,23 @@ function Hero({ p }: { p: Pace }) {
     const coming = f.bills_cents + f.set_aside_cents
     return (
       <div className="ov-hero-text">
-        <p className="ov-label">{short ? 'Short this month' : 'Free to spend'}</p>
-        <h1 className={`ov-figure${short ? ' is-over' : ''}`}>
+        <p className="ov-label" data-tour="free">
+          {short ? 'Short this month' : 'Free to spend'}
+        </p>
+        <h1 className={`ov-figure${short ? ' is-over' : ''}`} data-tour="free">
           <Amount cents={f.free_cents} count />
         </h1>
-        <p className="ov-sub">
+        <p className="ov-sub" data-tour="free">
           {short
             ? 'More goes out than comes in'
             : f.per_day_cents === null
               ? 'Nothing is left to spend'
               : `About ${formatEuros(f.per_day_cents)} a day`}
         </p>
-        <p className="ov-note">
+        <p className="ov-note" data-tour="free">
           {days} day{days === 1 ? '' : 's'} to payday, today included.
         </p>
-        <dl className="ov-strip" aria-label="What it is made of">
+        <dl className="ov-strip" aria-label="What it is made of" data-tour="strip">
           <div>
             <dt>In</dt>
             <dd>{formatEuros(f.money_in_cents + f.income_expected_cents)}</dd>
@@ -417,7 +420,7 @@ export default function Month() {
     <>
       {actionError && <ErrorBanner message={actionError} onDismiss={() => setActionError('')} />}
 
-      <div className="ov-bar">
+      <div className="ov-bar" data-tour="month">
         <span className="ov-period">
           {period}
           {p.day_number !== null && (
@@ -477,7 +480,7 @@ export default function Month() {
 
         <div className="ov-more">
           {rows.length > 0 && (
-            <details className="ov-fold">
+            <details className="ov-fold" data-tour="every">
               <summary>Every category</summary>
               <Categories
                 key={month}

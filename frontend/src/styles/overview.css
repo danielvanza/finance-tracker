@@ -223,7 +223,7 @@
   position: absolute;
   bottom: 0.15rem;
   left: 0.3rem;
-  font: 500 0.75rem/1 var(--sans);
+  font: 500 0.8rem/1 var(--sans);
   color: var(--quiet);
   white-space: nowrap;
   background: var(--bg);
@@ -279,7 +279,7 @@
 }
 
 .pace-pill[style*='right'] {
-  transform: translate(50%, calc(-100% - 0.85rem));
+  transform: translate(0, calc(-100% - 0.85rem));
 }
 
 .pace-pill.is-over {
@@ -416,7 +416,7 @@ a.ov-row:hover {
 .ov-date {
   align-content: center;
   gap: 0.05rem;
-  font: 500 0.66rem/1 var(--sans);
+  font: 500 0.8rem/1 var(--sans);
   color: var(--quiet);
 }
 

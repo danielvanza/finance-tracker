@@ -23,6 +23,7 @@ import {
 } from './model'
 import type { CsvTransaction, Report, ReportGroup } from './types'
 import '../../styles/reports.css'
+import { plural } from '../../plural'
 
 export default function ReportPage() {
   const [params, setParams] = useSearchParams()
@@ -298,9 +299,7 @@ function Group({ group, since }: { group: ReportGroup; since: string | null }) {
             aria-controls={`rep-quiet-${group.kind}`}
             onClick={() => setOpen((o) => !o)}
           >
-            <span>
-              Nothing spent in {quiet.length} {quiet.length === 1 ? 'category' : 'categories'}
-            </span>
+            <span>Nothing spent in {plural(quiet.length, 'category', 'categories')}</span>
             <span className="num">{formatEuros(quiet.reduce((a, r) => a + r.plan, 0))} planned</span>
           </button>
           <ul id={`rep-quiet-${group.kind}`} className={`rep-quiet-list${open ? ' is-open' : ''}`}>

@@ -24,6 +24,7 @@ import WholeMonth from './trends/WholeMonth'
 import { trendFacts } from './trends/facts'
 import { monthName } from './trends/months'
 import { useRem } from './trends/useRem'
+import { plural } from '../plural'
 
 const MONTHS_SHOWN = 6
 const CATEGORIES_SHOWN = 5
@@ -402,9 +403,7 @@ function Categories({ summary }: { summary: DashboardSummary }) {
       <p className="trend-finding">
         {top.name} took the most: {Math.round(Number(top.pct))}% of the month&apos;s spending.
       </p>
-      <p className="trend-note">
-        Share of all spending · {items.length} categor{items.length === 1 ? 'y' : 'ies'}
-      </p>
+      <p className="trend-note">Share of all spending · {plural(items.length, 'category', 'categories')}</p>
       <Legend kinds={kinds} />
       <CategoryList items={items.slice(0, CATEGORIES_SHOWN)} largest={largest} />
       {items.length > CATEGORIES_SHOWN && (

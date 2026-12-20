@@ -6,8 +6,7 @@ import type { ImportPreviewResponse, ImportPreviewRow, Pace } from '../../types'
 import { BANKS, looksLikeIng } from './bank'
 import { lastDates } from './freshness'
 import { showPanel } from './panel'
-
-const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`
+import { plural } from '../../plural'
 
 function coverage(rows: ImportPreviewRow[]) {
   const dates = rows.map((r) => r.date).sort()

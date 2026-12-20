@@ -1,8 +1,7 @@
 import { Link } from 'react-router-dom'
 import type { ImportConfirmResponse } from '../../types'
 import { BANKS } from './bank'
-
-const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`
+import { plural } from '../../plural'
 
 interface Props {
   data: ImportConfirmResponse

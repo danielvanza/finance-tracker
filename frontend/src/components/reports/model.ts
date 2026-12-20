@@ -2,6 +2,7 @@ import { dayLabel } from '../../dates'
 import { formatCents, formatEuros } from '../../money'
 import type { BudgetRow, DashboardSummary, Pace, Transaction } from '../../types'
 import type { Report, ReportGroup, ReportKind, ReportMove, ReportRow } from './types'
+import { plural } from '../../plural'
 
 const KINDS: ReportKind[] = ['needs', 'wants', 'savings']
 const LABELS: Record<ReportKind, string> = { needs: 'Needs', wants: 'Wants', savings: 'Savings' }
@@ -186,9 +187,9 @@ export function footerText(r: Report, today: Date) {
   const made = `Made on ${longDate(today)}`
   if (!r.counts) return `${made}.`
   const { confirmed, toReview } = r.counts
-  const from = `${made} from ${confirmed} confirmed transaction${confirmed === 1 ? '' : 's'}.`
+  const from = `${made} from ${plural(confirmed, 'confirmed transaction')}.`
   return toReview > 0
-    ? `${from} ${toReview} transaction${toReview === 1 ? '' : 's'} still to review ${toReview === 1 ? 'is' : 'are'} not counted.`
+    ? `${from} ${plural(toReview, 'transaction')} still to review ${toReview === 1 ? 'is' : 'are'} not counted.`
     : `${from} Nothing is waiting for review.`
 }
 

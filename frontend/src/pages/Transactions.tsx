@@ -26,6 +26,7 @@ import {
 import { categoriseRows, confirmRows, deleteRows, describeOutcome, type BulkOutcome } from './transactions/bulk'
 import type { Category } from '../types'
 import { answerLine, undoAnswer, undoneLine, type Answer } from './transactions/answer'
+import { plural } from '../plural'
 
 const NOTE_MS = 8000
 const SORTED_MS = 2600
@@ -294,7 +295,7 @@ export default function Transactions() {
 
   const bulkDelete = () => {
     const n = pickedRows.length
-    if (!window.confirm(`Delete ${n} manual transaction${n === 1 ? '' : 's'}?`)) return
+    if (!window.confirm(`Delete ${plural(n, 'manual transaction')}?`)) return
     return runBulk(pickedRows, () => deleteRows(pickedRows))
   }
 

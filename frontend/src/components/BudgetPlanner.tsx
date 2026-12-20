@@ -7,6 +7,7 @@ import { dayLabel } from '../dates'
 import ErrorBanner from './ErrorBanner'
 import { describeApiError } from './apiError'
 import { KINDS, aimsOf, averageSpend, lastMonthFill, planRows, shiftMonth } from './budget/plan'
+import { plural } from '../plural'
 
 type Fill = 'last' | 'avg'
 
@@ -293,9 +294,7 @@ export default function BudgetPlanner() {
                 >
                   <ChevronRight size={15} aria-hidden="true" />
                   <span>{k.label}</span>
-                  <small>
-                    {group.length} {group.length === 1 ? 'category' : 'categories'}
-                  </small>
+                  <small>{plural(group.length, 'category', 'categories')}</small>
                   <span className="num">{formatEuros(kindTotal(k.kind))} planned</span>
                 </button>
               </h3>
@@ -336,11 +335,7 @@ export default function BudgetPlanner() {
         <div className={`bud-actions${barred ? ' is-bar' : ''}`}>
           {touched && (
             <p className="bud-sum">
-              <b>
-                {invalid
-                  ? `${invalidCount} amount${invalidCount === 1 ? '' : 's'} to fix`
-                  : `${changed.length} change${changed.length === 1 ? '' : 's'}`}
-              </b>
+              <b>{invalid ? `${plural(invalidCount, 'amount')} to fix` : plural(changed.length, 'change')}</b>
               <small>{invalid ? `${monthWord(month)} plan` : `${gap}, ${monthWord(month)} plan`}</small>
             </p>
           )}

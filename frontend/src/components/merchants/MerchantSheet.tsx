@@ -14,11 +14,11 @@ import { createMerchantRule } from './api'
 import { buildMerchantModel, coveringRule, DEFAULT_START_DAY, labelForDate, monthName } from './merchantData'
 import { ruleKeyOk } from './merchantKey'
 import '../../styles/merchants.css'
+import { plural } from '../../plural'
 
 const FIRST = 6
 const STEP = 20
 
-const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`
 const money = (tx: Transaction) => `${tx.amount_cents > 0 ? '+' : ''}${formatCents(Math.abs(tx.amount_cents))}`
 
 /** What this shop costs and a single rule for it. Open it through MerchantSheetProvider. */

@@ -8,6 +8,7 @@ import { formatCents } from '../../money'
 import { flipTheme } from '../../theme'
 import { PAGES, PLACES, SHORTCUTS } from './keys'
 import './shell-palette.css'
+import { plural } from '../../plural'
 
 interface Item {
   id: string
@@ -73,7 +74,7 @@ export default function CommandPalette({
             {
               id: 'review',
               group: q ? 'Actions' : 'Do',
-              label: `Review ${review} transaction${review === 1 ? '' : 's'}`,
+              label: `Review ${plural(review, 'transaction')}`,
               run: go('/transactions'),
             },
           ]

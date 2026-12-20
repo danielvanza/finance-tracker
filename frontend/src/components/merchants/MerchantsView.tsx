@@ -12,6 +12,7 @@ import type { MerchantScope, MerchantView } from './types'
 import { useMerchantSheet } from './useMerchantSheet'
 import ViewSwitch from './ViewSwitch'
 import '../../styles/merchants.css'
+import { plural } from '../../plural'
 
 const FIRST = 8
 const STEP = 20
@@ -20,8 +21,6 @@ const SCOPES: Array<{ id: MerchantScope; label: string }> = [
   { id: 'six', label: '6 months' },
   { id: 'all', label: 'All time' },
 ]
-
-const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`
 
 /**
  * Where the money went: merchants ranked by spend in needs and wants, for this financial month,

@@ -4,6 +4,7 @@ import { Buttons, Options, Rich, useTheme, type Renderer, type RendererProps } f
 import type { Card, ChoiceOption, Message } from 'bot-kit/client'
 import { exportUrl } from '../api'
 import { formatCents } from '../money'
+import { plural } from '../plural'
 import type {
   ChatCardData,
   ChatCardResult,
@@ -192,9 +193,7 @@ export const Answer: Renderer = (props) => <AnswerView {...props} />
 function EveryRow({ changes }: { changes: ChatChange[] }) {
   return (
     <details className="hf-all">
-      <summary>
-        Show all {changes.length} row{changes.length === 1 ? '' : 's'}
-      </summary>
+      <summary>Show all {plural(changes.length, 'row')}</summary>
       <ul className="hf-batch">
         {changes.map((change, i) => (
           <li key={i}>

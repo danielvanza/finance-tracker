@@ -4,6 +4,7 @@ import { dayLabel } from '../../dates'
 import { formatEuros } from '../../money'
 import type { BudgetRow, Category, Pace } from '../../types'
 import { isMarked, overCategories } from './figures'
+import { plural } from '../../plural'
 
 const STALE_DAYS = 7
 
@@ -36,7 +37,7 @@ export default function NeedsYou({
             <CircleHelp size={18} aria-hidden="true" />
           </span>
           <span className="ov-row-text">
-            {pace.to_review} payment{pace.to_review === 1 ? '' : 's'} to sort
+            {plural(pace.to_review, 'payment')} to sort
             <small>{pace.to_review === 1 ? 'It counts' : 'They count'} once a category is picked.</small>
           </span>
           <ChevronRight className="ov-chev" size={18} aria-hidden="true" />

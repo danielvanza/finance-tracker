@@ -18,4 +18,4 @@ Context: the household talks to the app through a chat bubble in the web app and
 
 ## Consequences
 
-The Telegram bot is its own process and reaches the app only through the chat's HTTP API. Upgrading the kit means replacing the two release files in `vendor/` and their paths in `backend/pyproject.toml` and `frontend/package.json`, reinstalling and running the tests.
+The Telegram bot is its own process and reaches the app only through the chat's HTTP API.

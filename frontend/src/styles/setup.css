@@ -646,7 +646,19 @@
 }
 
 .bud-last-note > span {
+  flex: 1;
+  min-width: 0;
   white-space: pre-line;
+}
+
+.bud-last-note .bud-edit {
+  flex: none;
+  margin-block: -0.6rem;
+  font-size: 0.8rem;
+}
+
+.bud-last-note .field {
+  flex: 1;
 }
 
 .bud-last-month {
@@ -689,7 +701,12 @@
   display: none;
 }
 
-@media (min-width: 720px) {
+/* The three columns need room: the list's own width decides, as beside Categories the panel is narrow. */
+.bud-rows {
+  container-type: inline-size;
+}
+
+@container (min-width: 600px) {
   .bud-cols,
   .bud-row {
     grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr) 6.5rem;

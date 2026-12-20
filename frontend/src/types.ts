@@ -126,6 +126,13 @@ export interface BudgetRow {
   actual_amount_cents: number | null // renamed from actual_amount
 }
 
+/** What was written on Plan about one category in a month, or (no category) about the month. */
+export interface PlanNote {
+  category_id: number | null
+  month: string
+  text: string
+}
+
 export interface Rule {
   id: number
   pattern: string

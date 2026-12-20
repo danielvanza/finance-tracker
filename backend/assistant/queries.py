@@ -29,7 +29,7 @@ from aggregate import is_spend_part, spend_contribution
 from db import SessionLocal
 from financial_month import get_financial_month_range, label_month_for_date
 from importers.ing import written
-from models import Budget, Category, Reminder, Rule, Transaction, TransactionSource
+from models import Budget, Category, PlanNote, Reminder, Rule, Transaction, TransactionSource
 from routers import budget as budget_router
 from routers import dashboard as dashboard_router
 from routers import goals as goals_router
@@ -52,6 +52,7 @@ month_totals: one row per financial month that has any rows. Columns: month, inc
 coverage: one row per financial month from the first imported month to now. Columns: month, start_date, end_date, bank_rows, first_bank_date, last_bank_date, to_review (payments waiting for an answer, not counted in the views above), status (complete, in progress, partial, no data), detail (which bank's rows are missing, when partial).
 transactions: the raw rows, not resolved: a split shows as one row and refunds are not netted, so totals from here will differ from the app. confirmed = 0 is a payment waiting for a person's answer (Claude was not sure of it), with its guessed category if it has one; confirmed = 1 with categorised_by 'ai' was sorted automatically because Claude was sure. set_aside_id is set when the payment settled a set-aside bill. note is what the payer typed with the payment, such as what a transfer between people was for (empty when nothing was typed, for a manual entry, and for rows imported before notes were kept). counts_on is set when a person moved the payment to another financial month (transaction.update counts_in): the day it counts on there; date stays the bank's and month is the month it counts in. Money coming in on a savings category is taken from savings: it lowers that saving instead of counting as income. Columns: id, date, month, amount_cents, description, note, merchant, source, category_id, category, category_type, is_refund, confirmed, categorised_by, has_splits, set_aside_id, counts_on.
 categories: every category. Columns: id, name, type (needs, wants, savings, income, exclude), position.
+plan_notes: what the household wrote on the Plan page about a month. Columns: month, category_id and category (both NULL for the month's own note, "What's different this month?"), note. A note belongs to its month only; it never carries forward.
 budgets: planned amounts. A plan stays as it is until changed: a month without rows of its own has the amounts of the newest earlier month (rows with month NULL are only the starting amounts from before any month was planned). Columns: month, category_id, category, planned_cents.
 rules: what sorts imported rows automatically: a description containing pattern gets category; when several fit, the longest pattern wins. Columns: id, pattern, category_id, category.
 ask_shops: shops whose payments differ every time: a payment whose description contains pattern is never sorted by itself, however sure Claude is, and is asked about on its own. Columns: pattern.
@@ -74,6 +75,7 @@ CREATE TABLE transactions (id INTEGER, date TEXT, month TEXT, amount_cents INTEG
   categorised_by TEXT, has_splits INTEGER, set_aside_id INTEGER, counts_on TEXT);
 CREATE TABLE categories (id INTEGER, name TEXT, type TEXT, position INTEGER);
 CREATE TABLE budgets (month TEXT, category_id INTEGER, category TEXT, planned_cents INTEGER);
+CREATE TABLE plan_notes (month TEXT, category_id INTEGER, category TEXT, note TEXT);
 CREATE TABLE rules (id INTEGER, pattern TEXT, category_id INTEGER, category TEXT);
 CREATE TABLE ask_shops (pattern TEXT);
 CREATE TABLE set_asides (id INTEGER, name TEXT, amount_cents INTEGER, due_month TEXT, every_months INTEGER,
@@ -94,6 +96,7 @@ _TABLES = {
     "transactions",
     "categories",
     "budgets",
+    "plan_notes",
     "rules",
     "ask_shops",
     "set_asides",
@@ -277,6 +280,13 @@ def _fill_setup(conn: sqlite3.Connection, db) -> None:
                 money.to_cents(b.planned_amount),
             )
             for b in db.query(Budget).all()
+        ],
+    )
+    conn.executemany(
+        "INSERT INTO plan_notes VALUES (?,?,?,?)",
+        [
+            (n.month.strftime("%Y-%m"), n.category_id, names.get(n.category_id), n.text)
+            for n in db.query(PlanNote).order_by(PlanNote.month).all()
         ],
     )
     conn.executemany(

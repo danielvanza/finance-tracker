@@ -36,6 +36,7 @@ from models import (
     Category,
     CategoryType,
     IgnoredBill,
+    PlanNote,
     Reminder,
     RemovedBankRow,
     Rule,
@@ -47,6 +48,7 @@ from models import (
 from routers import budget as budget_router
 from routers import categories as categories_router
 from routers import goals as goals_router
+from routers import plan_notes as plan_notes_router
 from routers import recurring as recurring_router
 from routers import rules as rules_router
 from routers import set_asides as set_asides_router
@@ -87,6 +89,7 @@ _TABLES = (
     Rule,
     AskShop,
     Budget,
+    PlanNote,
     SetAside,
     IgnoredBill,
     AddedBill,
@@ -351,6 +354,13 @@ def _prepare_budget(db: Session, a: dict):
     budget_router.auto_populate(date(year, mo, 1), db)
 
 
+def _set_plan_note(db: Session, a: dict):
+    if not isinstance(a.get("text"), str):
+        raise ActionError("The note's text is missing; an empty text clears the note")
+    year, mo = _budget_month(db, a)
+    plan_notes_router.set_note(db, date(year, mo, 1), a.get("category_id"), a["text"])
+
+
 def _required_month(a: dict, key: str) -> tuple[int, int]:
     if a.get(key) is None:
         raise ActionError(f"The {key} is missing")
@@ -484,6 +494,13 @@ def _merge_category(db: Session, a: dict):
         else:
             rule.category_id = target.id
             own.add(rule.pattern.lower())
+    for note in db.query(PlanNote).filter_by(category_id=source.id).all():
+        kept = db.query(PlanNote).filter_by(category_id=target.id, month=note.month).first()
+        if kept is None:
+            note.category_id = target.id
+        else:
+            kept.text = f"{kept.text}\n{note.text}"
+            db.delete(note)
     for model in (Transaction, TransactionSplit):
         db.query(model).filter_by(category_id=source.id).update({"category_id": target.id}, synchronize_session=False)
     for tx in db.query(Transaction).filter(Transaction.confirmed == False).all():  # noqa: E712
@@ -788,6 +805,13 @@ def _row_name(db: Session, table_name: str, row: dict) -> str:
     if table_name == "budgets":
         month = _month_label(date.fromisoformat(row["month"])) if row.get("month") else "the starting amount"
         return f"the plan for {category(row['category_id'])} in {month}"
+    if table_name == "plan_notes":
+        month = _month_label(date.fromisoformat(row["month"]))
+        return (
+            f"the note for {category(row['category_id'])} in {month}"
+            if row["category_id"]
+            else f"the month note for {month}"
+        )
     if table_name == "set_asides":
         return f"the set-aside '{row['name']}'"
     if table_name == "ask_shops":
@@ -904,6 +928,10 @@ OPS: dict[str, Op] = {
         _adjust_budget,
         '{"month":"YYYY-MM" optional (the current month if left out), exactly one of "category_ids":[int,...] or "type":"needs|wants|savings", exactly one of "by_pct":int (5 or -10) or "by_cents":int} raises or lowers those categories\' plans from that month on, rounded to whole euros and never below zero',
         prepare=_prepare_adjust,
+    ),
+    "plan_note.set": Op(
+        _set_plan_note,
+        '{"category_id":int optional (leave out for the month\'s own note, "What\'s different this month?"),"month":"YYYY-MM" optional (the current month if left out),"text":str, "" clears the note} the note shown on the Plan page for that month; it does not carry into other months',
     ),
     "rule.add": Op(
         lambda db, a: rules_router.create_rule(RuleCreate(**a), db),
@@ -1277,6 +1305,18 @@ def _changes(before: dict, after: dict, start_day: int = spend_service.DEFAULT_S
         before["budgets"],
         after["budgets"],
         lambda b: {"Planned": eur(_cents_of(b["planned_amount"]))},
+        "New: ",
+        "Removed: ",
+    )
+    out += _row_changes(
+        lambda n: (
+            f"Note for {names.category(n['category_id'])}, {_month_label(n['month'])}"
+            if n["category_id"] is not None
+            else f"Month note for {_month_label(n['month'])}"
+        ),
+        before["plan_notes"],
+        after["plan_notes"],
+        lambda n: {"Note": n["text"]},
         "New: ",
         "Removed: ",
     )

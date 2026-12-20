@@ -10,6 +10,7 @@ from sqlalchemy import (
     DateTime,
     Float,
     ForeignKey,
+    Index,
     Integer,
     LargeBinary,
     Numeric,
@@ -185,6 +186,23 @@ class Budget(Base):
     planned_amount = Column(Numeric(12, 2), nullable=False)
     __table_args__ = (UniqueConstraint("category_id", "month"),)
     category = relationship("Category", back_populates="budgets")
+
+
+class PlanNote(Base):
+    """What a person wrote about a month's plan: for one category, or for the month as a whole (no category).
+
+    `month` is the first day of the financial month's label. A note never carries into another month.
+    """
+
+    __tablename__ = "plan_notes"
+    id = Column(Integer, primary_key=True)
+    category_id = Column(Integer, ForeignKey("categories.id", ondelete="CASCADE"), nullable=True)
+    month = Column(Date, nullable=False)
+    text = Column(Text, nullable=False)
+    __table_args__ = (
+        UniqueConstraint("category_id", "month"),
+        Index("uq_plan_notes_month_note", "month", unique=True, sqlite_where=(category_id.is_(None))),
+    )
 
 
 class Setting(Base):

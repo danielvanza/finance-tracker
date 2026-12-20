@@ -99,6 +99,7 @@ Three groups of cards read differently from the plain "a line per change":
   never offers to remember shops. The same lines read a `category.delete` that removes a category's budget rows.
 - `budget.copy` `{from_month, to_month?}` and `budget.adjust` `{month?, category_ids | type, by_pct | by_cents}` are
   plan changes: one `Budget for X, Month: planned A → B` line per row (summed up when many), with the budget `effect`.
+- `plan_note.set` `{category_id?, month?, text}` writes the Plan page's note for a category (or, with no category, "What's different this month?") in one month; empty `text` clears it. Its card says `New: Note for X, Month 2026: text`, `Note for X, Month 2026: note A → B` or `Removed: Note for X, Month 2026` (`Month note for Month 2026` without a category). Notes are read from the `plan_notes` table.
 - `setting.set` also takes `nudges` (`on|off`), `quiet_hours` (`HH-HH`) and `sort_model` (`sonnet|opus|haiku`). A setting
   card says `New setting: Quiet hours: from 22:00 until 7:00`, or the old and new value once the
   setting has a row (`actions._setting_value` words the value).

@@ -609,6 +609,9 @@
 .bud-row {
   display: grid;
   grid-template-columns: minmax(0, 1fr) 7.5rem;
+  grid-template-areas:
+    'name amount'
+    'notes notes';
   align-items: center;
   gap: 0.5rem 0.8rem;
   padding: 0.45rem 0;
@@ -616,14 +619,188 @@
 }
 
 .bud-name {
+  grid-area: name;
   font-size: 0.9rem;
   color: var(--ink);
+}
+
+.bud-row > .field-num {
+  grid-area: amount;
 }
 
 .bud-name small {
   display: block;
   font-size: 0.8rem;
   color: var(--quiet);
+}
+
+.bud-over {
+  font-weight: 600;
+}
+
+.bud-over.is-over {
+  color: var(--over);
+}
+
+.bud-over.is-watch {
+  color: var(--watch-ink);
+}
+
+/* A row's notes: last month's as text, then this month's field (or just "Add a note"). */
+.bud-notes {
+  grid-area: notes;
+  display: grid;
+  gap: 0.4rem;
+  min-width: 0;
+}
+
+.bud-notes:empty {
+  display: none;
+}
+
+.bud-last-note {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.4rem;
+  font-size: 0.9rem;
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+
+.bud-last-note svg {
+  flex: none;
+  margin-top: 0.2rem;
+  color: var(--quiet);
+}
+
+.bud-last-month {
+  color: var(--quiet);
+}
+
+.bud-note-field {
+  resize: none;
+  field-sizing: content;
+  line-height: 1.4;
+}
+
+.bud-add,
+.bud-edit {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  min-height: var(--tap);
+  padding: 0;
+  background: none;
+  border: 0;
+  box-shadow: none;
+  font: inherit;
+  font-size: 0.9rem;
+  color: var(--accent);
+  cursor: pointer;
+}
+
+.bud-add {
+  justify-self: start;
+}
+
+.bud-cols {
+  display: none;
+}
+
+@media (min-width: 720px) {
+  .bud-cols,
+  .bud-row {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr) 6.5rem;
+  }
+
+  .bud-cols {
+    display: grid;
+    gap: 0 0.8rem;
+    font-size: 0.8rem;
+    color: var(--quiet);
+  }
+
+  .bud-cols span:last-child {
+    text-align: right;
+  }
+
+  .bud-row {
+    grid-template-areas: 'name notes amount';
+    align-items: start;
+  }
+
+  .bud-add {
+    min-height: var(--tap);
+  }
+}
+
+/* The month note: earlier notes in a well, then the question and its box. */
+.bud-well {
+  display: grid;
+  gap: 0.7rem;
+  padding: 0.8rem 1rem;
+  border-radius: var(--r-row);
+  background: var(--sunk);
+}
+
+.bud-well section + section {
+  padding-top: 0.7rem;
+  border-top: 1px solid var(--hair);
+}
+
+.bud-well-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 1.5rem;
+  font-size: 0.8rem;
+  color: var(--quiet);
+}
+
+.bud-well-head .bud-edit {
+  font-size: 0.8rem;
+  min-height: var(--tap);
+  margin-block: -0.6rem;
+}
+
+.bud-well p {
+  font-size: 0.9rem;
+  color: var(--ink);
+  overflow-wrap: anywhere;
+  white-space: pre-line;
+}
+
+.bud-well .field {
+  background: var(--card);
+}
+
+.bud-ask {
+  margin: 0.9rem 0 0.4rem;
+  font: 600 1rem/1.3 var(--sans);
+  letter-spacing: 0;
+  text-transform: none;
+  color: var(--ink);
+}
+
+.bud-note-box {
+  min-height: 5.5rem;
+}
+
+@media (min-width: 720px) {
+  .bud-well {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    gap: 0 1.2rem;
+  }
+
+  .bud-well section + section {
+    padding: 0 0 0 1.2rem;
+    border-top: 0;
+    border-left: 1px solid var(--hair);
+  }
+
+  .bud-well section:only-child {
+    grid-column: 1 / -1;
+  }
 }
 
 .bud-options {

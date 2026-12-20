@@ -165,6 +165,7 @@ ROUTER_PREFIXES = [
     "/recurring",
     "/chat",
     "/tour",
+    "/plan-notes",
 ]
 
 

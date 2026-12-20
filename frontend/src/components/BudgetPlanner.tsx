@@ -1,12 +1,13 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useQueries, useQuery, useQueryClient } from '@tanstack/react-query'
-import { ChevronRight } from 'lucide-react'
+import { ChevronRight, Plus, StickyNote } from 'lucide-react'
 import { api } from '../api'
 import { centsToInputString, formatEuros, parseToCents } from '../money'
 import { dayLabel } from '../dates'
 import ErrorBanner from './ErrorBanner'
 import { describeApiError } from './apiError'
-import { KINDS, aimsOf, averageSpend, lastMonthFill, planRows, shiftMonth } from './budget/plan'
+import MonthNote from './budget/MonthNote'
+import { KINDS, aimsOf, averageSpend, lastMonth, lastMonthFill, noteText, planRows, shiftMonth } from './budget/plan'
 
 type Fill = 'last' | 'avg'
 
@@ -27,6 +28,12 @@ export default function BudgetPlanner() {
   const [error, setError] = useState('')
   const [ahead, setAhead] = useState(false)
   const [opened, setOpened] = useState<Record<string, boolean>>({})
+  // Typed notes by key: `m` this month's note, `l` last month's note, `c<category id>` a category's.
+  const [noteDrafts, setNoteDrafts] = useState<Record<string, string>>({})
+  const [shown, setShown] = useState<Record<number, boolean>>({})
+  const [editingLast, setEditingLast] = useState(false)
+  // The category whose note field was just opened with "Add a note" and should take focus.
+  const focusNext = useRef<number | null>(null)
 
   const paceQuery = useQuery({ queryKey: ['pace', 'current'], queryFn: () => api.getPace() })
   const pace = paceQuery.data
@@ -40,6 +47,7 @@ export default function BudgetPlanner() {
   })
   const period = ahead ? aheadQuery.data : pace
   const last = month ? shiftMonth(month, -1) : ''
+  const yearBack = month ? shiftMonth(month, -12) : ''
   // The three months before this one; a month still being imported is not history yet.
   const history = month ? [-1, -2, -3].map((k) => shiftMonth(month, k)) : []
   const finished = new Set(history.filter((m) => !pace?.behind_months.includes(m)))
@@ -55,6 +63,11 @@ export default function BudgetPlanner() {
       queryFn: () => api.getBudget(m),
     })),
   })
+  const notesQuery = useQuery({
+    queryKey: ['plan-notes', month],
+    queryFn: () => api.getPlanNotes(month!),
+    enabled: Boolean(month),
+  })
   const incomeQuery = useQuery({
     queryKey: ['dashboard', last],
     queryFn: () => api.getDashboard(last),
@@ -67,7 +80,8 @@ export default function BudgetPlanner() {
     return () => window.clearTimeout(timer)
   }, [saved])
 
-  const failed = paceQuery.error ?? (ahead ? aheadQuery.error : null) ?? budgets.find((b) => b.isError)?.error
+  const failed =
+    paceQuery.error ?? (ahead ? aheadQuery.error : null) ?? budgets.find((b) => b.isError)?.error ?? notesQuery.error
   if (failed)
     return (
       <Shell bare>
@@ -83,7 +97,7 @@ export default function BudgetPlanner() {
   }
 
   // Moving to the other month keeps the page (and the focus on the choice) while its rows arrive.
-  const loaded = budgets.length > 0 && budgets.every((b) => b.data) && Boolean(period)
+  const loaded = budgets.length > 0 && budgets.every((b) => b.data) && Boolean(period) && Boolean(notesQuery.data)
   const [thisBudget = [], ...past] = loaded ? budgets.map((b) => b.data!) : []
   const rows = planRows(thisBudget, categories)
   const lastBudget = past[0] ?? []
@@ -102,11 +116,31 @@ export default function BudgetPlanner() {
   const invalid = values.some((x) => x.v === null)
   const changed = values.filter((x) => x.v !== null && x.v !== x.r.savedCents)
   const dirty = changed.length > 0
-  const touched = dirty || invalid
+  const notes = notesQuery.data ?? []
+  const noteValue = (key: string, stored: string) => noteDrafts[key] ?? stored
+  const noteKeys = [
+    { key: 'm', month, categoryId: null as number | null },
+    { key: 'l', month: last, categoryId: null as number | null },
+    ...rows.map((r) => ({ key: `c${r.categoryId}`, month, categoryId: r.categoryId as number | null })),
+  ]
+  const changedNotes = noteKeys.filter(
+    (n) => noteDrafts[n.key] !== undefined && noteDrafts[n.key].trim() !== noteText(notes, n.month, n.categoryId),
+  )
+  const notesDirty = changedNotes.length > 0
+  const touched = dirty || invalid || notesDirty
   const net = changed.reduce((s, x) => s + x.v! - x.r.savedCents, 0)
   const kindTotal = (k: string) => values.filter((x) => x.r.kind === k).reduce((s, x) => s + (x.v ?? x.r.savedCents), 0)
   const total = KINDS.reduce((s, k) => s + kindTotal(k.kind), 0)
 
+  const editNote = (key: string, text: string) => {
+    setNoteDrafts((d) => ({ ...d, [key]: text }))
+    setSaved('')
+  }
+  const clearNotes = () => {
+    setNoteDrafts({})
+    setShown({})
+    setEditingLast(false)
+  }
   const edit = (id: number, raw: string) => {
     setDrafts((d) => ({ ...d, [id]: raw }))
     setFilled(null)
@@ -126,6 +160,7 @@ export default function BudgetPlanner() {
   }
   const undo = () => {
     setDrafts({})
+    clearNotes()
     setFilled(null)
     setError('')
   }
@@ -133,6 +168,7 @@ export default function BudgetPlanner() {
     if (toNext === ahead) return
     setAhead(toNext)
     setDrafts({})
+    clearNotes()
     setFilled(null)
     setSaved('')
     setError('')
@@ -141,10 +177,16 @@ export default function BudgetPlanner() {
   const save = async () => {
     setSaving(true)
     setError('')
-    const results = await Promise.allSettled(changed.map((x) => api.patchBudget(x.r.id, x.v!)))
+    const results = await Promise.allSettled([
+      ...changed.map((x) => api.patchBudget(x.r.id, x.v!)),
+      ...changedNotes.map((n) =>
+        api.putPlanNote({ month: n.month, category_id: n.categoryId, text: noteDrafts[n.key].trim() }),
+      ),
+    ])
     setSaving(false)
     const rejected = results.find((r) => r.status === 'rejected') as PromiseRejectedResult | undefined
     qc.invalidateQueries({ queryKey: ['budget'] })
+    qc.invalidateQueries({ queryKey: ['plan-notes'] })
     qc.invalidateQueries({ queryKey: ['dashboard'] })
     qc.invalidateQueries({ queryKey: ['pace'] })
     if (rejected) {
@@ -161,6 +203,7 @@ export default function BudgetPlanner() {
       0,
     )
     setDrafts({})
+    clearNotes()
     setFilled(null)
     setSaved(months > 1 ? `Saved for ${months} months` : months === 1 ? `Saved for ${monthWord(month)}` : 'Saved')
   }
@@ -179,6 +222,21 @@ export default function BudgetPlanner() {
         {ahead ? ', not started yet' : ''}. Fill from history, then change what you like. A changed amount stays for the
         months after {monthWord(month)} too; earlier months keep theirs.
       </p>
+
+      {loaded && (
+        <MonthNote
+          lastLabel={monthWord(last)}
+          lastText={noteText(notes, last, null)}
+          editingLast={editingLast}
+          lastValue={noteValue('l', noteText(notes, last, null))}
+          onEditLast={() => setEditingLast(true)}
+          onChangeLast={(t) => editNote('l', t)}
+          yearLabel={`${monthWord(yearBack)} ${yearBack.slice(0, 4)}`}
+          yearText={noteText(notes, yearBack, null)}
+          value={noteValue('m', noteText(notes, month, null))}
+          onChange={(t) => editNote('m', t)}
+        />
+      )}
 
       {loaded && (
         <div className="bud-balance">
@@ -282,11 +340,27 @@ export default function BudgetPlanner() {
         />
       )}
       {loaded && rows.length === 0 && <p className="empty">No categories to plan yet.</p>}
+      {loaded && rows.length > 0 && (
+        <div className="bud-cols" aria-hidden="true">
+          <span>Category</span>
+          <span>Notes</span>
+          <span>Planned</span>
+        </div>
+      )}
       {loaded &&
         KINDS.map((k) => {
           const group = values.filter((x) => x.r.kind === k.kind)
           if (group.length === 0) return null
-          const isOpen = opened[k.kind] ?? group.some((x) => x.v === null)
+          const noteworthy = group.some(({ r }) => {
+            const before = lastMonth(r, lastBudget, lastFinished)
+            return (
+              (before?.overCents ?? 0) > 0 ||
+              noteText(notes, last, r.categoryId) ||
+              noteText(notes, month, r.categoryId) ||
+              noteDrafts[`c${r.categoryId}`] !== undefined
+            )
+          })
+          const isOpen = opened[k.kind] ?? (noteworthy || group.some((x) => x.v === null))
           return (
             <div className="bud-group" key={k.kind}>
               <h3>
@@ -309,12 +383,40 @@ export default function BudgetPlanner() {
                 {group.map(({ r, v }) => {
                   const avg = averages.get(r.id)
                   const was = v !== null && v !== r.savedCents ? `was ${formatEuros(r.savedCents)}` : ''
-                  const note = avg === undefined ? '' : `averages ${formatEuros(avg)}`
+                  const average = avg === undefined ? '' : `averages ${formatEuros(avg)}`
+                  const before = lastMonth(r, lastBudget, lastFinished)
+                  const lastNote = noteText(notes, last, r.categoryId)
+                  const key = `c${r.categoryId}`
+                  const mine = noteValue(key, noteText(notes, month, r.categoryId))
+                  const showField =
+                    Boolean(lastNote || mine) || shown[r.categoryId] === true || noteDrafts[key] !== undefined
                   return (
                     <li className="bud-row" key={r.id}>
                       <label className="bud-name" htmlFor={`plan-${r.id}`}>
                         {r.name}
-                        {(was || note) && <small>{[was, note].filter(Boolean).join(' · ')}</small>}
+                        {(before || was || average) && (
+                          <small>
+                            {before && (
+                              <>
+                                {r.kind === 'savings' ? 'Saved' : 'Spent'} {formatEuros(before.spentCents)} last month
+                                {before.overCents > 0 && (
+                                  <>
+                                    {' · '}
+                                    <span className={before.marked ? 'bud-over is-over' : 'bud-over is-watch'}>
+                                      {formatEuros(before.overCents)} more than planned
+                                    </span>
+                                  </>
+                                )}
+                              </>
+                            )}
+                            {[was, average].filter(Boolean).map((part, i) => (
+                              <span key={part}>
+                                {before || i > 0 ? ' · ' : ''}
+                                {part}
+                              </span>
+                            ))}
+                          </small>
+                        )}
                       </label>
                       <input
                         id={`plan-${r.id}`}
@@ -325,6 +427,45 @@ export default function BudgetPlanner() {
                         value={drafts[r.id] ?? centsToInputString(r.savedCents)}
                         onChange={(e) => edit(r.id, e.target.value)}
                       />
+                      <div className="bud-notes">
+                        {lastNote && (
+                          <p className="bud-last-note">
+                            <StickyNote size={15} aria-hidden="true" />
+                            <span>
+                              <span className="bud-last-month">{monthWord(last)}:</span> {lastNote}
+                            </span>
+                          </p>
+                        )}
+                        {showField ? (
+                          <textarea
+                            className="field bud-note-field"
+                            rows={1}
+                            aria-label={`${r.name} note for ${monthWord(month)}`}
+                            placeholder={`Note for ${monthWord(month)}`}
+                            value={mine}
+                            onChange={(e) => editNote(key, e.target.value)}
+                            ref={(el) => {
+                              if (el && focusNext.current === r.categoryId) {
+                                el.focus()
+                                focusNext.current = null
+                              }
+                            }}
+                          />
+                        ) : (
+                          <button
+                            type="button"
+                            className="bud-add"
+                            aria-label={`Add a note for ${r.name}`}
+                            onClick={() => {
+                              focusNext.current = r.categoryId
+                              setShown((o) => ({ ...o, [r.categoryId]: true }))
+                            }}
+                          >
+                            <Plus size={15} aria-hidden="true" />
+                            Add a note
+                          </button>
+                        )}
+                      </div>
                     </li>
                   )
                 })}
@@ -332,7 +473,6 @@ export default function BudgetPlanner() {
             </div>
           )
         })}
-
       {error && (
         <p role="alert" className="setup-error">
           {error}
@@ -345,9 +485,14 @@ export default function BudgetPlanner() {
               <b>
                 {invalid
                   ? `${invalidCount} amount${invalidCount === 1 ? '' : 's'} to fix`
-                  : `${changed.length} change${changed.length === 1 ? '' : 's'}`}
+                  : [
+                      dirty && `${changed.length} change${changed.length === 1 ? '' : 's'}`,
+                      notesDirty && `${changedNotes.length} note${changedNotes.length === 1 ? '' : 's'}`,
+                    ]
+                      .filter(Boolean)
+                      .join(', ')}
               </b>
-              <small>{invalid ? `${monthWord(month)} plan` : `${gap}, ${monthWord(month)} plan`}</small>
+              <small>{invalid || !dirty ? `${monthWord(month)} plan` : `${gap}, ${monthWord(month)} plan`}</small>
             </p>
           )}
           <span className="setup-saved" role="status">
@@ -355,8 +500,8 @@ export default function BudgetPlanner() {
           </span>
           <button
             type="button"
-            className={`btn${dirty ? ' btn-primary' : ''}`}
-            disabled={!dirty || invalid || saving}
+            className={`btn${dirty || notesDirty ? ' btn-primary' : ''}`}
+            disabled={!(dirty || notesDirty) || invalid || saving}
             onClick={save}
           >
             {saving ? 'Saving…' : 'Save plan'}

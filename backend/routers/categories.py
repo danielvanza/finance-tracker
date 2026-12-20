@@ -6,7 +6,7 @@ from sqlalchemy import func
 from sqlalchemy.orm import Session
 
 from db import get_db
-from models import Budget, Category, CategoryType, Rule, Transaction, TransactionSplit
+from models import Budget, Category, CategoryType, PlanNote, Rule, Transaction, TransactionSplit
 from schemas import CategoryCreate, CategoryReorder
 
 router = APIRouter(prefix="/categories", tags=["categories"])
@@ -145,6 +145,7 @@ def delete_category(category_id: int, db: Session = Depends(get_db)):
         )
 
     db.query(Budget).filter_by(category_id=category_id).delete()
+    db.query(PlanNote).filter_by(category_id=category_id).delete()
     db.delete(cat)
     db.commit()
     return {"deleted": category_id}

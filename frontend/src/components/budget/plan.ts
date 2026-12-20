@@ -1,4 +1,5 @@
-import type { BudgetRow, Category } from '../../types'
+import type { BudgetRow, Category, PlanNote } from '../../types'
+import { isMarked } from '../../pages/overview/figures'
 
 export type PlanKind = 'needs' | 'wants' | 'savings'
 
@@ -86,4 +87,25 @@ export function averageSpend(rows: PlanRow[], months: BudgetRow[][]): Map<number
     avg.set(r.id, Math.round(sum / withData.length / 100) * 100)
   }
   return avg
+}
+
+/** The text of one note ('' when there is none); a null category is the month's own note. */
+export const noteText = (notes: PlanNote[], month: string, categoryId: number | null) =>
+  notes.find((n) => n.month === month && n.category_id === categoryId)?.text ?? ''
+
+export interface LastMonth {
+  spentCents: number
+  /** How far over last month's plan, 0 when it was not over (or the kind is savings). */
+  overCents: number
+  marked: boolean
+}
+
+/** What a category spent in the finished month before, and how far over its plan; null when there is no figure. */
+export function lastMonth(row: PlanRow, lastBudget: BudgetRow[], finished: boolean): LastMonth | null {
+  const last = lastBudget.find((b) => b.category_id === row.categoryId)
+  if (!finished || !last || last.actual_amount_cents === null) return null
+  const spentCents = last.actual_amount_cents
+  const overCents =
+    row.kind !== 'savings' && last.planned_amount_cents > 0 ? Math.max(0, spentCents - last.planned_amount_cents) : 0
+  return { spentCents, overCents, marked: overCents > 0 && isMarked({ row: last, over: overCents }) }
 }

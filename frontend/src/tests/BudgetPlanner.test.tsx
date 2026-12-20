@@ -62,6 +62,7 @@ vi.mock('../api', async (importOriginal) => {
       getCategories: vi.fn(() => Promise.resolve(categories)),
       getBudget: vi.fn((m: string) => Promise.resolve(budgets[m])),
       getDashboard: vi.fn(() => Promise.resolve({ total_income_cents: 400000 })),
+      getPlanNotes: vi.fn(() => Promise.resolve([])),
       patchBudget: vi.fn(() => Promise.resolve({})),
     },
   }

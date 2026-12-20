@@ -210,6 +210,28 @@
       "frontend_caller": "api.patchBudget"
     },
     {
+      "id": "plan-notes-get",
+      "method": "GET",
+      "path": "/plan-notes",
+      "query": {
+        "month": "YYYY-MM required"
+      },
+      "response": "[{ category_id: int|null (null: the month's own note), month: 'YYYY-MM', text }] for that month, the month before it and the same month a year before",
+      "frontend_caller": "api.getPlanNotes"
+    },
+    {
+      "id": "plan-notes-put",
+      "method": "PUT",
+      "path": "/plan-notes",
+      "request": {
+        "month": "YYYY-MM",
+        "category_id": "int|null (null: the month's own note)",
+        "text": "str, at most 2000 characters; empty removes the note"
+      },
+      "response": "{ month, category_id, text }",
+      "frontend_caller": "api.putPlanNote"
+    },
+    {
       "id": "rules-list",
       "method": "GET",
       "path": "/rules",

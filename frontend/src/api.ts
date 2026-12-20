@@ -151,6 +151,11 @@ export const api = {
       body: { planned_amount_cents },
     }),
 
+  getPlanNotes: (month: string): Promise<import('./types').PlanNote[]> =>
+    apiFetch(`${BASE}/plan-notes?month=${month}`, { method: 'GET' }),
+
+  putPlanNote: (note: import('./types').PlanNote) => apiFetch(`${BASE}/plan-notes`, { method: 'PUT', body: note }),
+
   patchCategory: (id: number, body: { type?: string; name?: string; force?: boolean }) =>
     apiFetch(`${BASE}/categories/${id}`, {
       method: 'PATCH',

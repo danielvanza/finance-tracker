@@ -113,6 +113,7 @@ def test_fresh_upgrade_creates_baseline_schema(scratch_db):
         "exports",
         "month_starts",
         "tour_seen",
+        "plan_notes",
     }
     assert _version_row(scratch_db) == _head_revision(cfg)
 

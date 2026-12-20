@@ -21,6 +21,7 @@ from routers.dashboard import router as dashboard_router
 from routers.exports import router as exports_router
 from routers.goals import router as goals_router
 from routers.imports import router as imports_router
+from routers.plan_notes import router as plan_notes_router
 from routers.recurring import router as recurring_router
 from routers.rules import router as rules_router
 from routers.set_asides import router as set_asides_router
@@ -43,6 +44,7 @@ run_migrations()
 app.include_router(imports_router)
 app.include_router(transactions_router)
 app.include_router(budget_router)
+app.include_router(plan_notes_router)
 app.include_router(rules_router)
 app.include_router(dashboard_router)
 app.include_router(categories_router)

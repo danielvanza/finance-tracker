@@ -17,7 +17,7 @@
 
 .rc-entry-t small {
   overflow: hidden;
-  font-size: 0.78rem;
+  font-size: 0.8rem;
   color: var(--quiet);
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -112,7 +112,7 @@
   grid-column: 2;
   grid-row: 1;
   justify-content: flex-end;
-  font-size: 0.75rem;
+  font-size: 0.8rem;
 }
 
 .rc-row.is-paid .rc-amt {

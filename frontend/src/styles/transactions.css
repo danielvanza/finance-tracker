@@ -342,7 +342,7 @@
 .rev-amount.is-in,
 .tx-table td.tx-amount.is-in,
 .strong-amount.is-in {
-  color: var(--ok);
+  color: var(--ok-ink);
 }
 
 .rev-amount.is-in .amount small {
@@ -474,7 +474,7 @@
   min-width: 1.35rem;
   padding: 0.1rem 0.35rem;
   border-radius: 6px;
-  font: 500 0.75rem/1.3 var(--sans);
+  font: 500 0.8rem/1.3 var(--sans);
   text-align: center;
   color: var(--quiet);
   box-shadow: inset 0 0 0 1px var(--hair);
@@ -966,7 +966,7 @@
 }
 
 .btn.split-balance.is-balanced:disabled {
-  color: var(--ok);
+  color: var(--ok-ink);
 }
 
 .btn.split-balance.is-over {
@@ -1035,7 +1035,7 @@
 .cs-badge {
   flex: none;
   font: 500 0.8rem/1.3 var(--sans);
-  color: var(--muted);
+  color: var(--quiet);
 }
 
 .cs-chevron {
@@ -1179,6 +1179,13 @@
     color: var(--quiet);
     background: none;
     box-shadow: none;
+  }
+
+  /* The date opens the month choice: a 44 px target, the row keeps its height. */
+  .tx-month > button {
+    min-height: var(--tap);
+    margin: -0.87rem -0.45rem;
+    padding-inline: 0.45rem;
   }
 
   /* The category is how a waiting payment gets answered: a 44 px target, the row keeps its height. */

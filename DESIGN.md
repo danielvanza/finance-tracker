@@ -12,6 +12,7 @@ colors:
   accent-soft-night: "#1f3a2d"
   ok: "#2e8a55"
   ok-night: "#7fd8a8"
+  ok-ink: "#267548"
   watch: "#d9902b"
   watch-night: "#e8b04b"
   watch-ink: "#8f530c"
@@ -70,14 +71,14 @@ Finances answers "what is free until payday?" with the hero figure and one pace 
 ### Primary
 - **Forest Green** (`accent`, label `on-accent`): what you can tap, the primary action, the current tab, links, focus. At night it is mint.
 ### Status (and nothing else)
-- **Green** (`ok`, `accent-soft` behind): under plan, done, all sorted. **Amber** (`watch`, `watch-ink` for text and lines, `watch-soft` behind): watch, a little over, over pace, today. **Red** (`over`, `over-soft` behind): over plan, errors.
+- **Green** (`ok`, `ok-ink` for text and `accent-soft` behind): under plan, done, all sorted. **Amber** (`watch`, `watch-ink` for text and lines, `watch-soft` behind): watch, a little over, over pace, today. **Red** (`over`, `over-soft` behind): over plan, errors.
 - **Series** (`series-needs`, `series-wants`, `series-savings`; other is `muted`): one colour per kind of spending on Trends.
 ### Neutral
 - **Ground** (`bg`), **Card** (`card`, `raised`), **Sunk** (`sunk`: wells, tracks, the current choice), **Hairline** (`hair`, `rule`, `line`).
 - **Ink and Text** (`ink`, `text`): figures, headings and controls; running text.
 ### Named Rules
 - **The Status Rule.** A colour on Overview says a status or that something can be tapped. Never use amber, green or red for decoration or to tell categories apart. The pace line is green under pace and amber over it, the same colour as its pill.
-- **The Quiet Rule.** `--muted` is only for graphic marks, the plan line and disabled controls. Small text uses `--quiet` (4.5:1 on white and on the ground, both themes), including the pace axis; a summary that opens something reads in `--text` or `--accent`.
+- **The Quiet Rule.** `--muted` is only for graphic marks, the plan line and disabled controls. Small text, labels included, uses `--quiet` (4.5:1 on white and on the ground, both themes), including the pace axis; a summary that opens something reads in `--text` or `--accent`.
 - **The Series Rule.** The `--series-*` colours belong to Trends and are not status colours. Month's meters stay `--fill`.
 - **The Old Names Rule.** `base.css` keeps the clay names (`--shu`, `--raise`, `--press`, `--gold`, `--moss` ...) as aliases so every page follows; their values are Forest's. New code uses the Forest names.
 

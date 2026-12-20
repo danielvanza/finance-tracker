@@ -189,7 +189,7 @@
 }
 
 .import-new {
-  color: var(--ok);
+  color: var(--ok-ink);
 }
 
 .import-say {
@@ -270,7 +270,7 @@
 }
 
 .import-table td.is-in {
-  color: var(--ok);
+  color: var(--ok-ink);
 }
 
 .import-table tr.is-duplicate td {

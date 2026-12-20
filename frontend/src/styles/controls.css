@@ -24,7 +24,7 @@
 
 .lab {
   font: 500 0.8rem/1.3 var(--sans);
-  color: var(--muted);
+  color: var(--quiet);
 }
 
 .panel {

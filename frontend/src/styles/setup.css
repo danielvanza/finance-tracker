@@ -55,13 +55,13 @@
   display: flex;
   gap: 0.5rem;
   overflow-x: auto;
-  margin: 0 -1.1rem 1rem;
-  padding: calc(0.4rem + env(safe-area-inset-top)) 1.1rem 0.4rem;
+  margin: 0 -1rem 1rem;
+  padding: calc(0.4rem + env(safe-area-inset-top)) 1rem 0.4rem;
   background: var(--bg);
   scrollbar-width: none;
   scroll-snap-type: x proximity;
   /* Snapping keeps the first chip on the page's left edge, not on the screen's. */
-  scroll-padding-inline: 1.1rem;
+  scroll-padding-inline: 1rem;
   /* The chips scroll inside the row; they never widen the page. */
   contain: inline-size;
 }
@@ -229,6 +229,10 @@
 
 .setup-start-day {
   width: 6.5rem;
+}
+
+.setup-start-day:has(input[type='date']) {
+  width: 11rem;
 }
 
 .setup-start .setup-saved,
@@ -553,7 +557,7 @@
 }
 
 .bud-fold small {
-  font: 400 0.78rem/1.2 var(--sans);
+  font: 400 0.8rem/1.2 var(--sans);
   color: var(--quiet);
   text-transform: none;
   letter-spacing: 0;

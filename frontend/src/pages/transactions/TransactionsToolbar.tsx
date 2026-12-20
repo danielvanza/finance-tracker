@@ -5,6 +5,7 @@ import CategorySelect from '../../components/CategorySelect'
 import ChipMenu from './ChipMenu'
 import { SOURCE_FILTERS } from './sources'
 import type { ListFilters } from './filters'
+import { plural } from '../../plural'
 
 interface TransactionsToolbarProps {
   filters: ListFilters
@@ -110,9 +111,7 @@ export default function TransactionsToolbar({
 
       <div className="tx-count">
         <p aria-live="polite">
-          <span className="num">
-            {counted ? (active ? `${shown} of ${total}` : `${total} payment${total === 1 ? '' : 's'}`) : ' '}
-          </span>
+          <span className="num">{counted ? (active ? `${shown} of ${total}` : plural(total, 'payment')) : ' '}</span>
           {active && (
             <button type="button" className="btn btn-sm btn-quiet" onClick={onClear}>
               Clear

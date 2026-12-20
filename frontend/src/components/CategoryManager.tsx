@@ -8,7 +8,6 @@ import ErrorBanner from './ErrorBanner'
 import { describeApiError } from './apiError'
 import { TYPE_META, GROUP_ORDER } from './CategorySelect'
 
-/** A copy of `record` without `key`. */
 function withoutKey<T>(record: Record<number, T>, key: number): Record<number, T> {
   const rest = { ...record }
   delete rest[key]
@@ -62,7 +61,6 @@ export default function CategoryManager() {
     invalidate()
   }
 
-  /** What a category counts as. One that is in use is only changed after a second look, as its payments move with it. */
   const changeType = async (cat: Category, type: string) => {
     if (type === cat.type) return
     setError('')

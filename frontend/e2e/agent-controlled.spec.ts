@@ -1,4 +1,6 @@
 /* eslint-disable @typescript-eslint/no-explicit-any -- API responses in the test harness */
+// The finance agent on botkit's scripted model (SCRIPT-TOOL, SCRIPT-SAY, SCRIPT-SLOW, SCRIPT-ECHO lines; SPEC §12) making
+// real tool calls through the real app, Telegram front and browser. What rests on Claude's judgement is in agent-real.
 import { test, expect, type Page } from '@playwright/test'
 import {
   App,
@@ -17,11 +19,6 @@ import {
   thread,
 } from './fixtures'
 
-// The finance agent in controlled conditions: botkit's scripted model ("Test script") makes real tool calls, through
-// the real app, the real Telegram front (botkit.telegram, backend/telegram_bot.py) and the browser. Each message
-// carries its own SCRIPT-* lines (SPEC §12): SCRIPT-TOOL calls a tool, SCRIPT-SAY is the reply, SCRIPT-SLOW waits
-// between steps, SCRIPT-ECHO replies with the whole prompt the model was given. Behaviour that rests on Claude's
-// judgement is in agent-real. The import sorter is a stand-in steered with app.fake().
 const app = new App({ port: port(0), fakeClaude: true })
 const stub = new TelegramStub(port(1))
 const d = monthDates()
@@ -40,7 +37,6 @@ const overview = (doing: string, month?: string) =>
 const query = (doing: string, ...queries: string[]) => ['run_query', { doing, queries }] as [string, object]
 const change = (summary: string, kind: string, args: object, extra: object = {}) =>
   ['make_change', { kind, summary, args, ...extra }] as [string, object]
-/** A lookup that is slow enough to stop: `times` steps, a second apart. */
 const digging = (doing: string, sql: string, times = 60, slow = 1) =>
   script(`SCRIPT-SLOW ${slow}`, ...Array.from({ length: times }, () => query(doing, sql)), 'SCRIPT-SAY Never said.')
 const BAKERY = "SELECT SUM(spend_cents) AS bakery_cents FROM spending WHERE merchant LIKE 'sample bakery%'"
@@ -48,7 +44,6 @@ const bubble = async () => (await app.conversation('bubble')).messages
 const telegram = async () => (await app.conversation('telegram')).messages
 const idOf = async (name: string) => (await app.category(name)).id
 
-/** Sends a message in the panel and waits for its reply to land. */
 async function replyTo(text: string) {
   const after = (await bubble()).at(-1)?.id ?? 0
   await say(page, text)
@@ -68,7 +63,6 @@ async function replyTo(text: string) {
   return replies
 }
 
-/** Waits for the Telegram message to be answered and shown in the group, and returns what the app saved for it. */
 async function telegramReply(text: string) {
   const after = (await telegram()).at(-1)?.id ?? 0
   stub.text(DANIEL, text)
@@ -88,11 +82,9 @@ async function telegramReply(text: string) {
   return replies
 }
 
-/** The <conversation> of a prompt the model was given (a SCRIPT-ECHO reply is the prompt itself). */
 const conversationIn = (prompt: string) => JSON.parse(prompt.split('<conversation>\n')[1].split('\n</conversation>')[0])
 const newMessageIn = (prompt: string) => JSON.parse(prompt.split('<new_message>\n')[1].split('\n</new_message>')[0])
 
-/** Waiting guesses, as an import leaves them: bank rows with a guessed category, not yet reviewed. */
 async function addGuesses(count: number, prefix: string) {
   const misc = await idOf('Miscellaneous')
   const values = Array.from(
@@ -145,14 +137,12 @@ test.describe.serial('the finance agent, in controlled conditions', () => {
     expect(said[0]).toEqual({ from: 'person', text: noted('Our holiday fund is called Sample Sunflower') })
     expect(said.filter((e: any) => e.from === 'you')).toHaveLength(25)
 
-    // Telegram is a conversation of its own.
     const [first] = await telegramReply(echo('Hello from Telegram'))
     expect(first.text).not.toContain('Sample Sunflower')
     expect(conversationIn(first.text)).toEqual([])
     const [second] = await telegramReply(echo('Second Telegram message'))
     expect(conversationIn(second.text).map((e: any) => e.text)).toEqual([echo('Hello from Telegram'), first.text])
 
-    // /start, which Telegram sends when the bot is opened afresh, only says hello: the conversation carries on.
     const helloAt = stub.sent.length
     const messagesBefore = (await telegram()).length
     stub.text(DANIEL, '/start')
@@ -167,7 +157,6 @@ test.describe.serial('the finance agent, in controlled conditions', () => {
       second.text,
     ])
 
-    // New chat in the panel: the thread empties for everyone, and the agent no longer gets the earlier conversation.
     await replyTo(
       script(
         change('Add Sample Old Card.', 'transaction.add', {
@@ -197,7 +186,6 @@ test.describe.serial('the finance agent, in controlled conditions', () => {
     expect(conversationIn(fresh.text).map((e: any) => e.text)).toEqual(['yes', 'The script ran no tools.'])
     expect(fresh.text).not.toContain('Sample Sunflower')
 
-    // /new in Telegram does the same there, and the panel is untouched by it.
     await replyTo(noted('Panel message after the fresh start'))
     const count = stub.sent.length
     stub.text(DANIEL, '/new')
@@ -210,7 +198,6 @@ test.describe.serial('the finance agent, in controlled conditions', () => {
   test('R-003: one reply can take several lookups of any kind, and no lookup changes anything', async () => {
     const before = app.dump()
     const goalsBefore = await app.json('/goals')
-    // No SCRIPT-SAY: the reply then lists each tool call and whether it failed.
     const text = script(
       overview('Checking how this month stands'),
       overview('Checking a month long ago', d.back(30)),
@@ -261,7 +248,7 @@ test.describe.serial('the finance agent, in controlled conditions', () => {
       (t) => t.description === 'Albert Heijn 1234' && t.amount_cents === -1100,
     )!
     const holiday = await app.post('/categories', { name: 'Sample Holiday Pot', type: 'savings' })
-    await app.json(`/budget?month=${d.label}`) // the Month page fills in the new category's plan on its next refresh
+    await app.json(`/budget?month=${d.label}`)
     const text = script(
       change("Move today's Albert Heijn payment to Eating out.", 'transaction.update', {
         id: shop.id,
@@ -295,12 +282,10 @@ test.describe.serial('the finance agent, in controlled conditions', () => {
     await expect(cards.nth(3)).toContainText('€1.500,00')
     await shot(page, 'agent-four-cards')
 
-    // Not this changes nothing.
     await cards.nth(0).getByRole('button', { name: 'Not this' }).click()
     await expect(page.locator('[data-state="rejected"]')).toHaveCount(1)
     expect(app.dump()).toEqual(before)
 
-    // A double tap applies once.
     const [budgetCard, ruleCard, goalCard] = replies
       .filter((r: any) => r.card)
       .slice(1)
@@ -318,7 +303,6 @@ test.describe.serial('the finance agent, in controlled conditions', () => {
     expect(goals).toHaveLength(1)
     expect(goals[0]).toMatchObject({ name: 'Holiday', target_cents: 150000, category_id: holiday.id })
 
-    // Silence: the budget card was never answered, and the plans did not move.
     await new Promise((resolve) => setTimeout(resolve, 1500))
     expect(app.dump().budgets).toEqual(before.budgets)
     expect((await bubble()).find((m: any) => m.card?.id === budgetCard.id).card.status).toBe('open')
@@ -337,7 +321,6 @@ test.describe.serial('the finance agent, in controlled conditions', () => {
         'SCRIPT-SAY Here is the card. Apply adds it.',
       )
     const replies = await replyTo(await addCard('Sample Typed Yes'))
-    // The agent's words arrive on the card, as one message (just-works-for-two R-002).
     expect(replies.map((r: any) => r.kind)).toEqual(['card'])
     await expect(page.locator('.bk-card .bk-says', { hasText: 'Here is the card. Apply adds it.' })).toBeVisible()
     await expect(page.locator('.bk-card[data-state="open"]')).toHaveCount(1)
@@ -381,7 +364,6 @@ test.describe.serial('the finance agent, in controlled conditions', () => {
       'Add Sample Keep Two.': 'superseded',
       'Add Sample Keep Two Corrected.': 'open',
     })
-    // With more than one card open, a typed yes answers only the one made since the person last spoke.
     await expect(page.locator('.bk-card[data-state="open"]', { hasText: 'Sample Keep Two Corrected' })).toBeVisible()
     await expect(page.locator('[data-state="superseded"]')).toHaveCount(1)
     await expect(page.locator('.bk-card[data-state="open"]')).toHaveCount(2)
@@ -400,7 +382,6 @@ test.describe.serial('the finance agent, in controlled conditions', () => {
     )
     await replyTo(step)
     const card = page.locator('.bk-card[data-state="open"]').last()
-    // Summed up per category, with the rows themselves behind Show all (just-works-for-two R-003).
     await expect(card.locator('.bk-lines').first()).toContainText('85 payments:')
     await expect(card.locator('.bk-lines').first()).toContainText('Confirm as Miscellaneous: 85 payments')
     await expect(card.locator('.hf-batch > li').first()).toBeHidden()
@@ -416,7 +397,6 @@ test.describe.serial('the finance agent, in controlled conditions', () => {
     expect(parts[0].text.length).toBeLessThanOrEqual(4096)
     expect(parts[0].text).toContain('Confirm as Miscellaneous: 85 payments')
     expect(parts[0].text.split('\n').length).toBeLessThan(12)
-    // Asking to see everything lists the rows.
     const beforeAll = stub.sent.length
     stub.tap(DANIEL, parts[0], stub.button(parts[0], 'Show all'))
     const listed = () =>
@@ -427,7 +407,6 @@ test.describe.serial('the finance agent, in controlled conditions', () => {
         .split('\n')
         .filter((line) => / {2}Sample Batch Shop/.test(line))
     await expect.poll(() => listed().length, { timeout: 20_000 }).toBe(85)
-    // Date, amount and as much of the name as fits a phone, in columns.
     expect(listed().every((line) => /^\d+ \w{3} +\d+,\d\d {2}Sample Batch Shop/.test(line) && line.length <= 34)).toBe(
       true,
     )
@@ -437,7 +416,6 @@ test.describe.serial('the finance agent, in controlled conditions', () => {
     await expect.poll(() => parts[0].text, { timeout: 20_000 }).toMatch(/^Applied/)
     const after = (await app.transactions()).filter((t) => t.description.startsWith('Sample Batch Shop Number '))
     expect(after.filter((t) => t.confirmed)).toHaveLength(85)
-    // The panel's own card for the same rows cannot apply anything a second time.
     await page.locator('.bk-card[data-state="open"]').last().getByRole('button', { name: 'Apply' }).click()
     await expect(page.locator('.bk-card[data-state="failed"], .bk-card[data-state="open"]').last()).toBeVisible()
     expect(
@@ -450,7 +428,6 @@ test.describe.serial('the finance agent, in controlled conditions', () => {
     const manual =
       (await app.transactions()).find((t) => t.source === 'manual') ??
       (await app.addManual(d.inMonth(2), -999, 'Sample Manual McD', 'Food - Not Essential'))
-    // No SCRIPT-SAY: the reply (riding on the card) is what each tool call told the agent.
     const text = script(
       change('Accept these four guesses.', 'review.confirm', { ids: [...guesses.map((g) => g.id), manual.id] }),
       change('Accept these three guesses.', 'review.confirm', { ids: guesses.map((g) => g.id) }),
@@ -468,7 +445,6 @@ test.describe.serial('the finance agent, in controlled conditions', () => {
     const steps = (await bubble()).find((m: any) => m.text === text).steps
     expect(steps).toContain('The app would not take that as it was, so I am correcting it')
 
-    // A change that truly cannot be made ends in the agent's own plain explanation, not an app error.
     const bank = (await app.transactions()).find((t) => t.source === 'ing')!
     const refused = script(
       change("Change the bank row's amount.", 'transaction.update', { id: bank.id, amount_cents: -1 }),
@@ -502,12 +478,11 @@ test.describe.serial('the finance agent, in controlled conditions', () => {
     await expect(log.locator('li')).toHaveCount(2, { timeout: 6_000 })
     await expect(log.locator('li').nth(1)).toHaveText('Looking through the history')
     await expect(log.locator('li')).toHaveCount(3, { timeout: 6_000 })
-    expect(first).toBeLessThan(3_000 + 4_000) // its call starts after 3 seconds; it shows within a few more
+    expect(first).toBeLessThan(3_000 + 4_000)
     await expect(page.locator('.bk-reply', { hasText: 'Done looking.' })).toBeVisible()
     const done = page.locator('.bk-log-done').last()
     await expect(done).toContainText('Worked through · 3 steps')
 
-    // Telegram: one log message, edited as the steps come in, never showing query text.
     const count = stub.sent.length
     stub.text(DANIEL, steps('Walk me through it in Telegram'))
     const logMessage = await stub.reply_after(count, (m) => m.text.startsWith('Working on it'))
@@ -515,7 +490,6 @@ test.describe.serial('the finance agent, in controlled conditions', () => {
     await expect.poll(() => logMessage.text, { timeout: 8_000 }).toContain('• Checking how this month stands')
     await expect.poll(() => logMessage.text, { timeout: 8_000 }).toContain('• Looking through the history')
     await stub.reply_after(count, (m) => m.text.startsWith('Done looking.'))
-    // The log is taken away once the reply is there (just-works-for-two R-002).
     await expect.poll(() => logMessage.deleted === true, { timeout: 8_000 }).toBe(true)
     const fresh = stub.sent.slice(count)
     expect(
@@ -544,7 +518,6 @@ test.describe.serial('the finance agent, in controlled conditions', () => {
     await shot(page, 'agent-stop-button')
     const pressed = Date.now()
     await page.getByTestId('bk-pending').getByRole('button', { name: 'Stop' }).click()
-    // The same runner, without tools, writes up what was found (botkit's script runner quotes <work_so_far>).
     const wrapUp = page.locator('.bk-reply', { hasText: 'I stopped early, so this is partial.' })
     await expect(wrapUp).toBeVisible({ timeout: 15_000 })
     expect(Date.now() - pressed).toBeLessThan(8_000)
@@ -556,7 +529,6 @@ test.describe.serial('the finance agent, in controlled conditions', () => {
     expect(app.dump()).toEqual(before)
     expect((await bubble()).find((m: any) => m.id === earlier.id).card.status).toBe('open')
 
-    // Stopped before it found anything: said at once, without asking the model again.
     await say(page, script('SCRIPT-SLOW 60', query('Never gets here', 'SELECT 1 AS n_count')))
     await expect(page.getByTestId('bk-pending').getByRole('button', { name: 'Stop' })).toBeVisible()
     await new Promise((resolve) => setTimeout(resolve, 1500))
@@ -599,7 +571,6 @@ test.describe.serial('the finance agent, in controlled conditions', () => {
       const wrapUp = await stub.reply_after(count, (m) => m.text.startsWith('I stopped early, so this is partial.'))
       expect(Date.now() - pressed).toBeLessThan(8_000)
       expect(wrapUp.text).toContain('Checking the gym payments')
-      // The log says it is stopping at once, and is taken away when the write-up is there (just-works-for-two R-002).
       await expect.poll(() => log.deleted === true, { timeout: 8_000 }).toBe(true)
       expect([...log.edits, log.text].some((t) => t.startsWith('Stopping…'))).toBe(true)
       const asked = (await telegram()).filter((m: any) => m.role === 'user')
@@ -623,8 +594,6 @@ test.describe.serial('the finance agent, in controlled conditions', () => {
     await stub.reply_after(count, (m) => m.text === 'Telegram finished its own reply.')
   })
 
-  // The CLI sandbox (no built-in tools, files, shell, internet, outside servers or key) is botkit's and is checked in
-  // the kit. What finance can see: the agent is handed only the app's tools, and the sorter runs the CLI locked down.
   test("R-012: the agent gets only the app's tools: no built-in tools, files, shell or internet, no outside servers, no key", async () => {
     const replies = await replyTo(
       script(
@@ -650,7 +619,6 @@ test.describe.serial('the finance agent, in controlled conditions', () => {
       'script',
     ])
 
-    // The sorter: the same sandboxed CLI with no tools, no slash commands, no settings and no outside servers.
     await app.importCsv(ingCsv([ingRow(d.inMonth(5), 'Sample Unknown Sorter Shop', -777)]))
     const argv = app.sorterCalls().at(-1)!.argv
     expect(argv[argv.indexOf('--tools') + 1]).toBe('')
@@ -672,7 +640,6 @@ test.describe.serial('the finance agent, in controlled conditions', () => {
     )
     const replies = await replyTo(steps)
     const chart = replies.at(-1).payload.chart
-    // What that lookup returns, worked out from the synthetic history (seedHistory) the views are built from.
     const months = [6, 5, 4, 3, 2, 1].map((back) => d.back(back))
     const spent: Record<string, (back: number) => number> = {
       'Food - Essential': (back) => 10000 + (8 - back) * 500 + 2000,
@@ -721,7 +688,6 @@ test.describe.serial('the finance agent, in controlled conditions', () => {
     expect(sorter.prompt).toContain('"Sample Note Payer" (€300.00) note: "Geld terug voor vliegtickets"')
     expect(sorter.prompt, 'the bank fields around it stay out').not.toContain('NL00INGB0000000001')
 
-    // What the agent's query sees, drawn as a chart's labels (the only part of a tool result that comes back whole).
     const noteSeen = async (ask: string) => {
       const replies = await replyTo(
         script(
@@ -740,7 +706,6 @@ test.describe.serial('the finance agent, in controlled conditions', () => {
       'marker',
     ])
 
-    // A row from before notes were kept: the same file sent again gives it its note and adds nothing.
     app.sql("UPDATE transactions SET note = NULL WHERE description = 'Sample Note Payer'")
     const sent = stub.sent.length
     stub.document(DANIEL, 'again.csv', csv)
@@ -839,13 +804,11 @@ test.describe.serial('the finance agent at its time limit', () => {
     expect(messages.at(-1).text).toMatch(/^I stopped early, so this is partial\. So far: .*Checking every month/)
     expect(messages[0].payload.ended).toBe('time')
     expect(messages[0].steps.at(-1)).toBe('Stopped. Writing up what I found so far')
-    // The waiting Telegram message is answered once the long reply is over.
     await limited.settled('telegram')
     await limitedStub.reply_after(count, (m) => m.text === 'Now it is my turn.')
   })
 })
 
-// Ten real minutes: run with E2E_FULL_LIMIT=1 to check the limit as configured for use, not a shortened one.
 test.describe.serial('the finance agent at its real time limit', () => {
   test.skip(!process.env.E2E_FULL_LIMIT, 'takes ten minutes; set E2E_FULL_LIMIT=1')
   const full = new App({ port: port(4), fakeClaude: true })

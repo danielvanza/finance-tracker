@@ -1,4 +1,4 @@
-# Lint findings in code that predates the rules (AGENTS.md "Lint and format").
+# Lint findings in code that predates the rules.
 # Each line turns the listed rules off for one file. Entries are only ever removed.
 [lint.per-file-ignores]
 "aggregate.py" = ["D205", "D401", "FBT001"]

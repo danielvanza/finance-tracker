@@ -85,7 +85,6 @@ def test_refund_nets_against_category_and_stays_out_of_income(client, db):
     assert data["left_over_cents"] == 85000
     food_row = next(d for d in data["category_breakdown"] if d["category_id"] == food.id)
     assert food_row["actual_cents"] == 15000
-    # Refund must not appear as income of any category
     assert all(row["category_id"] != food.id for row in data["income_breakdown"])
     assert data["needs_wants_savings"]["needs_cents"] == 15000
 

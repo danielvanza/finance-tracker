@@ -23,7 +23,6 @@ export default function SelectionBar({
   onClear,
 }: SelectionBarProps) {
   const toConfirm = rows.filter((t) => !t.confirmed).length
-  // The API only deletes manual rows.
   const allManual = rows.every((t) => t.source === 'manual')
 
   return (

@@ -58,10 +58,9 @@ app.include_router(tour_router)
 with SessionLocal() as session:
     run_seed(session)
 
-# The chat (the bot kit's HTTP API) at /api/chat, made after the migrations so old chats are in its store first.
 app.include_router(bot_router(chat_bot.bot()), prefix="/chat", tags=["chat"])
 questions.resume()
-nudges.start()  # each round asks the nudges setting (NUDGES is its default) before it writes
+nudges.start()
 
 
 @app.get("/health")

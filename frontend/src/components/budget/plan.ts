@@ -1,3 +1,4 @@
+export { plural } from '../../plural'
 import type { BudgetRow, Category, PlanNote } from '../../types'
 import { isMarked } from '../../pages/overview/figures'
 

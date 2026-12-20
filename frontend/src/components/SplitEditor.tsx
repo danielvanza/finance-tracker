@@ -5,7 +5,8 @@ import CategorySelect from './CategorySelect'
 import { splitRowsTotalCents, type SplitRow } from './splitRows'
 
 interface Props {
-  totalAmount: number // signed parent amount in cents
+  /** signed parent amount in cents */
+  totalAmount: number
   categories: Category[]
   rows: SplitRow[]
   onChange: (rows: SplitRow[]) => void

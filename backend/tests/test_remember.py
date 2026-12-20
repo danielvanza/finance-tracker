@@ -52,7 +52,6 @@ def test_an_answer_sorts_the_shops_waiting_payments_and_makes_no_rule(client, db
     assert first.confirmed and second.confirmed and second.category.name == "Food - Essential"
     assert db.query(Rule).filter(Rule.pattern.like("sample bakery%")).count() == 0
 
-    # Asked for, the shop gets its rule; a second ask changes nothing more.
     assert [t.id for t in guesses.to_remember(db, sorted_rows)] == [first.id]
     rule = guesses.remember(db, first)
     db.commit()

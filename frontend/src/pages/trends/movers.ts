@@ -5,8 +5,10 @@ export interface Mover {
   name: string
   now: number
   avg: number
-  delta: number // cents against the average, negative when lower
-  pct: number // whole percent of the average
+  /** cents against the average, negative when lower */
+  delta: number
+  /** whole percent of the average */
+  pct: number
 }
 
 interface MonthRow {
@@ -17,7 +19,7 @@ interface MonthRow {
 
 const EARLIER_MONTHS = 3
 const SHOWN = 4
-const MIN_AVERAGE_CENTS = 2000 // a category averaging under €20 is too small to call a mover
+const MIN_AVERAGE_CENTS = 2000
 const MIN_SHARE = 0.15
 
 /** Up to three finished months with spending before the picked one; none when the picked month is unfinished. */

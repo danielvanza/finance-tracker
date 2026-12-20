@@ -19,7 +19,6 @@ from collections.abc import Sequence
 import sqlalchemy as sa
 from alembic import op
 
-# revision identifiers, used by Alembic.
 revision: str = "afe0635828ba"
 down_revision: str | None = None
 branch_labels: str | Sequence[str] | None = None
@@ -27,8 +26,6 @@ depends_on: str | Sequence[str] | None = None
 
 
 def upgrade() -> None:
-    # Creation order follows FK dependencies:
-    # categories -> standing_adjustments -> transactions -> transaction_splits.
     op.create_table(
         "categories",
         sa.Column("id", sa.Integer(), primary_key=True),
@@ -74,7 +71,6 @@ def upgrade() -> None:
         ),
         sa.Column("ai_confidence", sa.Float(), nullable=True),
         sa.Column("import_hash", sa.String(), nullable=False, unique=True),
-        # R7 columns.
         sa.Column("is_refund", sa.Boolean(), nullable=False, server_default="0"),
         sa.Column("standing_adjustment_id", sa.Integer(), nullable=True),
         sa.ForeignKeyConstraint(["category_id"], ["categories.id"], ondelete="SET NULL"),
@@ -91,7 +87,6 @@ def upgrade() -> None:
         sa.Column("transaction_id", sa.Integer(), nullable=False),
         sa.Column("category_id", sa.Integer(), nullable=True),
         sa.Column("amount", sa.Numeric(12, 2), nullable=False),
-        # BOOLEAN NULL — NULL inherits the parent transaction's is_refund.
         sa.Column("is_refund", sa.Boolean(), nullable=True),
         sa.ForeignKeyConstraint(["transaction_id"], ["transactions.id"], ondelete="CASCADE"),
         sa.ForeignKeyConstraint(["category_id"], ["categories.id"], ondelete="SET NULL"),
@@ -110,7 +105,7 @@ def upgrade() -> None:
         "budgets",
         sa.Column("id", sa.Integer(), primary_key=True),
         sa.Column("category_id", sa.Integer(), nullable=False),
-        sa.Column("month", sa.Date(), nullable=True),  # NULL = default template
+        sa.Column("month", sa.Date(), nullable=True),
         sa.Column("planned_amount", sa.Numeric(12, 2), nullable=False),
         sa.ForeignKeyConstraint(["category_id"], ["categories.id"], ondelete="CASCADE"),
         sa.UniqueConstraint("category_id", "month"),
@@ -124,7 +119,6 @@ def upgrade() -> None:
 
 
 def downgrade() -> None:
-    # Reverse creation order.
     op.drop_table("settings")
     op.drop_table("budgets")
     op.drop_table("rules")

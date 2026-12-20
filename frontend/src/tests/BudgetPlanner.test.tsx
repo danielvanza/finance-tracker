@@ -119,7 +119,7 @@ describe('BudgetPlanner', () => {
   it('shows the balance against last month income and saves nothing until Save plan', async () => {
     const { api } = await import('../api')
     renderPlanner()
-    expect(await screen.findByText('€800')).toBeTruthy() // 3.200 planned of 4.000 income
+    expect(await screen.findByText('€800')).toBeTruthy()
     expect(screen.getByText('left to plan')).toBeTruthy()
     expect((screen.getByRole('button', { name: 'Save plan' }) as HTMLButtonElement).disabled).toBe(true)
 

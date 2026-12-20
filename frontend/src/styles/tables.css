@@ -1,10 +1,8 @@
-/* Tables. On a phone a table's rows become stacked cards: which cell goes where is by column
-   position, so these follow the order of each table's columns. A row's only cell is an empty state. */
 .table {
   width: 100%;
   border-collapse: collapse;
   font-size: 0.875rem;
-  overflow-wrap: normal; /* .content's "anywhere" would let columns shrink to one letter wide */
+  overflow-wrap: normal;
 }
 
 .table th {

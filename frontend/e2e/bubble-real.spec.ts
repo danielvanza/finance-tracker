@@ -1,13 +1,11 @@
 /* eslint-disable @typescript-eslint/no-explicit-any -- API responses in the test harness */
+// The chat on bot-kit end to end: the real app, bubble and Claude login in botkit's sandbox, on synthetic data only. Every
+// check reads what was stored (the finance database and bot.db), not only what the screen or the API says.
 import { readFileSync } from 'node:fs'
 import path from 'node:path'
 import { test, expect, type Page } from '@playwright/test'
 import { App, ingCsv, ingRow, monthDates, openChat, repo, say, script, seedHistory, shot } from './fixtures'
 
-// Finance's chat on bot-kit, end to end: the real app, the real bubble, the real Claude login in botkit's sandbox,
-// on synthetic data only. botkit's scripted model ("Test script") stands in where a fixed sequence is the point
-// (a stale card, Stop at a known moment). Every check reads what was stored: the finance database and the chat's
-// own store (bot.db), not only what the screen or the API says.
 const app = new App({ port: 18782 })
 const d = monthDates()
 const assets = path.join(repo, 'frontend', 'e2e', 'assets')
@@ -28,7 +26,6 @@ async function openOn(route = '/') {
   await openChat(page)
 }
 
-/** Says something in the bubble and waits for its answer to land. */
 async function sayAndWait(text: string) {
   await say(page, text)
   await expect(page.locator('.bk-me').last()).toContainText(text.split('\n')[0].slice(0, 30))
@@ -58,7 +55,6 @@ test.describe.serial('the chat on bot-kit, with the real Claude login', () => {
     await sayAndWait(
       'How much did we spend at Sample Bakery in total, over all the months in the data? Please look it up.',
     )
-    // Seven months with two bakery payments each, €4,50 and €5,50: €70,00 in all.
     await expect(reply()).toContainText(/€\s?70(,00)?\b/)
     await expect(page.locator('.bk-log-done summary').last()).toContainText(/Worked through · \d+ steps?/)
     const asked = app.botValue("SELECT steps FROM bot_messages WHERE role = 'user' ORDER BY id DESC LIMIT 1")[0][0]
@@ -77,7 +73,6 @@ test.describe.serial('the chat on bot-kit, with the real Claude login', () => {
     expect(held).toMatchObject({ kind: 'transaction.add', status: 'open' })
     const version = (await app.conversation()).messages.find((m: any) => m.card?.id === held.id).card.version
 
-    // A tap and a second Apply for the same version at the same moment, then one more: one payment.
     await Promise.all([
       card.getByRole('button', { name: 'Apply' }).click(),
       app.post(`/chat/cards/${held.id}/apply`, { version }),
@@ -109,7 +104,6 @@ test.describe.serial('the chat on bot-kit, with the real Claude login', () => {
     )
     const card = page.locator('.bk-card[data-state="open"]').last()
     await expect(card).toContainText('→ Recreation & Entertainment')
-    // Someone moves the payment on the Transactions page meanwhile.
     await app.json(`/transactions/${txId}`, {
       method: 'PATCH',
       headers: { 'content-type': 'application/json' },
@@ -123,7 +117,6 @@ test.describe.serial('the chat on bot-kit, with the real Claude login', () => {
     expect(manual('market')[0][2], 'nothing was applied').toBe(clothing.id)
     expect(cards().at(-1)!.status).toBe('open')
     await shot(page, 'script-stale-card')
-    // The fresh preview applies.
     await card.getByRole('button', { name: 'Apply' }).click()
     await expect(page.locator('[data-state="applied"]').last()).toContainText('Done.')
     expect(manual('market')[0][2]).toBe(recreation.id)
@@ -149,7 +142,6 @@ test.describe.serial('the chat on bot-kit, with the real Claude login', () => {
     ).toEqual(['file', 'import'])
     await shot(page, 'real-import')
 
-    // Jan de Vries is a person: Claude is not sure, so it waits, uncounted, and is asked about in the group.
     const [[janId, janConfirmed]] = app.value(
       "SELECT id, confirmed FROM transactions WHERE description = 'Jan de Vries'",
     ) as any[]
@@ -189,7 +181,6 @@ test.describe.serial('the chat on bot-kit, with the real Claude login', () => {
     expect(app.value("SELECT pattern, category_id FROM rules WHERE pattern LIKE '%vries%'")).toEqual([
       ['jan de vries', chosen.category_id],
     ])
-    // A second tap remembers nothing more.
     await app.post(`/chat/messages/${question.id}/actions/remember`, {})
     expect(app.value("SELECT COUNT(*) FROM rules WHERE pattern LIKE '%vries%'")).toEqual([[1]])
   })
@@ -243,7 +234,6 @@ test.describe.serial('the chat on bot-kit, with the real Claude login', () => {
     await expect(api.locator('.bk-model').first()).toBeDisabled()
     await shot(page, 'picker-unavailable')
     await page.keyboard.press('Escape')
-    // The picker greys it out, but the API takes the choice (botkit SPEC §9), and then it must fail plainly.
     await app.useRunner('claude-api', 'claude-sonnet-5-5')
     await page.reload()
     await openChat(page)

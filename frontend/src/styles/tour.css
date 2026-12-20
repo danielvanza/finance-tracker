@@ -1,4 +1,3 @@
-/* The first-run tour: the page dimmed except a cut-out around the element, and a card beside it. */
 .tour {
   position: fixed;
   inset: 0;

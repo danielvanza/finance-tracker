@@ -10,7 +10,7 @@ from models import Category, Transaction
 from routers import recurring as recurring_router
 from seed import run_seed
 
-TODAY = date(2026, 11, 9)  # financial month 2026-11: 24 Oct - 23 Nov
+TODAY = date(2026, 11, 9)
 
 
 @pytest.fixture
@@ -54,7 +54,6 @@ def _by_key(body):
 
 
 def _files_to_today(db):
-    """A bank file that reaches yesterday, so nothing is called 'behind'."""
     _add(db, TODAY - timedelta(days=1), -3, "Bakker", "Food - Essential")
 
 
@@ -134,7 +133,7 @@ def test_a_missed_payment_is_not_stopped_yet(ctx):
     _monthly(db, "Disney Plus", -11.99, [date(2026, 7, 28), date(2026, 8, 28), date(2026, 9, 28)])
     _files_to_today(db)
     disney = _by_key(_get(client))["disney plus"]
-    assert disney["state"] == "due"  # the files reach past 28 Oct and show nothing
+    assert disney["state"] == "due"
     assert disney["next_date"] == "2026-10-28"
 
 
@@ -153,7 +152,6 @@ def test_behind_bank_files_say_expected_never_missed(ctx):
 
 def test_a_payment_in_the_gap_that_the_files_do_cover_is_due(ctx):
     db, client = ctx
-    # Files reach 28 Oct; the 26 Oct mortgage is inside them and is paid, nothing is guessed after that.
     _monthly(db, "Hypotheek ING", -1850, [date(2026, 7, 26), date(2026, 8, 26), date(2026, 9, 26), date(2026, 10, 26)])
     _add(db, date(2026, 10, 28), -3, "Bakker", "Food - Essential")
     body = _get(client)
@@ -196,7 +194,6 @@ def test_exclude_type_categories_are_skipped(ctx):
 
 def test_weekly_cadence_counts_each_remaining_payment(ctx):
     db, client = ctx
-    # Every Thursday; the last seen is 5 Nov, so 12 and 19 Nov are still to come.
     _monthly(db, "Marktkraam", -10, [date(2026, 10, 15), date(2026, 10, 22), date(2026, 10, 29), date(2026, 11, 5)])
     _files_to_today(db)
     stall = _by_key(_get(client))["marktkraam"]
@@ -226,7 +223,7 @@ def test_past_month_is_read_as_it_was_at_its_end(ctx):
     _monthly(db, "Ziggo internet", -45, [date(2026, 7, 12), date(2026, 8, 12), date(2026, 9, 12), date(2026, 10, 12)])
     _monthly(db, "Netflix", -17.99, [date(2026, 6, 1), date(2026, 7, 1), date(2026, 8, 1), date(2026, 9, 1)])
     _add(db, date(2026, 10, 20), -3, "Bakker", "Food - Essential")
-    body = _get(client, "2026-10")  # 24 Sep - 23 Oct
+    body = _get(client, "2026-10")
     assert (body["start_date"], body["end_date"]) == ("2026-09-24", "2026-10-23")
     assert _by_key(body)["ziggo internet"]["state"] == "paid"
     assert _by_key(body)["ziggo internet"]["last_date"] == "2026-10-12"
@@ -262,12 +259,11 @@ def test_a_salary_still_to_arrive_is_expected_income(ctx):
     assert [(i["name"], i["next_date"], i["amount_cents"]) for i in body["items"]] == [
         ("Salary ACME", "2026-11-12", 420000)
     ]
-    assert _get(client)["items"] == []  # an income is never a bill
+    assert _get(client)["items"] == []
 
 
 def test_a_salary_already_in_this_month_is_not_expected_again(ctx):
     db, client = ctx
-    # 25 Oct is in the month that started 24 Oct, so the next one belongs to December's month
     _monthly(db, "Salary ACME", 4200, [date(2026, 8, 25), date(2026, 9, 25), date(2026, 10, 25)], category="Salary")
     _files_to_today(db)
     assert _income(client)["expected_cents"] == 0

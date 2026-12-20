@@ -7,7 +7,8 @@ import { earlierMonths, findMovers, moversHeadline } from './movers'
 
 interface Props {
   month: string
-  summary: DashboardSummary // the picked month, already loaded by the page
+  /** the picked month, already loaded by the page */
+  summary: DashboardSummary
   rows: Array<{ month: string; hasData: boolean; finished: boolean }>
 }
 

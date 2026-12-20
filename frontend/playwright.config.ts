@@ -1,7 +1,5 @@
 import { defineConfig } from '@playwright/test'
 
-// `npx playwright test`: the chat, end to end, against the real backend and Telegram bot on throwaway
-// databases. Run `npm run build` first; each spec starts what it needs (see e2e/fixtures.ts).
 export default defineConfig({
   testDir: './e2e',
   workers: 1,

@@ -62,8 +62,6 @@
   color-scheme: dark;
 }
 
-/* Surfaces. Raised: a white card with a hairline and one soft shadow. Pressed: the sunk tint.
-   Both use the same four layers so a press moves smoothly instead of jumping. */
 :root {
   --raise: 0 1px 2px var(--shade), 0 0 0 1px var(--hair), inset 0 0 0 transparent, inset 0 0 0 transparent;
   --raise-sm: 0 1px 2px var(--shade), 0 0 0 1px var(--hair), inset 0 0 0 transparent, inset 0 0 0 transparent;
@@ -71,9 +69,8 @@
   --press: 0 0 0 transparent, 0 0 0 1px var(--hair), inset 0 1px 2px var(--shade), inset 0 0 0 transparent;
   --press-sm: 0 0 0 transparent, 0 0 0 1px var(--hair), inset 0 1px 2px var(--shade), inset 0 0 0 transparent;
   --press-held: 0 0 0 transparent, 0 0 0 1px var(--hair), inset 0 1px 3px var(--shade), inset 0 0 0 transparent;
-  /* A press: in quickly, back with a small spring. */
   --press-in: 120ms cubic-bezier(0.3, 0, 0.5, 1);
-  --press-out: 380ms cubic-bezier(0.34, 1.25, 0.64, 1); /* a small spring, asked for in the brief */
+  --press-out: 380ms cubic-bezier(0.34, 1.25, 0.64, 1);
   --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
   --flat-sm: inset 0 0 0 1px var(--hair);
   --float-sheet: 0 -10px 30px var(--shade-lg);
@@ -83,7 +80,6 @@
   --r-chip: 12px;
   --tap: 44px; /* minimum touch target */
 
-  /* Older names, still used across the pages. */
   --hi: transparent;
   --lo: var(--shade);
   --paper-2: var(--card);
@@ -110,7 +106,6 @@
   --side-w: 15rem;
   --gutter: 7rem;
 
-  /* Older names, still used by the task list and other pages. */
   --text-h: var(--ink);
   --border: var(--hair);
   --surface: var(--card);
@@ -135,7 +130,6 @@
   -webkit-tap-highlight-color: transparent;
 }
 
-/* The scrollbar's room is always kept, so a short page doesn't shift everything sideways. */
 html {
   touch-action: pan-x pan-y;
   scrollbar-gutter: stable;
@@ -236,7 +230,7 @@ button {
   input,
   select,
   textarea {
-    font-size: 16px; /* iOS zooms into any input under 16px */
+    font-size: 16px; /* iOS Safari zooms into inputs under 16px: https://css-tricks.com/16px-or-larger-text-prevents-ios-form-zoom/ */
   }
 }
 

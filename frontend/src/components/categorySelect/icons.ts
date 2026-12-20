@@ -21,7 +21,6 @@ import {
   type LucideIcon,
 } from 'lucide-react'
 
-/* ── Icon mapping by category name ── */
 export const CATEGORY_ICONS: Record<string, LucideIcon> = {
   'Taxes & Mortgage': Home,
   Utilities: Zap,

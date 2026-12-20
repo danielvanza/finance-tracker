@@ -65,7 +65,7 @@ const row = (
 const budget: BudgetRow[] = [
   row(1, 'Taxes & Mortgage', 'needs', 200000, 185000),
   row(2, 'Transportation', 'needs', 20000, 15200),
-  row(3, 'Insurance', 'needs', 40000, 0), // planned, nothing spent
+  row(3, 'Insurance', 'needs', 40000, 0),
   row(4, 'Clothing', 'wants', 10000, 15500),
   row(5, 'DEGIRO', 'savings', 30000, 30000),
 ]

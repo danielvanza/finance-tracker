@@ -62,7 +62,6 @@ vi.mock('../api', () => ({
     ),
     patchBudget: vi.fn(() => Promise.resolve({})),
   },
-  // The recurring link asks for its own data; nothing repeating yet keeps it hidden.
   BASE: '/api',
   apiFetch: vi.fn(() => Promise.resolve({ status: 'none', items: [] })),
   ApiError: class extends Error {},
@@ -280,7 +279,6 @@ describe('Month while another month loads', () => {
     )
     const { container } = render(wrap(<Month />))
     const heading = await screen.findByRole('heading', { level: 1 })
-    // The figure's full value (its label); the digits on screen may still be counting up.
     const before = heading.querySelector('.amount')!.getAttribute('aria-label')
 
     await user.click(screen.getByRole('button', { name: 'Previous month' }))
@@ -442,7 +440,6 @@ describe('Categories', () => {
     const opening = order()
     expect(opening).toEqual(['Taxes', 'Food', 'Utilities', 'Transportation', 'Insurance'])
 
-    // Transportation is now 68 of 60: furthest through its plan, but it stays put while open.
     const changed = base.map((r) => (r.category_id === 4 ? { ...r, planned_amount_cents: 6000 } : r))
     rerender(wrap(<Categories rows={changed} {...props} />, client))
     expect(order()).toEqual(opening)
@@ -505,7 +502,6 @@ describe('Categories', () => {
       'href',
       '/transactions?category=2&month=1',
     )
-    // A past month has no "this month" to carry over.
     rerender(wrap(<Categories rows={base} {...props} isCurrent={false} />))
     expect(await screen.findByRole('link', { name: 'All payments' })).toHaveAttribute(
       'href',

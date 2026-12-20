@@ -12,7 +12,6 @@ const DESKTOP = '(min-width: 1024px)'
 const EXPLAIN =
   "Ask anything about the household's money, or say what needs sorting out. Every change is shown on a card first, and nothing changes until it is applied."
 const ATTACH = { kind: 'file', accept: '.csv,text/csv', label: 'Attach an ING file' }
-/** Finance's own message kinds (docs/bot.md); the kit draws text, answers, cards and errors. */
 const renderers: Record<string, Renderer> = {
   file: FileSent,
   import: ImportDone,
@@ -36,7 +35,6 @@ export default function Chat() {
   const { pathname } = useLocation()
   const client = useMemo(() => createClient(CHAT_BASE), [])
 
-  // A panel beside the page on a computer, a modal sheet on a phone.
   useEffect(() => {
     const element = dialog.current
     if (!element || !open) return
@@ -85,7 +83,6 @@ export default function Chat() {
       >
         <div className="chat-sheet">
           <span className="chat-grab" aria-hidden="true" />
-          {/* Mounted while closed too, so a reply that finishes meanwhile still updates the app's figures. */}
           <Bubble
             client={client}
             channel="bubble"

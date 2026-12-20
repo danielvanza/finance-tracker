@@ -24,9 +24,9 @@ logger = logging.getLogger(__name__)
 
 PERSONAL_CATEGORY = "To personal accounts"
 MIN_PATTERN = 3
-MIN_ONE_WORD = 4  # a single word shorter than this would match too much as a rule
-PATTERN_WORDS = 3  # of a shop, before its branch number
-NAME_WORDS = 6  # of a name with no number in it
+MIN_ONE_WORD = 4
+PATTERN_WORDS = 3
+NAME_WORDS = 6
 CODE_LENGTH, CODE_DIGITS = 10, 4
 _PAYMENT_SERVICES = {
     "sumup",
@@ -44,7 +44,6 @@ _PAYMENT_SERVICES = {
     "afterpay",
     "riverty",
 }
-# Words around a payment service's name that say nothing about what was bought.
 _SERVICE_FILLER = {
     "aab",
     "ing",
@@ -83,18 +82,16 @@ _SERVICE_FILLER = {
     "nederland",
     "ireland",
 }
-OWN_NAMES = "own_names"  # the setting: the household's own names as the bank shows them, separated by ";"
+OWN_NAMES = "own_names"
 MAX_OPTIONS = 3
 _SPENDING = (CategoryType.needs, CategoryType.wants, CategoryType.savings)
 
 
 def _is_number(word: str) -> bool:
-    """A branch or terminal number such as 1172 or 2.0."""
     return any(ch.isdigit() for ch in word) and not any(ch.isalpha() for ch in word)
 
 
 def _is_code(word: str) -> bool:
-    """A reference a payment service puts in front, such as NLOVX75PG4NENAVJ8Z: long, with many digits."""
     return len(word) >= CODE_LENGTH and sum(ch.isdigit() for ch in word) >= CODE_DIGITS
 
 
@@ -114,9 +111,9 @@ def shop_pattern(description: str) -> str:
     if star:
         head, rest = head.strip(), rest.lstrip("* ")
         if rest and (len(head) <= 3 or head.strip(" _-.") in _PAYMENT_SERVICES):
-            text = rest  # "ccv*cafe rocks enschede": the shop is after the star
+            text = rest
         elif len(head) >= MIN_PATTERN:
-            return head  # "paywave**8852* dublin irl": the name is before it
+            return head
     words: list[str] = []
     numbered = False
     for word in text.split():
@@ -144,9 +141,6 @@ def hides_shop(pattern: str) -> bool:
     service = [w for w in words if any(name in w for name in _PAYMENT_SERVICES)]
     telling = [w for w in words if w not in service and w not in _SERVICE_FILLER and len(w) >= 3]
     return bool(service) and not telling
-
-
-# ---- Shops that are different every time --------------------------------------------------------
 
 
 def ask_shops(db: Session) -> list[str]:
@@ -189,9 +183,6 @@ def waiting(db: Session) -> list[Transaction]:
         .all()
     )
     return [t for t in rows if not t.splits]
-
-
-# ---- What an answer teaches ---------------------------------------------------------------------
 
 
 def rule_text(tx: Transaction) -> str | None:
@@ -268,9 +259,6 @@ def settle_like(db: Session, tx: Transaction) -> list[Transaction]:
     return settled
 
 
-# ---- Money moved to a personal account ----------------------------------------------------------
-
-
 def own_names(db: Session) -> list[str]:
     """The names the household entered in Setup as its own, as the bank shows them."""
     setting = db.get(Setting, OWN_NAMES)
@@ -298,9 +286,6 @@ def sort_personal(db: Session, rows: list[Transaction]) -> int:
             tx.ai_options = []
             moved += 1
     return moved
-
-
-# ---- Sure or doubtful ---------------------------------------------------------------------------
 
 
 def take_guess(tx: Transaction, guess, asked: list[str] = ()) -> None:
@@ -336,7 +321,7 @@ def judge_backlog(db: Session, limit: int = 100) -> dict:
             counts["by_rule"] += 1
         else:
             for_claude.append(tx)
-    db.commit()  # Claude takes its time; what the rules settled is saved first
+    db.commit()
     try:
         guessed = batch_categorise_with_ai(for_claude, db)
     except claude_cli.ClaudeCliError as e:
@@ -350,7 +335,6 @@ def judge_backlog(db: Session, limit: int = 100) -> dict:
             counts["left"] += 1
             counts["no_answer"].append(tx.id)
             continue
-        # A person may have answered for this payment while Claude was thinking: their word stands.
         db.refresh(tx)
         if tx.confirmed or tx.ai_options is not None or tx.splits:
             continue
@@ -362,9 +346,6 @@ def judge_backlog(db: Session, limit: int = 100) -> dict:
     return counts
 
 
-# ---- Questions ----------------------------------------------------------------------------------
-
-
 @dataclass
 class Group:
     """One shop's (or person's) waiting payments in one direction: what a single question is about."""
@@ -372,7 +353,7 @@ class Group:
     pattern: str
     incoming: bool
     rows: list[Transaction] = field(default_factory=list)
-    only: int | None = None  # the one payment it is about, when its name says nothing about the next one
+    only: int | None = None
 
     @property
     def key(self) -> str:
@@ -427,7 +408,7 @@ def options_for(db: Session, group: Group) -> list[dict]:
     order += sorted(votes, key=lambda cid: -votes[cid])
     for tx in group.rows:
         order += [cid for cid in (tx.ai_options or []) if isinstance(cid, int)]
-    if asks(group.rows[0].description, ask_shops(db)):  # what the shop's earlier payments turned out to be
+    if asks(group.rows[0].description, ask_shops(db)):
         earlier = (
             db.query(Transaction)
             .filter(

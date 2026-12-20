@@ -2,14 +2,10 @@ import { describe, expect, it } from 'vitest'
 import { existsSync, readFileSync } from 'node:fs'
 import path from 'node:path'
 
-// Repo root: this file lives at frontend/src/tests/contract.test.ts
 const repoRoot = path.resolve(import.meta.dirname, '..', '..', '..')
 const contractJsonPath = path.join(repoRoot, 'contracts', 'api-contracts.json')
 const backendSeamsPath = path.join(repoRoot, 'backend', 'tests', 'test_contract_seams.py')
 
-// Suppression guard (mirrors backend/tests/test_contract_seams.py): if the
-// contract substrate or the backend seam suite is deleted, this suite refuses
-// to pass silently — the module-level throw fails every test in this file.
 const missing = [contractJsonPath, backendSeamsPath].filter((p) => !existsSync(p))
 if (missing.length > 0) {
   throw new Error(`suppression guard: contract substrate removed (missing: ${missing.join(', ')})`)
@@ -21,9 +17,6 @@ interface ParsedCall {
   path: string
 }
 
-// Strip ${...} interpolations down to {param}; drop the optional-query
-// builder idioms used by getTransactions/getNextReview; cut literal query
-// strings. Result is comparable to contract paths modulo placeholder names.
 function normaliseUrl(template: string): string {
   let url = template.replaceAll('${BASE}', '')
   url = url.replaceAll(/\$\{\s*q\s*\?\s*'\?' \+ q\s*:\s*''\s*\}/g, '')

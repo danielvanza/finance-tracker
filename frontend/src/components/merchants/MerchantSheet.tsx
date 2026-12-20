@@ -14,11 +14,11 @@ import { createMerchantRule } from './api'
 import { buildMerchantModel, coveringRule, DEFAULT_START_DAY, labelForDate, monthName } from './merchantData'
 import { ruleKeyOk } from './merchantKey'
 import '../../styles/merchants.css'
+import { plural } from '../../plural'
 
 const FIRST = 6
 const STEP = 20
 
-const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`
 const money = (tx: Transaction) => `${tx.amount_cents > 0 ? '+' : ''}${formatCents(Math.abs(tx.amount_cents))}`
 
 /** What this shop costs and a single rule for it. Open it through MerchantSheetProvider. */
@@ -45,8 +45,6 @@ export default function MerchantSheet({
   const [saved, setSaved] = useState('')
   const [shown, setShown] = useState(FIRST)
 
-  // Modal for real: the page behind can neither take focus nor scroll, Tab wraps inside the sheet,
-  // and on close everything is put back before focus returns to the row that opened it.
   useEffect(() => {
     const before = document.activeElement as HTMLElement | null
     const sheet = sheetRef.current
@@ -61,7 +59,7 @@ export default function MerchantSheet({
       if (e.key === 'Escape' && !e.defaultPrevented) onClose()
       if (e.key !== 'Tab' || !sheet) return
       const active = document.activeElement
-      if (active !== sheet && !sheet.contains(active)) return // a picker open beside the sheet
+      if (active !== sheet && !sheet.contains(active)) return
       const stops = [
         ...sheet.querySelectorAll<HTMLElement>(
           'a[href], button:not(:disabled), select, input:not(:disabled), [tabindex]:not([tabindex="-1"])',

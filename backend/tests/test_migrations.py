@@ -1,4 +1,4 @@
-"""Alembic migration tests (FIN-E3).
+"""Alembic migration tests.
 
 Drives the same alembic Config/command API that db.run_migrations() uses at
 startup, against scratch sqlite FILE databases under tmp_path — no subprocess,
@@ -44,7 +44,6 @@ def _head_revision(cfg: Config) -> str:
 
 @pytest.fixture
 def scratch_db(tmp_path, monkeypatch) -> Path:
-    """Scratch sqlite file DB; DATABASE_URL points every alembic command at it."""
     db_path = tmp_path / "scratch.db"
     monkeypatch.setenv("DATABASE_URL", f"sqlite:///{db_path}")
     return db_path
@@ -101,7 +100,6 @@ def test_fresh_upgrade_creates_baseline_schema(scratch_db):
     cfg = _alembic_config(scratch_db)
     command.upgrade(cfg, "head")
 
-    # The chat's tables came and went: its history lives in the bot kit's own store since c5e8b2a7d913.
     assert _table_names(scratch_db) == BASELINE_TABLES | {
         "alembic_version",
         "ask_shops",
@@ -117,22 +115,20 @@ def test_fresh_upgrade_creates_baseline_schema(scratch_db):
     }
     assert _version_row(scratch_db) == _head_revision(cfg)
 
-    # R7 columns, exactly as models.py declares them.
     tx = _table_info(scratch_db, "transactions")
-    assert tx["is_refund"][1:4] == ("is_refund", "BOOLEAN", 1)  # NOT NULL
-    assert tx["is_refund"][4] == "'0'"  # server default 0
+    assert tx["is_refund"][1:4] == ("is_refund", "BOOLEAN", 1)
+    assert tx["is_refund"][4] == "'0'"
     assert "standing_adjustment_id" not in tx
-    assert tx["set_aside_id"][3] == 0  # nullable
+    assert tx["set_aside_id"][3] == 0
 
     splits = _table_info(scratch_db, "transaction_splits")
-    assert splits["is_refund"][1:4] == ("is_refund", "BOOLEAN", 0)  # nullable
+    assert splits["is_refund"][1:4] == ("is_refund", "BOOLEAN", 0)
 
     bills = _table_info(scratch_db, "set_asides")
-    assert bills["start_month"][3] == 1  # NOT NULL
-    assert bills["every_months"][1:4] == ("every_months", "INTEGER", 0)  # nullable: once
+    assert bills["start_month"][3] == 1
+    assert bills["every_months"][1:4] == ("every_months", "INTEGER", 0)
     assert "yearly" not in bills
 
-    # FK ondelete semantics.
     tx_fks = _foreign_keys(scratch_db, "transactions")
     assert tx_fks["set_aside_id"][2:3] == ("set_asides",)
     assert tx_fks["set_aside_id"][6] == "SET NULL"
@@ -140,24 +136,21 @@ def test_fresh_upgrade_creates_baseline_schema(scratch_db):
     assert split_fks["transaction_id"][6] == "CASCADE"
     assert split_fks["category_id"][6] == "SET NULL"
 
-    # Budget uniqueness: (category_id, month). UNIQUE constraints surface as
-    # auto-indexes with NULL sql text, so inspect via index_list/index_info.
     con = sqlite3.connect(scratch_db)
     try:
         unique_col_sets = set()
         for idx_row in con.execute("PRAGMA index_list('budgets')").fetchall():
-            if idx_row[2]:  # "unique" flag
+            if idx_row[2]:
                 cols = tuple(r[2] for r in con.execute(f"PRAGMA index_info('{idx_row[1]}')").fetchall())
                 unique_col_sets.add(cols)
         assert ("category_id", "month") in unique_col_sets
     finally:
         con.close()
 
-    # Settings key/value shapes.
     settings = _table_info(scratch_db, "settings")
     assert settings["key"][2].upper().startswith("VARCHAR(100)")
-    assert settings["key"][5] == 1  # primary key
-    assert settings["value"][3] == 1  # NOT NULL
+    assert settings["key"][5] == 1
+    assert settings["value"][3] == 1
 
 
 def test_yearly_set_asides_become_every_twelve_months(scratch_db):
@@ -196,8 +189,6 @@ def test_stamp_makes_existing_schema_upgrade_a_noop(scratch_db):
         TransactionSplit,
     )
 
-    # Legacy path per plan D5: build a DB whose schema already equals baseline
-    # (upgrade a fresh scratch DB), insert rows, then register it with stamp.
     cfg = _alembic_config(scratch_db)
     command.upgrade(cfg, "head")
 
@@ -239,14 +230,12 @@ def test_stamp_makes_existing_schema_upgrade_a_noop(scratch_db):
     command.stamp(cfg, "head")
     assert _version_row(scratch_db) == _head_revision(cfg)
 
-    # First upgrade after stamping: clean no-op, rows intact.
     command.upgrade(cfg, "head")
     assert _row_counts(scratch_db) == before
     assert _version_row(scratch_db) == _head_revision(cfg)
 
-    # ORM round-trip over the surviving legacy rows (like the old tests).
     part = session.query(TransactionSplit).filter_by(id=1).one()
-    assert part.is_refund is None  # NULL = inherit parent
+    assert part.is_refund is None
     assert part.amount == Decimal("-125.00")
     tx = session.get(Transaction, 1)
     assert tx.description == "legacy shop"

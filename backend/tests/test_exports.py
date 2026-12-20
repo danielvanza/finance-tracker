@@ -22,9 +22,6 @@ from seed import run_seed
 NOW = datetime(2026, 11, 21, 10, 0)
 
 
-# ---- The CSV ------------------------------------------------------------------------------------------------------
-
-
 def test_csv_opens_in_a_dutch_spreadsheet():
     content = exports.to_csv(
         ["date", "description", "amount_cents", "share_pct", "note"],
@@ -34,7 +31,7 @@ def test_csv_opens_in_a_dutch_spreadsheet():
             ("2026-11-05", "Refund", 5, 0.25, "-flight"),
         ],
     )
-    assert content.startswith(b"\xef\xbb\xbf")  # UTF-8 with a byte order mark, so Excel reads the accents
+    assert content.startswith(b"\xef\xbb\xbf")
     lines = content.decode("utf-8-sig").split("\r\n")
     assert lines[0] == "date;description;amount_eur;share_pct;note"
     assert lines[1] == '2026-11-03;"Albert Heijn; Utrecht";-12,34;12,5;'
@@ -61,9 +58,6 @@ def test_a_file_name_is_plain_words(given, kept):
     assert exports.clean_filename(given) == kept
 
 
-# ---- Keeping files ------------------------------------------------------------------------------------------------
-
-
 def test_a_new_file_clears_out_ones_older_than_thirty_days(db, monkeypatch):
     monkeypatch.setattr(clock, "now", lambda: NOW)
     db.add_all(
@@ -76,9 +70,6 @@ def test_a_new_file_clears_out_ones_older_than_thirty_days(db, monkeypatch):
     saved = exports.save(db, "Groceries", b"c")
     assert saved.filename == "Groceries.csv" and saved.created_at == NOW
     assert sorted(e.filename for e in db.query(Export).all()) == ["Groceries.csv", "recent.csv"]
-
-
-# ---- The tool -----------------------------------------------------------------------------------------------------
 
 
 class FakeToolContext:
@@ -153,7 +144,7 @@ def test_export_file_keeps_long_text_whole(ledger, db):
         ledger,
     )
     shops = db.get(Export, ledger.attached["export"]["id"]).content.decode("utf-8-sig").split("\r\n")[1]
-    assert len(shops) > queries.MAX_TEXT and shops.endswith("x" * 130)  # run_query would cut it at MAX_TEXT
+    assert len(shops) > queries.MAX_TEXT and shops.endswith("x" * 130)
 
 
 def test_export_file_says_when_it_is_cut_off(ledger, monkeypatch):
@@ -194,9 +185,6 @@ def test_export_file_is_a_tool():
     assert set(tool.input_schema["required"]) == {"doing", "query", "filename"}
 
 
-# ---- The route ----------------------------------------------------------------------------------------------------
-
-
 def test_the_route_serves_the_file_as_a_download(db):
     db.add(Export(id=3, filename="Boodschappen café.csv", content=b"\xef\xbb\xbfdate\r\n", created_at=NOW))
     db.commit()
@@ -211,9 +199,6 @@ def test_the_route_serves_the_file_as_a_download(db):
     assert disposition.startswith('attachment; filename="Boodschappen caf_.csv"')
     assert "filename*=UTF-8''Boodschappen%20caf%C3%A9.csv" in disposition
     assert client.get("/exports/99").status_code == 404
-
-
-# ---- Telegram -----------------------------------------------------------------------------------------------------
 
 
 class FakeTelegram:
@@ -278,7 +263,7 @@ def test_telegram_says_in_one_line_when_the_file_cannot_be_sent(app_status, fail
     telegram = FakeTelegram(fail_document=fail_document)
     ids = front(telegram, lambda _request: httpx.Response(app_status, content=b"x")).show_reply(ANSWER)
     texts = [params["text"] for method, params in telegram.calls if method == "sendMessage"]
-    assert texts == ["Here are this year's groceries.", telegram_bot.FILE_LOST]  # the words go once
+    assert texts == ["Here are this year's groceries.", telegram_bot.FILE_LOST]
     assert telegram.documents == [] and len(ids) == 2
 
 

@@ -16,7 +16,6 @@ chmod 700 "$HOME/.local/share/household-finance"
 git -C "$repo" archive HEAD | tar -x -C "$release"
 
 (cd "$release/backend" && uv venv -q .venv && uv pip install -q -p .venv/bin/python .)
-# The shared bot kit comes from vendor/ (in the archive), for both the backend and the frontend; nothing to build.
 (cd "$release/frontend" && npm ci --silent && FINANCES_BASE=/finances/ npm run build)
 
 healthy() {
@@ -34,7 +33,6 @@ if healthy; then
     systemctl --user restart household-finance-telegram
   fi
   echo "deployed $sha"
-  # Keep the 3 newest releases. The one just built is the newest, so the live one always stays.
   touch "$release"
   ls -1dt "$root/releases"/*/ | tail -n +4 | xargs -r rm -rf
   exit 0

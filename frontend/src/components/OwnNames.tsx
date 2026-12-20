@@ -8,7 +8,6 @@ const FIELDS = 2
 /** Setup > Your own accounts: the household's names as the bank shows them, so money moved to them is recognised. */
 export default function OwnNames() {
   const { data: settings } = useQuery({ queryKey: ['settings'], queryFn: api.getSettings })
-  // The fields start from what is saved, so they wait for it.
   return settings ? <NamesForm saved={settings.own_names ?? ''} /> : null
 }
 

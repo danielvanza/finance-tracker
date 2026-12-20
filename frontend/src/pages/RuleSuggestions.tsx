@@ -40,7 +40,7 @@ export default function RuleSuggestions({ rules, categories }: { rules: Rule[]; 
     try {
       localStorage.setItem(STORE, JSON.stringify([...next]))
     } catch {
-      /* private mode: it comes back next visit */
+      // setItem throws when storage is full or blocked: https://developer.mozilla.org/en-US/docs/Web/API/Storage/setItem#exceptions
     }
   }
   const add = async (s: Suggestion) => {

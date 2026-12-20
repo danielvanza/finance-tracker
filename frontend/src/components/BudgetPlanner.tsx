@@ -16,6 +16,7 @@ import {
   lastMonthFill,
   noteText,
   planRows,
+  plural,
   shiftMonth,
 } from './budget/plan'
 
@@ -49,7 +50,6 @@ export default function BudgetPlanner() {
   const pace = paceQuery.data
   const current = pace?.current_month
   const month = current ? (ahead ? shiftMonth(current, 1) : current) : undefined
-  // The next month's dates come from the same endpoint Month reads any month with.
   const aheadQuery = useQuery({
     queryKey: ['pace', month],
     queryFn: () => api.getPace(month),
@@ -58,10 +58,8 @@ export default function BudgetPlanner() {
   const period = ahead ? aheadQuery.data : pace
   const last = month ? shiftMonth(month, -1) : ''
   const yearBack = month ? shiftMonth(month, -12) : ''
-  // The three months before this one; a month still being imported is not history yet.
   const history = month ? [-1, -2, -3].map((k) => shiftMonth(month, k)) : []
   const finished = new Set(history.filter((m) => !pace?.behind_months.includes(m)))
-  // Planning ahead, last month is the one still running: nothing to compare with yet.
   const lastFinished = !ahead && finished.has(last)
 
   const { data: categories = [] } = useQuery({ queryKey: ['categories'], queryFn: api.getCategories })
@@ -106,7 +104,6 @@ export default function BudgetPlanner() {
     )
   }
 
-  // Moving to the other month keeps the page (and the focus on the choice) while its rows arrive.
   const loaded = budgets.length > 0 && budgets.every((b) => b.data) && Boolean(period) && Boolean(notesQuery.data)
   const [thisBudget = [], ...past] = loaded ? budgets.map((b) => b.data!) : []
   const rows = planRows(thisBudget, categories)
@@ -157,7 +154,6 @@ export default function BudgetPlanner() {
     setSaved('')
   }
   const fill = (mode: Fill, source: Map<number, number>) => {
-    // A fill only moves the fields; nothing is stored until Save plan.
     const next: Record<number, string> = {}
     for (const r of rows) {
       const v = source.get(r.id)
@@ -203,7 +199,6 @@ export default function BudgetPlanner() {
       setError(describeApiError(rejected.reason))
       return
     }
-    // A change carries on into later months until one holds another amount; say how far it went.
     const months = results.reduce(
       (most, r) =>
         Math.max(
@@ -383,9 +378,7 @@ export default function BudgetPlanner() {
                 >
                   <ChevronRight size={15} aria-hidden="true" />
                   <span>{k.label}</span>
-                  <small>
-                    {group.length} {group.length === 1 ? 'category' : 'categories'}
-                  </small>
+                  <small>{plural(group.length, 'category', 'categories')}</small>
                   <span className="num">{formatEuros(kindTotal(k.kind))} planned</span>
                 </button>
               </h3>
@@ -495,11 +488,8 @@ export default function BudgetPlanner() {
             <p className="bud-sum">
               <b>
                 {invalid
-                  ? `${invalidCount} amount${invalidCount === 1 ? '' : 's'} to fix`
-                  : [
-                      dirty && `${changed.length} change${changed.length === 1 ? '' : 's'}`,
-                      notesDirty && `${changedNotes.length} note${changedNotes.length === 1 ? '' : 's'}`,
-                    ]
+                  ? `${plural(invalidCount, 'amount')} to fix`
+                  : [dirty && plural(changed.length, 'change'), notesDirty && plural(changedNotes.length, 'note')]
                       .filter(Boolean)
                       .join(', ')}
               </b>

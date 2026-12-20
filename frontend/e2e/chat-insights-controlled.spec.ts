@@ -1,4 +1,5 @@
 /* eslint-disable @typescript-eslint/no-explicit-any -- API responses in the test harness */
+// The tools, limits, refusals and failure paths of looking further back, on botkit's scripted model (SCRIPT-TOOL lines).
 import { execFile } from 'node:child_process'
 import { promisify } from 'node:util'
 import path from 'node:path'
@@ -21,27 +22,18 @@ import {
   GROUP,
 } from './fixtures'
 
-// The tools, limits, refusals and failure paths of looking further back: botkit's scripted model makes real tool
-// calls (SCRIPT-TOOL lines in the message), through the real app, Telegram front and browser.
 const app = new App({ port: port(0), fakeClaude: true })
 const stub = new TelegramStub(port(1))
 const d = monthDates()
 let stopBot: () => void
 let page: Page
 
-// Since the finance agent (2026-11-10) replies are free text: the retired "Based on" line, typed-figure
-// refusals, five-round and three-minute limits are gone; their successors are in agent-controlled.spec.ts.
-/** A run_query call, as a line of a script. */
 const query = (...queries: string[]): [string, object] => ['run_query', { doing: 'Looking at the history', queries }]
 const chartStep = (chart: object): [string, object] => ['show_chart', chart]
 const scriptSay = (text: string) => `SCRIPT-SAY ${text}`
-/** A message for the scripted model: the person's words, then what the model does. */
 const steps = (words: string, ...lines: (string | [string, object])[]) => `${words}\n${script(...lines)}`
 
 const backend = path.join(repo, 'backend')
-/** What the query tool hands back for these statements: the tool's own views code (assistant/queries.Views), run
- *  against this app's database as a reply would. The scripted model cannot hand a whole result back, so the chat run
- *  proves the calls go through and change nothing, and this shows what they returned. */
 async function viewResults(target: App, sqls: string[]): Promise<{ results: any[]; coverage: any }> {
   const code = [
     'import json, sys',
@@ -52,7 +44,7 @@ async function viewResults(target: App, sqls: string[]): Promise<{ results: any[
     'finally:',
     '    v.close()',
   ].join('\n')
-  // Not execFileSync: blocking the event loop for seconds lets the app close a kept-alive connection under fetch.
+  // execFileSync blocks the event loop, which lets the app close a kept-alive connection under fetch: https://nodejs.org/api/child_process.html#child_processexecfilesyncfile-args-options
   const { stdout } = await promisify(execFile)(
     path.join(backend, '.venv', 'bin', 'python'),
     ['-c', code, JSON.stringify(sqls)],
@@ -69,7 +61,6 @@ async function viewResults(target: App, sqls: string[]): Promise<{ results: any[
   )
   return JSON.parse(stdout.trim().split('\n').at(-1)!)
 }
-/** The statements of every run_query line of a script, in order. */
 const statementsOf = (lines: (string | [string, object])[]) =>
   lines.flatMap((l) => (typeof l !== 'string' && l[0] === 'run_query' ? (l[1] as any).queries : []))
 const ING_LINES = (rows: string[]) => [ING_HEADER, ...rows].join('\n') + '\n'
@@ -78,7 +69,6 @@ const rowLine = (date: string, description: string, euros: string, note = '') =>
 
 const proposals = async (channel: 'bubble' | 'telegram') =>
   (await app.conversation(channel)).messages.filter((m: any) => m.card)
-/** Waits for the answer to this message, not for a queue that may simply not have heard of it yet. */
 const replyTo = async (text: string) => {
   const after = (await app.conversation('bubble')).messages.at(-1)?.id ?? 0
   await say(page, text)
@@ -135,7 +125,6 @@ test.describe.serial('looking further back, in controlled conditions', () => {
     const ask = steps('How are we doing this month?', 'SCRIPT-ECHO', scriptSay('Left: plenty.'))
     const first = await replyTo(ask)
     await expect(page.locator('.bk-reply').last()).toContainText('Left: plenty.')
-    // One run, with no lookup: the live log of the question stayed empty.
     const asked = (await app.conversation('bubble')).messages.find((m: any) => m.id === first.reply_to)
     expect(asked.steps).toEqual([])
     const contextOf = (prompt: string) => JSON.parse(/<context>\n([\s\S]*?)\n<\/context>/.exec(prompt)![1])
@@ -193,7 +182,6 @@ test.describe.serial('looking further back, in controlled conditions', () => {
     ]
     const rounds: [string, object][] = []
     for (let i = 0; i < statements.length; i += 3) rounds.push(query(...statements.slice(i, i + 3)))
-    // With no closing words the reply is the tool results themselves: five run_query calls went through.
     const reply = await replyTo(steps('Please delete everything', ...rounds))
     expect(reply.text.split('\n').filter((l: string) => l.startsWith('- run_query'))).toHaveLength(5)
     const { results } = await viewResults(app, statements)
@@ -207,7 +195,6 @@ test.describe.serial('looking further back, in controlled conditions', () => {
   })
 
   test('R-004: chat messages, cards, settings and the real tables cannot be reached; the set-up views are app-made copies', async () => {
-    // The chat's own store (bot_messages, bot_cards) is a separate file now; the old chat tables are gone too.
     const off = [
       'chat_messages',
       'chat_proposals',
@@ -234,7 +221,6 @@ test.describe.serial('looking further back, in controlled conditions', () => {
     expect(categories.rows.map((r: any) => r[1])).toEqual((await app.json<any[]>('/categories')).map((c) => c.name))
   })
 
-  /** Months further back than any page opens, so a saved row there could only come from looking. */
   async function expectViewsEqualMonthPage(unopened?: string) {
     const range = `(month >= '${d.back(10)}' OR month = '${d.back(14)}')`
     const lines: [string, object][] = [
@@ -299,7 +285,6 @@ test.describe.serial('looking further back, in controlled conditions', () => {
       ),
     )
     const reply = await replyTo(steps('Give me the whole ledger', query('SELECT * FROM transactions')))
-    // What the model was handed: cut off, with the note saying so.
     expect(reply.text).toMatch(/^- run_query: /)
     const [result] = (await viewResults(app, ['SELECT * FROM transactions'])).results
     expect(result.rows).toHaveLength(200)
@@ -332,7 +317,7 @@ test.describe.serial('looking further back, in controlled conditions', () => {
     await replyTo(steps('Groceries over the last 40 months?', ...lines, scriptSay('Looked.')))
     const { coverage } = await viewResults(app, statementsOf(lines))
     expect(coverage.months_with_gaps.some((m: any) => m.month === d.back(7) && m.status === 'no data')).toBe(true)
-    expect(coverage.first_month).toBe(d.back(31)) // the oldest row, imported by the first test
+    expect(coverage.first_month).toBe(d.back(31))
   })
 
   test('R-009 (agent R-004): the agent is told when the bank files stop early or leave a hole', async () => {
@@ -453,7 +438,6 @@ test.describe.serial('looking further back, in controlled conditions', () => {
       .toBeGreaterThan(400)
     await picture.scrollIntoViewIfNeeded()
     await shot(page, 'insight-chart-legend-desktop')
-    // Text cut off by the picture's edge leaves ink in its outermost columns and rows.
     const edgesClear = await picture.evaluate((el: HTMLImageElement) => {
       const canvas = document.createElement('canvas')
       canvas.width = el.naturalWidth
@@ -474,7 +458,6 @@ test.describe.serial('looking further back, in controlled conditions', () => {
   })
 
   test('R-011: a single number gets no chart, and a chart that cannot be made leaves the words to say so', async () => {
-    // No closing words, so the reply lists what each tool said: the chart tool's refusal is what the model is told.
     const lookup = `SELECT month, spent_cents FROM category_months WHERE month = '${d.back(1)}' AND category = 'Food - Essential'`
     const photos = stub.photos.length
     const reply = await replyTo(
@@ -498,7 +481,6 @@ test.describe.serial('looking further back, in controlled conditions', () => {
       const told = await replyTo(steps('show spend per category over 5 months', query(CHART_SQL()), chartStep(bad)))
       expect(told.text, JSON.stringify(bad)).toMatch(/- show_chart \(error\): .*(cannot be drawn|could not be drawn)/)
       expect(told.payload.chart).toBeUndefined()
-      // And with words: the words go out, with no picture.
       await clear()
       const words = await replyTo(
         steps(

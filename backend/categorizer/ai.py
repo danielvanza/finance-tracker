@@ -14,7 +14,7 @@ from importers.ing import written
 from models import Category
 
 AI_MODEL = "claude-haiku-4-5-20251001"
-BATCH_SIZE = 50  # Max transactions per AI call
+BATCH_SIZE = 50
 AI_TIMEOUT_SECONDS = 30
 AI_MAX_RETRIES = 2
 AI_TIME_BUDGET_SECONDS = int(os.getenv("AI_TIME_BUDGET_SECONDS", "60"))
@@ -25,14 +25,9 @@ logger = logging.getLogger(__name__)
 
 
 def _strip_markdown_fences(text: str) -> str:
-    """Strip markdown code fences (```json ... ``` or ``` ... ```) from LLM output."""
     stripped = re.sub(r"^```(?:json)?\s*\n?", "", text.strip())
     stripped = re.sub(r"\n?```\s*$", "", stripped)
     return stripped.strip()
-
-
-def _type(category: Category) -> str:
-    return category.type.value if hasattr(category.type, "value") else str(category.type)
 
 
 @dataclass
@@ -93,7 +88,6 @@ _INCOMING = (
 
 
 def _completer():
-    """A function (prompt -> text) for whichever Claude access is set up: the CLI's login or the API."""
     if claude_cli.enabled():
         return lambda prompt: claude_cli.complete(
             SYSTEM_PROMPT, prompt, runtime_settings.sort_model(), CLI_TIMEOUT_SECONDS
@@ -128,9 +122,9 @@ def batch_categorise_with_ai(transactions: list, db: Session, cli_only: bool = F
 
     all_categories = db.query(Category).all()
     cat_by_name = {c.name: c for c in all_categories}
-    spending = [c for c in all_categories if _type(c) in ("needs", "wants", "savings")]
-    incoming_fits = [c for c in all_categories if _type(c) in ("income", "savings", "exclude")]
-    outgoing_fits = [c for c in all_categories if _type(c) in ("needs", "wants", "savings", "exclude")]
+    spending = [c for c in all_categories if c.type in ("needs", "wants", "savings")]
+    incoming_fits = [c for c in all_categories if c.type in ("income", "savings", "exclude")]
+    outgoing_fits = [c for c in all_categories if c.type in ("needs", "wants", "savings", "exclude")]
 
     try:
         complete = _completer()
@@ -147,7 +141,6 @@ def batch_categorise_with_ai(transactions: list, db: Session, cli_only: bool = F
     for group, fits, template in ((incoming, incoming_fits, _INCOMING), (outgoing, outgoing_fits, _OUTGOING)):
         if not group or not fits:
             continue
-        # An option for money coming in may also be a spending category: that reads as a refund of it.
         may_offer = {c.id for c in fits} | ({c.id for c in spending} if template is _INCOMING else set())
         for batch_start in range(0, len(group), BATCH_SIZE):
             if time.monotonic() >= deadline:

@@ -4,7 +4,6 @@ import { waitingFor } from './merchantData'
 import { ruleKeyOk } from './merchantKey'
 
 export interface RuleResult {
-  /** Purchases waiting for review that now carry the category and are confirmed. */
   settled: number
   failed: number
 }

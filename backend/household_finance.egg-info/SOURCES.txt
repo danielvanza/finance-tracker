@@ -40,6 +40,7 @@ tests/test_split_part_refunds.py
 tests/test_split_refunds.py
 tests/test_splits.py
 tests/test_telegram_layout.py
+tests/test_tour.py
 tests/test_transactions.py
 tests/test_undo_cards.py
 tests/test_web_lookup.py

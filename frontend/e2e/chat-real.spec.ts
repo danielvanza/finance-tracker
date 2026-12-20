@@ -1,4 +1,5 @@
 /* eslint-disable @typescript-eslint/no-explicit-any -- API responses in the test harness */
+// The chat through the real Claude login in its sandbox, on synthetic data only.
 import { execSync } from 'node:child_process'
 import { readFileSync } from 'node:fs'
 import path from 'node:path'
@@ -21,7 +22,6 @@ import {
   thread,
 } from './fixtures'
 
-// Everything here goes through the real Claude login in its sandbox, on synthetic data only.
 const app = new App({ port: port(0) })
 const stub = new TelegramStub(port(1))
 const d = monthDates()
@@ -53,10 +53,8 @@ const defineChangeTest = (name: string, message: string, check: () => Promise<vo
     await expect(await decide(page, card, 'Apply')).toContainText('Done.')
     await check()
   })
-/** The newest answer in the bubble's thread. */
 const lastReply = (bubble: Page) => bubble.locator('.bk-thread .bk-reply').last()
 
-/** Waits until the bot has really shown the newest card in the group, so a typed yes or no can mean it. */
 async function cardShown() {
   await expect
     .poll(
@@ -100,7 +98,6 @@ test.describe.serial('chat with the real Claude', () => {
     const rule = txs.filter((t) => t.categorised_by === 'rule')
     expect(rule.every((t) => t.confirmed)).toBe(true)
     expect(rule.map((t) => t.description).sort()).toEqual(['Albert Heijn 1234', 'Salaris Voorbeeld BV', SHOP])
-    // Claude's guesses: the ones it was sure of count at once, the rest wait (just-works-for-two R-011).
     const guesses = txs.filter((t) => t.categorised_by === 'ai')
     expect(guesses.length).toBeGreaterThanOrEqual(4)
     const counted = txs.filter((t) => t.confirmed).length
@@ -132,13 +129,11 @@ test.describe.serial('chat with the real Claude', () => {
     const reply = lastReply(page)
     await expect(page.getByTestId('bk-pending')).toHaveCount(0)
     await expect(reply).not.toContainText('Thinking')
-    // The headline figure is what is free to spend until payday (just-works-for-two R-017).
     const left = pace.free ? pace.free.free_cents : pace.spendable_plan_cents - pace.spendable_actual_cents
     const euros = Math.floor(Math.abs(left) / 100)
       .toString()
       .replaceAll(/\B(?=(\d{3})+$)/g, '.')
     await expect(reply).toContainText(euros)
-    // The fixed layout is retired (finance agent R-002); the figures still equal the Month page's (agent R-004).
     const text = await reply.evaluate((el) => (el as HTMLElement).innerText)
     const money = (cents: number) =>
       `€${Math.floor(Math.abs(cents) / 100)
@@ -202,7 +197,6 @@ test.describe.serial('chat with the real Claude', () => {
     expect((await app.json('/dashboard/pace')).actual_cents.wants).toBe(spentBefore - 4000)
     const refund = (await app.transactions()).find((t) => t.amount_cents === 4000)
     expect(refund).toMatchObject({ is_refund: true, category_name: 'Clothing', confirmed: true })
-    // The page beside the chat moved without a reload.
     await expect.poll(() => pagePace.textContent()).not.toBe(wantsBefore)
     await shot(page, 'refund-applied-desktop')
   })
@@ -363,7 +357,6 @@ test.describe.serial('chat with the real Claude', () => {
       is_refund: true,
       confirmed: true,
     })
-    // Merged into one row of 60: the copy was already counted, so the total does not move.
     expect((await app.budgetRow(d.label, 'Clothing')).actual_amount_cents).toBe(before.actual_amount_cents)
   })
 
@@ -381,7 +374,6 @@ test.describe.serial('chat with the real Claude', () => {
     expect(all.some((t) => t.description === 'Bank Twin Row')).toBe(true)
   })
 
-  // "One card for all the guesses" is replaced by finance-agent R-006 and R-008: the agent picks the groups.
   test('R-014 (agent R-006 R-008): review only on request, shows which, and Apply confirms what the card shows', async () => {
     const waiting = (await app.transactions()).filter((t) => t.categorised_by === 'ai' && !t.confirmed)
     expect(waiting.length).toBeGreaterThan(0)
@@ -412,7 +404,6 @@ test.describe.serial('chat with the real Claude', () => {
     expect(telegram.text).toContain('€222,00')
     await expect(bubble).toContainText('€222,00')
 
-    // Applied on Telegram: it shows in the app and the bubble's next answer reflects it.
     await decide(page, bubble, 'Not this', 'rejected')
     stub.tap(DANIEL, telegram, stub.button(telegram, 'Apply'))
     await expect.poll(() => telegram.text, { timeout: 20_000 }).toContain('Applied.')
@@ -430,7 +421,6 @@ test.describe.serial('chat with the real Claude', () => {
     expect(stub.button(proposal, 'Apply')).toBeTruthy()
     expect(stub.button(proposal, 'Not this')).toBeTruthy()
     const before = await app.transactions()
-    // A typed "no" is also an answer.
     const after = stub.sent.length
     await cardShown()
     stub.text(DANIEL, 'no')
@@ -450,7 +440,6 @@ test.describe.serial('chat with the real Claude', () => {
       (await app.transactions()).some((t) => t.description.toLowerCase().includes('kiosk') && t.amount_cents === -1111),
     ).toBe(true)
 
-    // Only its own bot was used, and nothing from it reached the coaching logs.
     expect(stub.calls.length).toBeGreaterThan(0)
     const source = readFileSync(path.join(repo, 'backend', 'telegram_bot.py'), 'utf8')
     expect(source).not.toMatch(/hermes|openai|codex/i)

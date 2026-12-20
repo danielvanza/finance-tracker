@@ -65,9 +65,7 @@ export default function Rules() {
         let detail: string | null = null
         try {
           detail = (await res.json()).detail ?? null
-        } catch {
-          /* non-JSON body */
-        }
+        } catch {}
         throw new ApiError(res.status, detail ?? (res.statusText || `Request failed (${res.status})`), detail)
       }
     } catch (err) {

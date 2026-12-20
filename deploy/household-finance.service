@@ -1,5 +1,5 @@
-# systemd user unit, on loopback only: the app has no sign-in of its own, the life dashboard's
-# /finances route signs people in. Install: systemctl --user link <this file>, enable --now.
+# systemd user unit for the app and its built UI. Install: systemctl --user link <this file>, enable --now.
+# safety: loopback only; the app has no sign-in of its own, the life dashboard's /finances route signs people in (docs/adr/0001-safety-rules.md, rule 1).
 [Unit]
 Description=Household Finance (127.0.0.1:18600, behind the life dashboard's sign-in at /finances)
 After=network.target

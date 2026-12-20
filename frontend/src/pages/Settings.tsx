@@ -17,7 +17,6 @@ export default function Settings() {
     queryFn: api.getSettings,
   })
 
-  // What was typed, else what is stored.
   const [typed, setStartDay] = useState<string | null>(null)
   const startDay = typed ?? settings?.financial_month_start_day ?? ''
   const [saved, setSaved] = useState(false)
@@ -47,7 +46,6 @@ export default function Settings() {
     mutation.mutate(startDay)
   }
 
-  // Compute example period for current month
   const now = new Date()
   const dayNum = parseInt(startDay, 10)
   let exampleText = ''

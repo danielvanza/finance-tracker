@@ -17,12 +17,11 @@ from models import AddedBill, BillChange, Category, Transaction
 from routers import recurring as recurring_router
 from seed import run_seed
 
-TODAY = date(2026, 11, 9)  # financial month 2026-11: 24 Oct - 23 Nov
+TODAY = date(2026, 11, 9)
 
 
 @pytest.fixture
 def ctx(tmp_path, monkeypatch):
-    """A file database the chat's own sessions (preview, apply, lookups) reach too, on TODAY."""
     engine = create_engine(f"sqlite:///{tmp_path / 'finance.db'}", connect_args={"check_same_thread": False})
     Base.metadata.create_all(engine)
     session_factory = sessionmaker(bind=engine, autoflush=False)
@@ -34,7 +33,7 @@ def ctx(tmp_path, monkeypatch):
     app = FastAPI()
     app.include_router(recurring_router.router)
     app.dependency_overrides[get_db] = lambda: db
-    _add(db, TODAY - timedelta(days=1), -3, "Bakker", "Food - Essential")  # bank files reach yesterday
+    _add(db, TODAY - timedelta(days=1), -3, "Bakker", "Food - Essential")
     yield db, TestClient(app)
     db.close()
     engine.dispose()
@@ -77,9 +76,6 @@ def _gym(client, **kw):
     return response.json()["key"]
 
 
-# ---- The scan ------------------------------------------------------------------------------------
-
-
 def test_an_added_bill_is_due_until_its_payment_comes(ctx):
     db, client = ctx
     key = _gym(client)
@@ -89,7 +85,7 @@ def test_an_added_bill_is_due_until_its_payment_comes(ctx):
     assert gym["added"] is True and gym["cadence"] == "monthly" and gym["last_date"] is None
     assert body["due_cents"] == 4000
 
-    _add(db, date(2026, 11, 8), -40, "SEPA Sportschool Fit BV")  # a week early still settles it
+    _add(db, date(2026, 11, 8), -40, "SEPA Sportschool Fit BV")
     body, items = _items(client)
     assert items[key]["state"] == "paid" and items[key]["last_date"] == "2026-11-08"
     assert body["due_cents"] == 0
@@ -98,7 +94,7 @@ def test_an_added_bill_is_due_until_its_payment_comes(ctx):
 def test_a_payment_far_from_the_date_or_waiting_for_an_answer_does_not_settle_it(ctx):
     db, client = ctx
     key = _gym(client)
-    _add(db, date(2026, 10, 25), -40, "Sportschool")  # 21 days before
+    _add(db, date(2026, 10, 25), -40, "Sportschool")
     _add(db, date(2026, 11, 8), -40, "Sportschool extra", confirmed=False)
     assert _items(client)[1][key]["state"] == "due"
 
@@ -114,7 +110,7 @@ def test_without_a_first_month_a_day_already_past_is_not_counted(ctx):
 
 def test_a_quarterly_added_bill_counts_only_in_the_months_it_is_due(ctx):
     _db, client = ctx
-    key = _gym(client, every_months=3, starts="2026-08")  # Aug, Nov, Feb...
+    key = _gym(client, every_months=3, starts="2026-08")
     assert _items(client)[1][key]["state"] == "due"
     december = client.get("/recurring", params={"month": "2026-12"}).json()
     item = next(i for i in december["items"] if i["key"] == key)
@@ -265,9 +261,6 @@ def test_an_added_bill_is_changed_and_deleted(ctx):
     assert db.query(AddedBill).count() == 0
 
 
-# ---- Free to spend: the Month page and the chat agree ---------------------------------------------
-
-
 def test_the_month_overview_counts_an_added_bill_until_its_payment(ctx):
     db, client = ctx
     before = queries.month_overview()["fixed_bills_still_to_come_cents"]
@@ -289,9 +282,6 @@ def test_the_month_overview_uses_a_new_amount(ctx):
     before = queries.month_overview()["fixed_bills_still_to_come_cents"]
     client.patch("/recurring/bills/ziggo internet", json={"amount_cents": 6000})
     assert queries.month_overview()["fixed_bills_still_to_come_cents"] == before + 1500
-
-
-# ---- The chat's cards ----------------------------------------------------------------------------
 
 
 def _apply(name, args):

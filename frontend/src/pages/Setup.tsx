@@ -27,7 +27,6 @@ export default function Setup() {
   const navigate = useNavigate()
   const first = useRef(true)
 
-  // A section that is still loading renders nothing, so the ids follow the children as they appear.
   useLayoutEffect(() => {
     const el = grid.current
     if (!el) return
@@ -41,8 +40,6 @@ export default function Setup() {
     return () => watch.disconnect()
   }, [])
 
-  // Arriving on /setup#id, or tapping a chip, scrolls to the section. The sections above it fill in
-  // as their data arrives, so a jump on arrival is kept in place until the person scrolls themselves.
   useEffect(() => {
     const arriving = first.current
     first.current = false

@@ -1,4 +1,6 @@
 /* eslint-disable @typescript-eslint/no-explicit-any -- API responses in the test harness */
+// Failure, access and busy states of both chats, on botkit's scripted model, with a stand-in sorter (app.fake) and a
+// stand-in Telegram behind the real Telegram front.
 import { readFileSync, writeFileSync } from 'node:fs'
 import http from 'node:http'
 import path from 'node:path'
@@ -22,16 +24,12 @@ import {
   pendingCard,
 } from './fixtures'
 
-// Failure, access and busy states. The chat runs on bot-kit (docs/bot.md): both chats answer on botkit's scripted
-// model (each message carries its own SCRIPT-* lines), the import sorter is a stand-in for the claude CLI in botkit's
-// sandbox (app.fake), and the Telegram group is the real front (botkit.telegram) against a stand-in for Telegram.
 const app = new App({ port: port(0), fakeClaude: true })
 const stub = new TelegramStub(port(1))
 const d = monthDates()
 let stopBot: () => void
 let page: Page
 
-/** What a person types to get a card for this change (the script runner makes it with make_change). */
 const propose = (kind: string, summary: string, args: object, says = 'Here it is.') =>
   script(['make_change', { kind, summary, args }], `SCRIPT-SAY ${says}`)
 const addProposal =
@@ -52,12 +50,9 @@ const imported = () => page.locator('.hf-import')
 
 const clearChats = () => app.newChats()
 
-/** A card still waiting for an answer: the message with the Apply button. */
 const isCard = (m: any) =>
   (m.reply_markup?.inline_keyboard ?? []).flat().some((b: any) => b.text === 'Apply' || b.text === 'Merge')
 
-/** Waits until the front has really shown the newest card in the group (its delivery ids are stored), so a typed yes
- *  can mean it. */
 async function cardShown() {
   await expect
     .poll(
@@ -70,20 +65,17 @@ async function cardShown() {
     .toBeGreaterThan(0)
 }
 
-/** The newest card in the bubble's conversation, once its reply has landed. */
 async function bubbleCard() {
   await app.settled('bubble')
   return (await app.conversation('bubble')).messages.findLast((m: any) => m.card)?.card
 }
 
-/** Sends a file the way the bubble's attach button does. */
 const attach = (name: string, content: string | Buffer) =>
   page.getByTestId('bk-attach-input').setInputFiles({ name, mimeType: 'text/csv', buffer: Buffer.from(content) })
 
 test.describe.serial('chat in controlled conditions', () => {
   test.beforeAll(async ({ browser }) => {
     await app.start()
-    // Both chats answer on botkit's scripted model; New chat keeps the choice.
     await app.useRunner('script', 'script', 'bubble')
     await app.useRunner('script', 'script', 'telegram')
     await stub.start()
@@ -164,7 +156,6 @@ test.describe.serial('chat in controlled conditions', () => {
     })
   }
 
-  /** Drops files on the chat panel, as a browser does when files are dragged onto it. */
   const drop = (files: [string, string][], over = true) =>
     page.locator('dialog.chat-dialog .bk-panel-inner').evaluate(
       (panel, [list, withOver]) => {
@@ -215,7 +206,6 @@ test.describe.serial('chat in controlled conditions', () => {
     await page.getByLabel('Message').fill('')
   })
 
-  /** A reply that takes a while is being worked on when New chat is pressed in the panel. */
   async function clearWhileThinking(oldAnswer: string) {
     await clearChats()
     await page.reload()
@@ -238,7 +228,7 @@ test.describe.serial('chat in controlled conditions', () => {
     const after = answer('Answer to the new question.')
     await say(page, after)
     await expect(page.locator('.bk-reply', { hasText: 'Answer to the new question.' })).toBeVisible()
-    await new Promise((resolve) => setTimeout(resolve, 4500)) // past the moment the old answer would have come
+    await new Promise((resolve) => setTimeout(resolve, 4500))
     await expect(page.locator('.bk-thread')).not.toContainText('Answer to the cleared question.')
     await app.settled('bubble')
     const { messages } = await app.conversation('bubble')
@@ -306,7 +296,6 @@ test.describe.serial('chat in controlled conditions', () => {
   })
 
   test('R-015: a logged-out or exhausted Claude is said plainly in both chats and imports nothing', async () => {
-    // The chat's runner failing (botkit's reasons, named for the runner) and the sorter failing during an import.
     const csv = ingCsv([ingRow(d.inMonth(2), 'Sample Needs Claude', -900)])
     for (const [kind, mode, phrase] of [
       ['logged_out', 'logged_out', 'logged out'],
@@ -333,8 +322,6 @@ test.describe.serial('chat in controlled conditions', () => {
     await clearChats()
     const ing = (await app.transactions()).find((t) => t.source === 'ing')
     const before = await rowCount()
-    // The app's reason goes back to the agent (finance-agent R-007); with no words of its own, the script's reply
-    // is what its tools answered.
     await say(
       page,
       script([
@@ -362,8 +349,6 @@ test.describe.serial('chat in controlled conditions', () => {
     expect(await app.transactions()).toEqual(before)
     expect((await app.json<any[]>('/rules')).length).toBeGreaterThan(0)
 
-    // The claude CLI runs in botkit's sandbox (the chat's "Claude Code" runner and the sorter alike): no built-in
-    // tools, no slash commands, no outside MCP servers, an empty /home without the real login, no API keys.
     const fake = path.join(path.dirname(app.home), 'fake-claude')
     const original = readFileSync(fake, 'utf8')
     writeFileSync(
@@ -399,7 +384,6 @@ test.describe.serial('chat in controlled conditions', () => {
 
   test('R-016 R-017: both chats send Claude exactly the same thing', async () => {
     await clearChats()
-    // SCRIPT-ECHO answers with the whole prompt the model was given.
     await say(page, 'SCRIPT-ECHO')
     await app.settled('bubble')
     const bubble = (await app.conversation('bubble')).messages.at(-1).text
@@ -442,7 +426,6 @@ test.describe.serial('chat in controlled conditions', () => {
     await expect.poll(async () => (await bubbleCard())?.summary, { timeout: 20_000 }).toBe('Move the start.')
     expect((await bubbleCard()).data.effect.length).toBeGreaterThan(0)
 
-    // A start-day change that relabels the current month: the card must equal what the app then shows.
     const setStart = (value: string) =>
       app.json('/settings/financial_month_start_day', {
         method: 'PATCH',
@@ -494,7 +477,6 @@ test.describe.serial('chat in controlled conditions', () => {
   })
 
   test('R-029 R-025: a message sent while another reply is being worked on waits visibly, then answers', async () => {
-    // One reply is worked on at a time, across both chats: a message behind it waits, and says so.
     await clearChats()
     await say(page, script('SCRIPT-SLOW 6', answer('First answered.')))
     await expect
@@ -538,7 +520,6 @@ test.describe.serial('chat in controlled conditions', () => {
 
     await app.stop()
 
-    // The bubble keeps the card waiting and says the app could not be reached, so the person can press again.
     await card.getByRole('button', { name: 'Apply' }).click()
     await expect(card.locator('.bk-failed')).toContainText("can't be reached")
     await expect(card.locator('.bk-failed')).not.toContainText('nothing changed')
@@ -587,7 +568,6 @@ test.describe.serial('chat in controlled conditions', () => {
     expect(await rowCount()).toBe(before)
     expect((await app.transactions()).some((t) => t.description === 'Sample Declined Row')).toBe(false)
 
-    // The No arrived but the answer got lost: the screen follows what really happened.
     await say(page, await addProposal('Sample Lost Decline')())
     const lost = pendingCard(page, 'Sample Lost Decline')
     await expect(lost).toBeVisible()
@@ -685,8 +665,6 @@ test.describe.serial('chat in controlled conditions', () => {
     await stub.reply_after(next, (m) => m.text === 'Back to normal.')
   })
 
-  /** What a tap on a choice sends (choice_text), with the model's next steps after it: the script runner stands in
-   *  for the model that would read the choice and carry on. */
   const chose = (tx: any, ...lines: (string | [string, object])[]) =>
     [`That one: ${tx.description}, (id ${tx.id})`, script(...lines)].join('\n')
 
@@ -720,12 +698,10 @@ test.describe.serial('chat in controlled conditions', () => {
     expect(app.botValue("SELECT COUNT(*) FROM bot_cards WHERE summary = 'Add the hand refund.'")).toEqual([[0]])
     expect(await rowCount()).toBe(before)
 
-    // Once a purchase is chosen, the card can be made.
     await say(page, chose(twins[1], handRefund(twins[1]), answer('Here is the card.')))
     await expect(pendingCard(page, 'Add the hand refund.')).toBeVisible()
     expect(await rowCount()).toBe(before)
 
-    // A tap on a choice is saved as the person's words, naming the payment and its id.
     await say(page, script(['show_choices', { ids: twins.map((t) => t.id) }], answer('Which one?')))
     await app.settled('bubble')
     const choice = page.locator('.bk-reply', { hasText: 'Which one?' }).last().locator('.bk-option').first()
@@ -806,8 +782,6 @@ test.describe.serial('chat in controlled conditions', () => {
     await makeStale()
     stub.text(DANIEL, 'yes')
     await expect.poll(() => telegramCard!.text, { timeout: 15_000 }).toContain('nothing was applied')
-    // A second yes cannot say which version it meant, so it goes to the model as words (here: the script, which
-    // runs nothing) and the card stays open.
     const count = stub.sent.length
     stub.text(DANIEL, 'yes')
     await stub.reply_after(count, (m) => m.text === 'The script ran no tools.')
@@ -926,15 +900,12 @@ test.describe.serial('chat in controlled conditions', () => {
       answer('Which one?'),
     ]
     const optionsBefore = await page.locator('.bk-options').count()
-    // Neither side has been said: the card is refused and the refunds are offered.
     await say(page, script(book, ...ask(1)))
     await expect(page.locator('.bk-options')).toHaveCount(optionsBefore + 1)
     await expect(page.locator('.bk-options').last().getByRole('button')).toHaveCount(2)
-    // The refund is chosen; the purchase still is not, so the card is refused again and the purchases are offered.
     await say(page, chose(refund, book, ...ask(-1)))
     await expect(page.locator('.bk-options')).toHaveCount(optionsBefore + 2)
     await expect(pendingCard(page, 'Book the twin.')).toHaveCount(0)
-    // Both chosen: the card is made.
     await say(page, chose(purchase, book, answer('Here it is.')))
     await expect(pendingCard(page, 'Book the twin.')).toBeVisible()
   })
@@ -1030,7 +1001,6 @@ test.describe.serial('chat in controlled conditions', () => {
     await app.settled('telegram')
     expect(await rowCount()).toBe(before)
 
-    // In the bubble too: a yes from a screen that has not got the card yet does nothing.
     await app.post('/chat/new', { channel: 'bubble' })
     await app.post('/chat/messages', { channel: 'bubble', text: await addProposal('Sample Unseen Bubble')() })
     await app.settled('bubble')
@@ -1072,7 +1042,6 @@ test.describe.serial('chat in controlled conditions', () => {
   })
 
   test('R-023: a card with a very long row is still one Telegram message, before and after Apply', async () => {
-    // A card no longer spills over several messages (just-works-for-two R-003): its lines are cut to fit.
     await clearChats()
     const count = stub.sent.length
     stub.text(
@@ -1085,7 +1054,6 @@ test.describe.serial('chat in controlled conditions', () => {
       }),
     )
     const card = await stub.reply_after(count, isCard)
-    // Questions about earlier imports may arrive in between; they are not part of this card.
     const isQuestion = (m: any) =>
       (m.reply_markup?.inline_keyboard ?? []).flat().some((b: any) => b.text === 'Something else') ||
       / sorted| Sorted/.test(m.text)

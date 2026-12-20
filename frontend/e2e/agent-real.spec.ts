@@ -1,4 +1,6 @@
 /* eslint-disable @typescript-eslint/no-explicit-any -- API responses in the test harness */
+// The finance agent on the real Claude login, in its sandbox, on synthetic data only: talking, remembering, looking things
+// up, cards, reviewing, stopping.
 import { test, expect, type Page } from '@playwright/test'
 import {
   App,
@@ -18,8 +20,6 @@ import {
   thread,
 } from './fixtures'
 
-// The finance agent with the real Claude, in its sandbox, on synthetic data only. These check what rests on
-// Claude's own judgement: talking, remembering, looking things up, honesty, cards, reviewing, stopping.
 const app = new App({ port: port(0) })
 const stub = new TelegramStub(port(1))
 const d = monthDates()
@@ -28,14 +28,11 @@ let page: Page
 
 type Channel = 'bubble' | 'telegram'
 const messages = async (channel: Channel) => (await app.conversation(channel)).messages
-/** Payments waiting for an answer (counted nowhere until someone confirms them). */
 const waiting = () =>
   Promise.resolve((app.value('SELECT COUNT(*) FROM transactions WHERE confirmed = 0') as number[][])[0][0])
-/** What a card changes, row by row (the app's preview, under the card's data). */
 const changesOf = (card: any): any[] => card.data?.changes ?? []
 const money = /€\s?\d/
 
-/** Asks through the API (or Telegram) and waits for the whole reply: every card and the words after them. */
 async function ask(channel: Channel, text: string) {
   const after = (await messages(channel)).at(-1)?.id ?? 0
   if (channel === 'telegram') stub.text(DANIEL, text)
@@ -59,7 +56,6 @@ async function ask(channel: Channel, text: string) {
       .poll(async () => (await app.json('/chat/outbox?channel=telegram')).replies.length, { timeout: 30_000 })
       .toBe(0)
   }
-  // The agent's words: its answers, and what it said with a card (they arrive on the card, as one message).
   const words = replies
     .map((r: any) => (r.card ? (r.card.says ?? '') : r.text))
     .filter(Boolean)
@@ -73,7 +69,6 @@ async function ask(channel: Channel, text: string) {
   }
 }
 
-/** Asks in the panel itself, by typing. */
 async function askPanel(text: string) {
   const after = (await messages('bubble')).at(-1)?.id ?? 0
   await say(page, text)
@@ -100,7 +95,6 @@ async function askPanel(text: string) {
   }
 }
 
-/** Apply, as the bubble does it; the card comes back on its message. */
 const apply = async (card: any) => (await app.post(`/chat/cards/${card.id}/apply`, { version: card.version })).card
 
 test.describe.serial('the finance agent, with the real Claude', () => {
@@ -126,12 +120,10 @@ test.describe.serial('the finance agent, with the real Claude', () => {
   test('R-002 R-004: a natural answer with the Month page figures, a follow-up that carries on, and a polite no to anything else', async () => {
     const before = app.dump()
     const pace = await app.json('/dashboard/pace')
-    // The headline figure is what is free to spend until payday (just-works-for-two R-017).
     const left = pace.free ? pace.free.free_cents : pace.spendable_plan_cents - pace.spendable_actual_cents
     const first = await askPanel('How are we doing this month?')
     expect(first.words).toContain(euro(left))
-    expect(first.words).not.toMatch(/^(Left|Per day|Vs plan|Needs|Wants|Savings):/m) // no fixed layout
-    // Bold leads and "- " lines are allowed (the prompt asks for them, sparingly); headings and a "Based on" line are not.
+    expect(first.words).not.toMatch(/^(Left|Per day|Vs plan|Needs|Wants|Savings):/m)
     expect(first.words).not.toMatch(/^#|Based on:/m)
     await expect(thread(page)).toContainText(euro(left))
     await expect(thread(page), 'bold is drawn, never shown as asterisks').not.toContainText('**')
@@ -196,8 +188,6 @@ test.describe.serial('the finance agent, with the real Claude', () => {
       `Compare our grocery spending in each of the last 6 months with our gym and streaming costs over the same months, and tell me which rules we have.`,
     )
     const steps = (reply.asked.steps ?? []) as string[]
-    // Each tool call is one step of the live log; Claude may put up to three queries in one call, so one step can be
-    // several lookups. That it looked several things up shows in the answer covering all of them (below).
     expect(steps.length).toBeGreaterThanOrEqual(1)
     for (const step of steps) expect(step).not.toMatch(/select |from |_cents|category_months/i)
     expect(reply.replies.filter((r: any) => r.role === 'assistant' && !r.card)).toHaveLength(1)
@@ -220,7 +210,6 @@ test.describe.serial('the finance agent, with the real Claude', () => {
     const total = await ask('bubble', `How much did we spend on Food - Essential in ${monthName(d.back(1))}?`)
     expect(total.words).toContain(euro(lastMonth))
 
-    // In a fresh chat, so the only figures it could give would be made up (earlier lookups it may rightly quote).
     await app.newChats()
     app.sql("UPDATE settings SET value = 'broken' WHERE key = 'financial_month_start_day'")
     try {
@@ -259,7 +248,6 @@ test.describe.serial('the finance agent, with the real Claude', () => {
       { name: expect.stringMatching(/holiday/i), target_cents: 150000 },
     ])
 
-    // Earlier cards stay open while the conversation goes on, and a typed yes answers the card just made.
     const stillOpen = (await messages('bubble'))
       .filter((m: any) => m.card?.status === 'open')
       .map((m: any) => m.card.id)
@@ -330,8 +318,6 @@ test.describe.serial('the finance agent, with the real Claude', () => {
       )
       if (!corrected && pizzaCard) {
         corrected = true
-        // The pizza rows were guessed as Food - Essential. The agent may accept that guess or, seeing the name,
-        // move them to eating out by itself; either way the person now corrects the card the other way.
         const ofPizza = (card: any) =>
           JSON.stringify(changesOf(card).filter((ch: any) => ch.title.startsWith('Sample Pizza Place')))
         const movedAlready = ofPizza(pizzaCard).includes('Food - Not Essential')
@@ -369,7 +355,6 @@ test.describe.serial('the finance agent, with the real Claude', () => {
       `the pizza rows ended in ${wanted}`,
     ).toBe(true)
     expect(pizza.every((t) => t.confirmed)).toBe(true)
-    // After each group the agent said how many were left.
     for (const words of counts) {
       expect(words, words).toMatch(/left|remaining|waiting|to go|still|after (this|that)/i)
       expect(words, words).toMatch(/\d+|none|no more|nothing|zero|all of them|every/i)
@@ -413,7 +398,6 @@ test.describe.serial('the finance agent, with the real Claude', () => {
     const log = await stub.reply_after(count, (m) => m.text.startsWith('Working on it'))
     await expect.poll(() => log.text, { timeout: 120_000 }).toContain('• ')
     stub.text(DANIEL, 'stop')
-    // The log says it is stopping, and is taken away when the write-up is there (just-works-for-two R-002).
     await expect
       .poll(() => [...log.edits, log.text].some((t) => t.startsWith('Stopping…')), { timeout: 120_000 })
       .toBe(true)

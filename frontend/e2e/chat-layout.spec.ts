@@ -1,7 +1,7 @@
+// The bubble's place and look, with botkit's scripted model making the cards (no Claude needed).
 import { test, expect, type Browser, type Page } from '@playwright/test'
 import { App, decide, ingCsv, ingRow, lastPending, monthDates, openChat, say, script, shot } from './fixtures'
 
-// The bubble's place and look, with botkit's scripted model making the cards (no Claude needed).
 const app = new App({ port: 18781 })
 const d = monthDates()
 const PAGES = ['/', '/transactions', '/trends', '/setup', '/import']
@@ -97,7 +97,7 @@ test.describe.serial('the bubble on screen', () => {
     await page.waitForTimeout(300)
     const panel = await box(page, 'dialog.chat-dialog')
     expect(panel.width).toBe(400)
-    expect(panel.x + panel.width).toBeGreaterThanOrEqual(COMPUTER.width - 15) // the page scrollbar keeps its gutter
+    expect(panel.x + panel.width).toBeGreaterThanOrEqual(COMPUTER.width - 15)
     expect(panel.height).toBe(COMPUTER.height)
     const content = await box(page, 'main.content')
     expect(content.x + content.width).toBeLessThanOrEqual(panel.x + 1)
@@ -132,7 +132,6 @@ test.describe.serial('the bubble on screen', () => {
     await expect(figures).not.toHaveText(before)
     expect(loads).toBe(0)
 
-    // Still usable while open: a tab works and the panel stays.
     await page.getByRole('link', { name: 'Trends' }).click()
     await expect(page).toHaveURL(/trends/)
     await expect(page.locator('dialog.chat-dialog')).toBeVisible()
@@ -141,7 +140,6 @@ test.describe.serial('the bubble on screen', () => {
 
   for (const [route, width] of PAGES.flatMap((r) => [1024, 1100, 1280].map((w) => [r, w] as const))) {
     test(`R-020: ${route} stays usable beside the open panel at ${width}px`, async ({ page }) => {
-      // Known before bot-kit: on main too, Setup's NEEDS/WANTS/SAVINGS run past the page beside the panel at 1100px.
       test.fixme(route === '/setup' && width === 1100, 'Setup overflows beside the panel at 1100px, on main as well')
       await page.setViewportSize({ width, height: COMPUTER.height })
       await open(page, 'night', route)
@@ -166,7 +164,6 @@ test.describe.serial('the bubble on screen', () => {
             .map((el) => el.innerText.slice(0, 20)),
         )
       expect(squeezed).toEqual([])
-      // Anything wider than the page must scroll inside its own card, never run under the panel.
       const spilling = await page.locator('main.content').evaluate((main) => {
         const right = main.getBoundingClientRect().right - parseFloat(getComputedStyle(main).paddingRight)
         const scrolls = (el: Element) => {
@@ -285,7 +282,6 @@ test.describe.serial('the bubble on screen', () => {
     await expect(page.locator('.bk-starters')).not.toContainText('to review')
     await shot(page, 'first-open-phone-empty')
 
-    // Three payments waiting for an answer (made so directly: how they come to wait is not this check's business).
     await app.importCsv(
       ingCsv([
         ingRow(d.inMonth(1), 'Sample Shop Guess One', -300),

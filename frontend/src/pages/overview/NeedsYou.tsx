@@ -4,6 +4,7 @@ import { dayLabel } from '../../dates'
 import { formatEuros } from '../../money'
 import type { BudgetRow, Category, Pace } from '../../types'
 import { isMarked, overCategories } from './figures'
+import { plural } from '../../plural'
 
 const STALE_DAYS = 7
 
@@ -22,7 +23,6 @@ export default function NeedsYou({
 }) {
   const isCurrent = pace.month === pace.current_month
   const overAll = pace.status === 'ok' ? overCategories(rows, categories) : []
-  // A big overrun gets its own red row (three at most); small ones share one quiet line, so €6 over never looks like €119.
   const over = overAll.filter((o) => isMarked(o)).slice(0, 3)
   const little = overAll.filter((o) => !isMarked(o))
   const newest = pace.newest_bank_date
@@ -37,7 +37,7 @@ export default function NeedsYou({
             <CircleHelp size={18} aria-hidden="true" />
           </span>
           <span className="ov-row-text">
-            {pace.to_review} payment{pace.to_review === 1 ? '' : 's'} to sort
+            {plural(pace.to_review, 'payment')} to sort
             <small>{pace.to_review === 1 ? 'It counts' : 'They count'} once a category is picked.</small>
           </span>
           <ChevronRight className="ov-chev" size={18} aria-hidden="true" />

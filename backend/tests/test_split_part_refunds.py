@@ -37,9 +37,6 @@ def _parent(db, amount, import_hash):
 
 
 def test_mixed_refund_split_nets_against_prior_spend(client, db):
-    """Acceptance case: -250 split into a food part and a misc refund part;
-    the refund part nets the prior misc spend to zero on dashboard + budget.
-    """
     food = _cat(db, "Food - Essential")
     misc = _cat(db, "Miscellaneous")
     db.add(
@@ -103,9 +100,6 @@ def test_refund_part_on_income_category_rejected(client, db):
 
 
 def test_parent_flagged_refund_null_parts_inherit(client, db):
-    """Parent +90 refund split with unflagged parts: NULL per-part flags
-    inherit the parent's is_refund, surfaced as true on both parts.
-    """
     food = _cat(db, "Food - Essential")
     misc = _cat(db, "Miscellaneous")
     parent = _parent(db, "90.00", "hash-split-parent-inherit")

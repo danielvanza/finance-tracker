@@ -18,9 +18,8 @@ logger = logging.getLogger(__name__)
 
 MODEL = os.getenv("VOICE_MODEL", "small.en")
 MAX_SECONDS = 120
-MIN_CONFIDENCE = -0.8  # average log-probability below this is the model making words up
+MIN_CONFIDENCE = -0.8
 SILENCE = 0.6
-# Words the household is likely to say, so the model leans towards them.
 _HINT = "A note about household money: euros, cash, paid, groceries, Albert Heijn, Jumbo, Lidl, parking, refund."
 
 _lock = threading.Lock()
@@ -31,7 +30,6 @@ class TooLongError(Exception):
 
 
 def _samples(data: bytes):
-    """The recording as 16 kHz mono floats, whatever Telegram sent (OGG/Opus as a rule)."""
     import av
     import numpy as np
 
@@ -57,7 +55,7 @@ def transcribe(data: bytes) -> str | None:
     """What the note says, or None when it cannot be understood. Raises TooLongError for a long recording."""
     try:
         audio = _samples(data)
-    except Exception as e:  # not a recording at all
+    except Exception as e:
         logger.info("[voice] a recording could not be read: %s", type(e).__name__)
         return None
     if len(audio) > MAX_SECONDS * 16000:

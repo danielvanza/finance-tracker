@@ -8,6 +8,7 @@ import { formatCents } from '../../money'
 import { flipTheme } from '../../theme'
 import { PAGES, PLACES, SHORTCUTS } from './keys'
 import './shell-palette.css'
+import { plural } from '../../plural'
 
 interface Item {
   id: string
@@ -73,7 +74,7 @@ export default function CommandPalette({
             {
               id: 'review',
               group: q ? 'Actions' : 'Do',
-              label: `Review ${review} transaction${review === 1 ? '' : 's'}`,
+              label: `Review ${plural(review, 'transaction')}`,
               run: go('/transactions'),
             },
           ]
@@ -105,7 +106,6 @@ export default function CommandPalette({
       run: go(`/transactions?q=${encodeURIComponent(t.description)}`),
     }))
     const matching = [...pages, ...actions].filter((i) => i.label.toLowerCase().includes(q))
-    // Someone looking for a purchase that is not there may well want to add it.
     if (found.length > 0 && !matching.some((i) => i.id === 'add')) matching.push(actions[0])
     const words = q.split(/\s+/)
     const places: Item[] = PLACES.filter((p) => {

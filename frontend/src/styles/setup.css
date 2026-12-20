@@ -1,6 +1,3 @@
-/* Setup: budget, rules, categories, set-asides, target split, settings. */
-
-/* One column on a phone. Wider, the long categories list sits beside the shorter sections. */
 .setup-sections {
   display: grid;
   gap: 2.2rem;
@@ -42,12 +39,10 @@
   display: none;
 }
 
-/* A jump to a section leaves the sticky strip clear of its heading. */
 .setup-sections > .section {
   scroll-margin-top: 5.2rem;
 }
 
-/* One row of chips under the top of the screen; it scrolls sideways when the nine don't fit. */
 .setup-jump {
   position: sticky;
   top: 0;
@@ -60,9 +55,7 @@
   background: var(--bg);
   scrollbar-width: none;
   scroll-snap-type: x proximity;
-  /* Snapping keeps the first chip on the page's left edge, not on the screen's. */
   scroll-padding-inline: 1rem;
-  /* The chips scroll inside the row; they never widen the page. */
   contain: inline-size;
 }
 
@@ -76,7 +69,6 @@
 }
 
 @media (min-width: 1024px) {
-  /* The row's ground reaches the screen edge on the right, where the page's padding is, so it never ends in a patch. */
   .setup-jump {
     margin: 0 -3.5rem 1.2rem 0;
     padding-inline: 0 3.5rem;
@@ -84,7 +76,6 @@
   }
 }
 
-/* Rules */
 .setup-rule-form {
   display: grid;
   gap: 0.9rem;
@@ -106,7 +97,6 @@
   gap: 0.45rem;
 }
 
-/* Categories */
 .setup-group h3 {
   margin-bottom: 0.3rem;
 }
@@ -126,7 +116,6 @@
   cursor: grab;
 }
 
-/* A name reads as text until it's touched, then sinks in as a field. */
 .setup-name {
   flex: 1 1 4.5rem;
   min-width: 0;
@@ -168,7 +157,6 @@
   gap: 0.6rem;
 }
 
-/* A row with a name, a line about it and actions: set-asides */
 .setup-adj {
   display: flex;
   flex-wrap: wrap;
@@ -219,7 +207,6 @@
   padding-left: 1.6rem;
 }
 
-/* Financial month start day */
 .setup-start {
   display: flex;
   flex-wrap: wrap;
@@ -253,13 +240,10 @@
   white-space: nowrap;
 }
 
-/* Each section is its own container: a row gets the one-line grid only when the section has room for the name beside
-   the buttons. A narrow section (the third column on a wide screen) keeps the stacked layout. */
 .setup-sections > * {
   container-type: inline-size;
 }
 
-/* Wide enough for one line: the name shares it with the controls and the detail runs full width beneath. */
 @container (min-width: 26rem) {
   .setup-adj {
     display: grid;
@@ -302,7 +286,6 @@
   }
 }
 
-/* Beside the categories the panel is narrow: the button takes a row so the category name keeps its room. */
 @media (min-width: 1100px) and (max-width: 1499.98px) {
   .setup-rule-form {
     grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -314,7 +297,6 @@
   }
 }
 
-/* Budget, Rules, Categories, Set-asides, Target split, Your own accounts, Settings, Tour, Your data. The long categories list sits beside the rest. */
 @media (min-width: 1100px) {
   .setup-sections {
     grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
@@ -333,9 +315,6 @@
 }
 
 @media (min-width: 1800px) {
-  /* The page uses the width of a big screen: the plan and its rules, the categories, then the five narrow
-     sections. The budget and the rules each span two of the five rows the narrow sections sit in, so the
-     rules follow the budget at once and no row is stretched to make room for them. */
   :root:not([data-chat-docked]) .shell:has(.setup-sections) .content {
     max-width: 112rem;
   }
@@ -366,7 +345,6 @@
   }
 }
 
-/* With the chat panel beside the page it takes 400px, so three columns wait for a screen that much wider. */
 @media (min-width: 2200px) {
   :root[data-chat-docked] .shell:has(.setup-sections) .content {
     max-width: 112rem;
@@ -423,8 +401,6 @@
   }
 }
 
-/* Rules on a phone: one hairline between rules (the shared td hairline is dropped), the category quiet
-   beneath the pattern, and Edit with the trash icon in one column. */
 @media (max-width: 720px) {
   .rules-table > tbody > tr > td:not(:only-child) {
     border-top: 0;
@@ -463,7 +439,6 @@
   min-height: var(--tap);
 }
 
-/* Budget */
 .bud-balance {
   display: grid;
   gap: 0.9rem;
@@ -532,7 +507,6 @@
   list-style: none;
 }
 
-/* A group folds to one line: name, how many, planned total. */
 .bud-fold {
   display: flex;
   align-items: center;
@@ -584,12 +558,10 @@
   }
 }
 
-/* Rules: the rest of the list unfolds under the first six. */
 .rules-more {
   margin: 0.4rem 0.5rem 0.5rem;
 }
 
-/* Categories: below 1100px the list opens from one row; beside the other sections it is always shown. */
 .cat-toggle {
   display: none;
 }
@@ -818,7 +790,6 @@
   gap: 0.6rem;
 }
 
-/* The two labels share a width, so both rows of chips start on one line. */
 .bud-options .lab {
   min-width: 4.8rem;
 }
@@ -830,9 +801,6 @@
   gap: 0.6rem;
 }
 
-/* While something is changed the count and Save plan stay at the foot of the screen: above the tab slab on a
-   phone, and a chat button short on the right wherever the panel reaches it (the panel spans the page below
-   1100px; beside the categories it ends well before the button). */
 .bud-actions.is-bar {
   position: sticky;
   bottom: var(--chat-fab-bottom);
@@ -877,7 +845,6 @@
   padding-left: 0.4rem;
 }
 
-/* Below 1024px the tab bar and the chat button share the foot of the screen, so the bar rides above them. */
 @media (max-width: 1023.98px) {
   .bud-actions.is-bar {
     bottom: calc(var(--chat-fab-bottom) + var(--chat-fab) + 0.5rem);
@@ -890,7 +857,6 @@
   }
 }
 
-/* Rule suggestions */
 .rs-panel {
   margin-bottom: 1.2rem;
 }
@@ -930,7 +896,6 @@
   gap: 0.35rem;
 }
 
-/* Set-asides and the target split. */
 .setup-pay {
   grid-column: 1 / -1;
   grid-template-columns: minmax(0, 1fr);
@@ -948,7 +913,6 @@
   align-items: flex-end;
 }
 
-/* On a phone the three percent fields share one row, a name takes a row of its own and Save fills the row beneath. */
 .setup-split .form-row {
   width: calc((100% - 1.5rem) / 3);
 }
@@ -977,7 +941,6 @@
   }
 }
 
-/* What the category counts as: a fixed, narrow select, so the name gives way first and the row never spills. */
 .setup-cat .setup-type {
   flex: 0 1 5.25rem;
   width: auto;
@@ -997,7 +960,6 @@
   }
 }
 
-/* Rules > Always asked about: shops whose payments are never sorted by themselves. */
 .rules-ask {
   margin-top: 1rem;
 }
@@ -1012,7 +974,6 @@
   justify-content: space-between;
 }
 
-/* Tour: the name and what it plays on the left, Replay tour on the right. */
 .setup-tour {
   display: flex;
   align-items: center;

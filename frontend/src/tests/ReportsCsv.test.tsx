@@ -44,7 +44,6 @@ describe('toCsv', () => {
     const text = toCsv([tx({ description: '=SUM(A1)' }), tx({ description: '-dash' })])
     expect(text).toContain(";'=SUM(A1);")
     expect(text).toContain(";'-dash;")
-    // Numbers stay numbers.
     expect(text).toContain(';-12,34;-1234;')
   })
 

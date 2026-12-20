@@ -57,9 +57,6 @@ def payment(db, category, n=1, amount="-10.00", confirmed=True, **extra) -> Tran
     return tx
 
 
-# ---- category.merge ------------------------------------------------------------------------------
-
-
 def test_merge_moves_payments_splits_rules_and_removes_the_category(db):
     takeaway, food = add_category(db, "Takeaway"), add_category(db, "Eating out", order=2)
     kept = payment(db, takeaway, 1)
@@ -99,7 +96,7 @@ def test_merge_adds_the_plans_so_the_total_stays_the_same(db):
     plan(db, food, None, "100")
     plan(db, takeaway, date(2026, 10, 1), "40")
     plan(db, food, date(2026, 10, 1), "100")
-    plan(db, takeaway, date(2026, 11, 1), "60")  # the target has no row in November: it carries 100
+    plan(db, takeaway, date(2026, 11, 1), "60")
     plan(db, takeaway, date(2026, 12, 1), "60")
     plan(db, food, date(2026, 12, 1), "120")
     months = [date(2026, 10, 1), date(2026, 11, 1), date(2026, 12, 1), date(2027, 3, 1)]
@@ -140,9 +137,6 @@ def test_merge_refusals(db):
         run(db, "category.merge", from_id=takeaway.id, into_id=999)
 
 
-# ---- budget.copy and budget.adjust ---------------------------------------------------------------
-
-
 def budgeted(db):
     food, fun = add_category(db, "Food", "needs"), add_category(db, "Fun", "wants", 2)
     save = add_category(db, "Pot", "savings", 3)
@@ -163,7 +157,7 @@ def test_copy_sets_the_months_plans_from_another_month_and_carries_forward(db):
     run(db, "budget.copy", **args)
 
     assert [planned(db, c, date(2026, 11, 1)) for c in (food, fun, save)] == [Decimal(300), Decimal(100), Decimal(50)]
-    assert planned(db, food, date(2026, 12, 1)) == Decimal(300)  # December still held November's old amount
+    assert planned(db, food, date(2026, 12, 1)) == Decimal(300)
     assert planned(db, food, date(2026, 10, 1)) == Decimal(300)
 
 
@@ -182,11 +176,11 @@ def test_adjust_by_percent_rounds_to_whole_euros(db):
     plan(db, food, date(2026, 12, 1), "350")
 
     run(db, "budget.adjust", month="2026-11", type="wants", by_pct=-10)
-    run(db, "budget.adjust", month="2026-11", category_ids=[food.id], by_pct=3)  # 350 -> 360.5 -> 361
+    run(db, "budget.adjust", month="2026-11", category_ids=[food.id], by_pct=3)
 
     assert planned(db, fun, date(2026, 11, 1)) == Decimal(90)
     assert planned(db, food, date(2026, 11, 1)) == Decimal(361)
-    assert planned(db, food, date(2026, 12, 1)) == Decimal(361)  # carried to the month that held the old amount
+    assert planned(db, food, date(2026, 12, 1)) == Decimal(361)
     assert planned(db, save, date(2026, 11, 1)) == Decimal(75)
 
 
@@ -195,7 +189,7 @@ def test_adjust_by_cents_never_goes_below_zero(db):
     run(db, "budget.adjust", month="2026-11", category_ids=[fun.id, save.id], by_cents=-8000)
     assert planned(db, fun, date(2026, 11, 1)) == Decimal(20)
     assert planned(db, save, date(2026, 11, 1)) == Decimal(0)
-    run(db, "budget.adjust", month="2026-11", category_ids=[food.id], by_cents=2050)  # 370.50 -> 371
+    run(db, "budget.adjust", month="2026-11", category_ids=[food.id], by_cents=2050)
     assert planned(db, food, date(2026, 11, 1)) == Decimal(371)
 
 
@@ -228,12 +222,8 @@ def test_adjust_inside_a_batch_populates_the_month_first(db):
     assert planned(db, food, date(2026, 11, 1)) == Decimal(350)
 
 
-# ---- settings --------------------------------------------------------------------------------------
-
-
 @pytest.fixture
 def settings(db, monkeypatch):
-    """The clock and the sorter read settings through their own session: point it at the test database."""
     monkeypatch.setattr(database, "SessionLocal", sessionmaker(bind=db.get_bind()))
     for name in ("NUDGES", "SORT_MODEL"):
         monkeypatch.delenv(name, raising=False)
@@ -277,7 +267,7 @@ def test_quiet_hours_default_and_setting(settings):
     assert [clock.quiet_hours(at(h)) for h in (8, 9, 20, 21, 23, 0)] == [True, False, False, True, True, True]
     set_setting(settings, "quiet_hours", "22-7")
     assert [clock.quiet_hours(at(h)) for h in (6, 7, 21, 22, 0)] == [True, False, False, True, True]
-    set_setting(settings, "quiet_hours", "1-5")  # not across midnight
+    set_setting(settings, "quiet_hours", "1-5")
     assert [clock.quiet_hours(at(h)) for h in (0, 1, 4, 5, 22)] == [False, True, True, False, False]
 
 
@@ -302,7 +292,7 @@ def test_settings_are_read_through_a_cache(settings):
     assert clock.quiet_hours(at(21)) is False
     settings.query(Setting).filter_by(key="quiet_hours").one().value = "20-7"
     settings.commit()
-    assert clock.quiet_hours(at(21)) is False  # still the cached value
+    assert clock.quiet_hours(at(21)) is False
     runtime_settings.forget()
     assert clock.quiet_hours(at(21)) is True
 
@@ -332,12 +322,8 @@ def test_get_settings_lists_the_defaults(settings, monkeypatch):
     assert settings_router.get_settings(settings)["sort_model"] == "haiku"
 
 
-# ---- the card -----------------------------------------------------------------------------------------
-
-
 @pytest.fixture
 def real_engine(tmp_path, monkeypatch):
-    """actions.preview runs on the app's own engine: give it a throwaway file."""
     engine = create_engine(f"sqlite:///{tmp_path / 'f.db'}", connect_args={"check_same_thread": False})
     Base.metadata.create_all(engine)
     monkeypatch.setattr(database, "engine", engine)
@@ -370,7 +356,7 @@ def test_the_merge_card_says_what_happens(real_engine):
         "• 2 rules now point to Eating out",
         "• Its plan is added to the plan of Eating out, in 1 month",
     ]
-    assert db.query(Category).count() == 2  # the preview changed nothing
+    assert db.query(Category).count() == 2
 
 
 def test_the_setting_card_uses_plain_words(real_engine):

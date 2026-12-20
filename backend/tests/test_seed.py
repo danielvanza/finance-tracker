@@ -24,16 +24,16 @@ def test_seed_categories_have_correct_types(db):
 def test_seed_creates_default_budgets(db):
     run_seed(db)
     defaults = db.query(Budget).filter_by(month=None).all()
-    assert len(defaults) == 16  # expense/wants/savings categories with budgets
+    assert len(defaults) == 16
 
 
 def test_seed_is_idempotent(db):
     run_seed(db)
-    run_seed(db)  # should not raise or duplicate
+    run_seed(db)
     cats = db.query(Category).all()
-    assert len(cats) == 19  # 16 expense + 2 income + 1 exclude
+    assert len(cats) == 19
     defaults = db.query(Budget).filter_by(month=None).all()
-    assert len(defaults) == 16  # income/exclude categories have no default budget
+    assert len(defaults) == 16
 
 
 def test_seed_creates_income_categories(db):

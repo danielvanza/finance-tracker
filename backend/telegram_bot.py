@@ -11,7 +11,7 @@ TELEGRAM_GROUP_ID (the group's numeric id); FINANCE_API_URL points at the app. W
 nobody and only logs the id of any group one of the two writes in, so it can be set. In BotFather the bot's group
 privacy must be off, or Telegram hands it commands only.
 
-What is finance's own is here: how its messages look (docs/design/telegram.md, docs/bot.md for what they carry),
+What is finance's own is here: how its messages look (docs/adr/0003-chat-and-telegram.md),
 the first reply to a voice note saying what was heard, a file made in the chat sent as a document after the words
 (FinanceFront), and its words. Every render_* returns HTML with the text in it
 escaped.
@@ -22,6 +22,8 @@ import os
 import sys
 
 import httpx
+
+# safety: text from the bank, a person or Claude goes through esc before it enters Telegram HTML (docs/adr/0001-safety-rules.md, rule 4)
 from botkit.telegram import (
     TEXT_LIMIT,
     Front,
@@ -43,8 +45,8 @@ from botkit.telegram.clients import TELEGRAM_FAILED, Telegram
 
 logger = logging.getLogger("finance-telegram")
 
-MAX_SAYS = 700  # Claude's words longer than this go out ahead of the card instead of on it
-LINE_LIMIT = 110  # a card that would not fit one message has its lines cut to this
+MAX_SAYS = 700
+LINE_LIMIT = 110
 
 TEXTS = Texts(
     app_down="The finance app can't be reached right now, so nothing changed. Try again in a moment.",
@@ -90,13 +92,7 @@ def heard(view: View | None) -> str:
     return f"Heard: “{asked['text']}”\n\n"
 
 
-# ---- Cards ------------------------------------------------------------------------------------------------------
-
-
 def _card_text(head: list[str], lines: list[str], tail: list[str]) -> str:
-    """The card as one message: `head` and `tail` are ready, `lines` are plain. When it would not fit, the lines are
-    cut short rather than spilling over.
-    """
 
     def build(limit: int | None) -> str:
         shown = [esc(line if limit is None or len(line) <= limit else line[: limit - 1] + "…") for line in lines]
@@ -122,10 +118,9 @@ def render_card(message: dict, view: View | None = None) -> Shown:
     card = message["card"]
     data, result = card.get("data") or {}, card.get("result") or {}
     status = card["status"]
-    extra = button_rows(message)  # Show all (open, summed up); Remember these shops and Undo (applied)
+    extra = button_rows(message)
     said = heard(view)
     if status == "applied":
-        # One sentence for what happened, the budget set apart, then what is left.
         effect = quote([esc(line) for line in result.get("effect_lines") or []])
         lines = card["lines"]
         summed_up = data.get("applied_line") or (lines[0] if len(lines) == 1 else None)
@@ -138,7 +133,7 @@ def render_card(message: dict, view: View | None = None) -> Shown:
             return _card_text(head, [] if words else lines, tail)
 
         text = sentence(summed_up)
-        if summed_up and len(text) > TEXT_LIMIT:  # one message, whatever the length of the row it names
+        if summed_up and len(text) > TEXT_LIMIT:
             text = sentence(summed_up[: LINE_LIMIT - 1] + "…")
         return Shown(esc(said) + text, extra or None)
     if status == "rejected":
@@ -159,12 +154,11 @@ def render_card(message: dict, view: View | None = None) -> Shown:
     if says and len(says) <= MAX_SAYS:
         head += [rich(says), ""]
     elif says and not message.get("delivered"):
-        ahead = rich(says)  # too long to sit on the card
+        ahead = rich(says)
     if card["apply_label"] == "Merge":
         head += [esc(card["heading"]), esc(card["summary"])]
     lines = card["lines"]
     if data.get("summed_up") and data.get("short_lines"):
-        # A long card: its count in bold, then a line per category without the shops.
         head.append(f"<b>{esc(data['head'])}</b>")
         lines = data["short_lines"]
     tail = []
@@ -180,15 +174,12 @@ def render_card(message: dict, view: View | None = None) -> Shown:
     return Shown(esc(said) + _card_text(head, lines, tail), keys, ahead=ahead)
 
 
-# ---- Questions, imports, every row of a card --------------------------------------------------------------------
-
-
 def render_question(message: dict, view: View | None = None) -> Shown:
     """A question about payments Claude was not sure of: who was paid in bold, each payment with what the payer typed,
     the question last, and the likely categories as buttons.
     """
     payload = message["payload"]
-    keys = button_rows(message) or None  # the answers and Something else; once answered, Remember … for next time
+    keys = button_rows(message) or None
     if payload["status"] != "open":
         return Shown(esc(f"{payload['name']}: {payload.get('result') or 'Sorted.'}"), keys)
 
@@ -245,7 +236,6 @@ def render_import(counts: dict) -> str:
 
 
 def _option_label(option: dict) -> str:
-    """A payment to choose from: date, amount, then its name."""
     return f"{option['detail']} · {option['label']}"
 
 
@@ -324,8 +314,6 @@ def legacy_callback(data: str, front: Front) -> str | None:
     return None
 
 
-# ---- Files made in the chat -------------------------------------------------------------------------------------
-
 FILE_LOST = "The file could not be sent this time. Ask for it again in a moment."
 
 
@@ -352,7 +340,7 @@ class FinanceTelegram(Telegram):
 
 
 class FinanceFront(Front):
-    """The kit's front, plus an answer's file (`payload.export`, docs/bot.md) sent as a document after its words,
+    """The kit's front, plus an answer's file (`payload.export`) sent as a document after its words,
     fetched from the app at FINANCE_API_URL + /exports/{id}. The words are out before the file is tried, so a
     failure says so in one line and never sends them again. A file's contents are never logged.
     """
@@ -416,9 +404,10 @@ def make_front(
 
 def main() -> None:
     logging.basicConfig(level=logging.INFO)
-    quiet_http_log()  # its request log contains the token
+    # safety: httpx's request log carries the bot token, so it is silenced (docs/adr/0001-safety-rules.md, rule 3)
+    quiet_http_log()
     token = os.getenv("TELEGRAM_BOT_TOKEN", "")
-    # TELEGRAM_ALLOWED_USER_ID is the earlier name, from when the bot answered one account.
+    # safety: the bot answers the allowed accounts in the household group alone (docs/adr/0001-safety-rules.md, rule 2)
     allowed = [
         part.strip()
         for part in (os.getenv("TELEGRAM_ALLOWED_USER_IDS") or os.getenv("TELEGRAM_ALLOWED_USER_ID", "")).split(",")

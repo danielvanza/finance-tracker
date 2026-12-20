@@ -1,7 +1,5 @@
-// Soft clay presses (styles/press.css): marks what a pointer presses with .is-pressed and keeps
-// it at least MIN_MS, so a quick tap on a phone still shows the whole press. :active alone ends
-// as soon as the finger lifts, often before the press is visible. A scroll that starts on a
-// button cancels the pointer, which releases the press too.
+// Marks what a pointer presses with .is-pressed (styles/press.css) and holds it at least MIN_MS, so a quick tap on a
+// phone still shows the whole press.
 
 const PRESSABLE = 'button, a[href], summary'
 const MIN_MS = 120

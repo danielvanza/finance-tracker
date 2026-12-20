@@ -38,7 +38,7 @@ from botkit.runners.sandbox import (
 from categorizer import claude_cli
 
 MODEL = "sonnet"
-TIME_LIMIT_SECONDS = 120.0  # well inside the chat's own limit for a reply
+TIME_LIMIT_SECONDS = 120.0
 WEB_TOOLS = ("WebSearch", "WebFetch")
 MAX_QUESTION = 400
 MAX_ANSWER = 4000
@@ -95,7 +95,7 @@ def claude_args(system: str, model: str) -> list[str]:
     ]
 
 
-# The CLI's web tools run on Anthropic's side as server tools; their blocks may show up in the stream under these names.
+# safety: only WebSearch and WebFetch may run; their server-side blocks show in the stream under these names (docs/adr/0001-safety-rules.md, rule 7)
 _SERVER_TOOLS = {"web_search", "web_fetch"}
 
 

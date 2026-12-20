@@ -18,7 +18,6 @@ vi.mock('../api', () => ({
   ApiError: class extends Error {},
 }))
 
-// The real form is the transactions area's; here it only reports a save.
 vi.mock('../components/AddTransactionModal', () => ({
   default: ({ onClose, onSaved }: { onClose: () => void; onSaved: () => void }) => (
     <div className="scrim">

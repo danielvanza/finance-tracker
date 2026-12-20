@@ -153,8 +153,6 @@ describe('rankMerchants', () => {
   })
 })
 
-/* ---- components, with the api mocked ---- */
-
 const store = vi.hoisted(() => ({ txs: [] as unknown[], rules: [] as unknown[] }))
 
 vi.mock('../api', () => ({

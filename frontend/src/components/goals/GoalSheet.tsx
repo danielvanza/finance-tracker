@@ -35,7 +35,6 @@ export default function GoalSheet({ goal, summary, categories, onSave, onRemove,
     closeRef.current = onClose
   })
 
-  // Escape closes; focus goes back to whatever opened the sheet.
   useEffect(() => {
     const opener = document.activeElement as HTMLElement | null
     const onKey = (e: KeyboardEvent) => e.key === 'Escape' && closeRef.current()
@@ -74,7 +73,6 @@ export default function GoalSheet({ goal, summary, categories, onSave, onRemove,
         target_cents: targetCents,
         start_cents: startCents,
         by: by || null,
-        // A goal keeps its start while it stays in the same category; a new pot starts today.
         ...(goal && goal.category_id === categoryId ? { started: goal.started } : {}),
       }),
     )

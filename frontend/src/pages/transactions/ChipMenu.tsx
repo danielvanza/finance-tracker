@@ -46,7 +46,6 @@ export default function ChipMenu({
       const r = triggerRef.current!.getBoundingClientRect()
       const width = Math.min(Math.max(r.width, 180), window.innerWidth - 16)
       const left = Math.max(8, Math.min(r.left, window.innerWidth - width - 8))
-      // Opens upwards when the list wouldn't fit below the chip.
       const need = options.length * 46 + 16
       const below = window.innerHeight - r.bottom - 14
       setPos(

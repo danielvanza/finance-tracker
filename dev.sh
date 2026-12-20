@@ -13,8 +13,7 @@
 # Frontend: http://localhost:5173   (Vite, proxies /api -> :8000)
 
 set -euo pipefail
-# Monitor mode: each background job (below) runs in its own process group, so we
-# can signal the whole tree — uvicorn's reload worker, npm's Vite child — at once.
+# each background job gets its own process group, so the whole tree can be signalled at once: https://www.gnu.org/software/bash/manual/bash.html#The-Set-Builtin
 set -m
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -22,25 +21,21 @@ BACKEND="$ROOT/backend"
 FRONTEND="$ROOT/frontend"
 VENV="$BACKEND/.venv"
 
-# --- pretty logging ----------------------------------------------------------
 c_reset=$'\033[0m'; c_blue=$'\033[34m'; c_green=$'\033[32m'; c_yellow=$'\033[33m'
 info()  { printf '%s==>%s %s\n' "$c_blue"   "$c_reset" "$*"; }
 ok()    { printf '%s==>%s %s\n' "$c_green"  "$c_reset" "$*"; }
 warn()  { printf '%s==>%s %s\n' "$c_yellow" "$c_reset" "$*"; }
 
-# --- prerequisite checks -----------------------------------------------------
 need() { command -v "$1" >/dev/null 2>&1 || { echo "Missing required tool: $1" >&2; exit 1; }; }
 need python3
 need node
 need npm
 
-# --- backend setup -----------------------------------------------------------
 setup_backend() {
   if [ ! -d "$VENV" ]; then
     info "Creating backend virtualenv (.venv)…"
     python3 -m venv "$VENV"
   fi
-  # Install deps only when the venv is fresh or pyproject changed since last install.
   local stamp="$VENV/.deps-stamp"
   if [ ! -f "$stamp" ] || [ "$BACKEND/pyproject.toml" -nt "$stamp" ]; then
     info "Installing backend dependencies…"
@@ -53,7 +48,6 @@ setup_backend() {
   fi
 }
 
-# --- frontend setup ----------------------------------------------------------
 setup_frontend() {
   if [ ! -d "$FRONTEND/node_modules" ] || [ "$FRONTEND/package-lock.json" -nt "$FRONTEND/node_modules" ]; then
     info "Installing frontend dependencies (npm install)…"
@@ -72,12 +66,8 @@ if [ "${1:-}" = "setup" ]; then
   exit 0
 fi
 
-# --- run both servers --------------------------------------------------------
 pids=()
 
-# Recursively terminate a process and all its descendants. uvicorn --reload
-# spawns a worker child and npm spawns the Vite process, so killing only the
-# top pid would orphan them on ports 8000/5173. Depth-first: children first.
 kill_tree() {
   local pid=$1
   local child
@@ -108,9 +98,7 @@ pids+=($!)
 
 ok "Both servers running. Open http://localhost:5173  (Ctrl+C to stop)"
 
-# Wait for either process to exit; cleanup trap stops the other.
-# (Not `wait -n`: that needs bash 4.3+, but macOS ships bash 3.2 as /bin/sh,
-# which is what `sh dev.sh` invokes regardless of this file's shebang.)
+# wait -n needs bash 4.3 and macOS ships 3.2: https://www.gnu.org/software/bash/manual/bash.html#index-wait
 while :; do
   for pid in "${pids[@]}"; do
     kill -0 "$pid" 2>/dev/null || exit 0

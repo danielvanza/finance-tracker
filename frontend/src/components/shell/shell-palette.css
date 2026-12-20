@@ -1,5 +1,3 @@
-/* The palette reuses the category picker's panel, search and rows (transactions.css): a centred
-   card from 720px, a sheet hanging from the top of a phone so the keyboard never covers it. */
 .pal-scrim {
   align-items: flex-start;
   padding: 0;
@@ -18,8 +16,6 @@
   padding: 0.9rem 0.9rem 0;
 }
 
-/* Rows start where the field does (0.9rem); icon, row text and group labels sit 0.8rem inside,
-   and the icon is centred on the field (the shared 0.3rem offset is for a 0.6rem padding). */
 .pal .cs-search svg {
   left: 1.7rem;
   top: calc(50% + 0.45rem);
@@ -82,7 +78,6 @@
   }
 }
 
-/* Keyboard shortcuts: the keys on the left, what they do beside them. */
 .pal-keys {
   margin: 0;
 }
@@ -111,7 +106,6 @@
   color: var(--quiet);
 }
 
-/* A touch screen has no keyboard to press the hints on. */
 @media (hover: none) {
   .pal .cs-opt .kbd {
     display: none;

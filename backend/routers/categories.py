@@ -18,7 +18,7 @@ def _out(cat: Category) -> dict:
     return {
         "id": cat.id,
         "name": cat.name,
-        "type": cat.type.value if hasattr(cat.type, "value") else str(cat.type),
+        "type": str(cat.type),
         "sort_order": cat.sort_order,
     }
 

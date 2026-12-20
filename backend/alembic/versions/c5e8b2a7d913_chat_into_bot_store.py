@@ -36,7 +36,6 @@ CARD_STATUS = {"pending": "open"}
 
 
 def _iso(value) -> str:
-    """An old naive-UTC timestamp as the kit writes times: ISO 8601, UTC, milliseconds, Z."""
     if value is None:
         moment = datetime.now(UTC)
     elif isinstance(value, datetime):
@@ -58,15 +57,13 @@ def _dumps(value) -> str:
 
 
 def _kind(row, payload: dict) -> str:
-    """The kit's kind: a card is `card`, "which one?" an answer with options, every row of a card `all_rows`."""
     if row.kind == "answer" and payload.get("groups"):
         return "all_rows"
     return KINDS.get(row.kind, row.kind)
 
 
 def _message_payload(row, payload: dict) -> tuple[dict, list]:
-    """The old payload in the kit's shape, and the live log, which the kit keeps in its own column."""
-    from assistant import questions  # pure helpers; the bot itself is not started here
+    from assistant import questions
 
     payload = dict(payload or {})
     steps = list(payload.pop("steps", None) or [])
@@ -90,7 +87,6 @@ def _message_payload(row, payload: dict) -> tuple[dict, list]:
 
 
 def _card(row, message_payload: dict) -> tuple[dict, dict | None]:
-    """A card's preview and result in the shape finance's bot gives them (assistant/bot.py)."""
     from assistant import actions
     from assistant.bot import card_preview
 
@@ -132,7 +128,7 @@ def _copy(bind) -> None:
     ).fetchall()
     newest = max((m.id for m in messages), default=0)
     path = _store_path(bind)
-    store = Store(path)  # creates the kit's schema; no worker runs here
+    store = Store(path)
     runner, model = "claude-cli", os.getenv("CHAT_MODEL", "sonnet")
     with store.write() as kit:
         marked = kit.execute("SELECT value FROM bot_meta WHERE key = ?", (MARK,)).fetchone()
@@ -148,7 +144,7 @@ def _copy(bind) -> None:
             raise RuntimeError(
                 f"{path} already holds chat messages, so the old chat was not copied into it. Nothing was dropped."
             )
-        current: dict[str, int] = {}  # channel -> its conversation being filled
+        current: dict[str, int] = {}
         conversation_of: dict[int, int] = {}
         payloads: dict[int, dict] = {}
         created: dict[int, str] = {}
@@ -185,7 +181,7 @@ def _copy(bind) -> None:
                     at,
                 ),
             )
-            if row.kind == "new_chat":  # the marker closes its conversation; what follows starts the next one
+            if row.kind == "new_chat":
                 start(row.channel, at)
 
         for row in proposals:
@@ -214,7 +210,7 @@ def _copy(bind) -> None:
                     None if status == "open" else at,
                 ),
             )
-        for message_id, payload in payloads.items():  # a remembered shop now lives on the card's message
+        for message_id, payload in payloads.items():
             if payload.get("remembered"):
                 kit.execute("UPDATE bot_messages SET payload = ? WHERE id = ?", (_dumps(payload), message_id))
 

@@ -426,7 +426,7 @@
       },
       "response": "{ conversation: {id, channel, runner, model}, messages: [Message], busy }",
       "frontend_caller": null,
-      "note": "the bot kit's HTTP API (botkit SPEC §9), mounted at /chat; see docs/bot.md for finance's kinds, payloads and actions"
+      "note": "the bot kit's HTTP API (botkit SPEC §9), mounted at /chat; finance's kinds and payloads are in backend/assistant/bot.py"
     },
     {
       "id": "chat-message-post",
@@ -442,7 +442,7 @@
       "response": "202 Message; a typed yes/no/show all to the card in front of the person is settled at once",
       "error_contract": "404 unknown choice, 422 empty",
       "frontend_caller": null,
-      "note": "the bot kit's HTTP API (botkit SPEC §9), mounted at /chat; see docs/bot.md for finance's kinds, payloads and actions"
+      "note": "the bot kit's HTTP API (botkit SPEC §9), mounted at /chat; finance's kinds and payloads are in backend/assistant/bot.py"
     },
     {
       "id": "chat-upload-post",
@@ -452,7 +452,7 @@
       "response": "202 Message (handled in the background)",
       "error_contract": "404 unknown kind, 422 too large",
       "frontend_caller": null,
-      "note": "the bot kit's HTTP API (botkit SPEC §9), mounted at /chat; see docs/bot.md for finance's kinds, payloads and actions"
+      "note": "the bot kit's HTTP API (botkit SPEC §9), mounted at /chat; finance's kinds and payloads are in backend/assistant/bot.py"
     },
     {
       "id": "chat-stop",
@@ -463,7 +463,7 @@
       },
       "response": "{ stopped }",
       "frontend_caller": null,
-      "note": "the bot kit's HTTP API (botkit SPEC §9), mounted at /chat; see docs/bot.md for finance's kinds, payloads and actions"
+      "note": "the bot kit's HTTP API (botkit SPEC §9), mounted at /chat; finance's kinds and payloads are in backend/assistant/bot.py"
     },
     {
       "id": "chat-new",
@@ -474,7 +474,7 @@
       },
       "response": "{ conversation }",
       "frontend_caller": null,
-      "note": "the bot kit's HTTP API (botkit SPEC §9), mounted at /chat; see docs/bot.md for finance's kinds, payloads and actions"
+      "note": "the bot kit's HTTP API (botkit SPEC §9), mounted at /chat; finance's kinds and payloads are in backend/assistant/bot.py"
     },
     {
       "id": "chat-runners-get",
@@ -485,7 +485,7 @@
       },
       "response": "{ runners: [RunnerStatus], selected: {runner, model} }",
       "frontend_caller": null,
-      "note": "the bot kit's HTTP API (botkit SPEC §9), mounted at /chat; see docs/bot.md for finance's kinds, payloads and actions"
+      "note": "the bot kit's HTTP API (botkit SPEC §9), mounted at /chat; finance's kinds and payloads are in backend/assistant/bot.py"
     },
     {
       "id": "chat-runner-post",
@@ -499,7 +499,7 @@
       "response": "{ selected }",
       "error_contract": "422 unknown runner or model",
       "frontend_caller": null,
-      "note": "the bot kit's HTTP API (botkit SPEC §9), mounted at /chat; see docs/bot.md for finance's kinds, payloads and actions"
+      "note": "the bot kit's HTTP API (botkit SPEC §9), mounted at /chat; finance's kinds and payloads are in backend/assistant/bot.py"
     },
     {
       "id": "chat-starters-get",
@@ -511,7 +511,7 @@
       },
       "response": "{ starters: [{label, text}] }",
       "frontend_caller": null,
-      "note": "the bot kit's HTTP API (botkit SPEC §9), mounted at /chat; see docs/bot.md for finance's kinds, payloads and actions"
+      "note": "the bot kit's HTTP API (botkit SPEC §9), mounted at /chat; finance's kinds and payloads are in backend/assistant/bot.py"
     },
     {
       "id": "chat-card-apply",
@@ -523,7 +523,7 @@
       "response": "Message; runs once; a changed card is shown again, not applied",
       "error_contract": "404",
       "frontend_caller": null,
-      "note": "the bot kit's HTTP API (botkit SPEC §9), mounted at /chat; see docs/bot.md for finance's kinds, payloads and actions"
+      "note": "the bot kit's HTTP API (botkit SPEC §9), mounted at /chat; finance's kinds and payloads are in backend/assistant/bot.py"
     },
     {
       "id": "chat-card-reject",
@@ -533,7 +533,7 @@
       "response": "Message",
       "error_contract": "404",
       "frontend_caller": null,
-      "note": "the bot kit's HTTP API (botkit SPEC §9), mounted at /chat; see docs/bot.md for finance's kinds, payloads and actions"
+      "note": "the bot kit's HTTP API (botkit SPEC §9), mounted at /chat; finance's kinds and payloads are in backend/assistant/bot.py"
     },
     {
       "id": "chat-change-undo",
@@ -543,7 +543,7 @@
       "response": "Message (finance has no immediate changes)",
       "error_contract": "404",
       "frontend_caller": null,
-      "note": "the bot kit's HTTP API (botkit SPEC §9), mounted at /chat; see docs/bot.md for finance's kinds, payloads and actions"
+      "note": "the bot kit's HTTP API (botkit SPEC §9), mounted at /chat; finance's kinds and payloads are in backend/assistant/bot.py"
     },
     {
       "id": "chat-message-action",
@@ -555,7 +555,7 @@
       "response": "Message; actions answer, something_else, remember (questions), show_all, remember_shops (cards)",
       "error_contract": "404",
       "frontend_caller": null,
-      "note": "the bot kit's HTTP API (botkit SPEC §9), mounted at /chat; see docs/bot.md for finance's kinds, payloads and actions"
+      "note": "the bot kit's HTTP API (botkit SPEC §9), mounted at /chat; finance's kinds and payloads are in backend/assistant/bot.py"
     },
     {
       "id": "chat-outbox-get",
@@ -566,7 +566,7 @@
       },
       "response": "{ replies, edits, in_flight }",
       "frontend_caller": null,
-      "note": "the bot kit's HTTP API (botkit SPEC §9), mounted at /chat; see docs/bot.md for finance's kinds, payloads and actions"
+      "note": "the bot kit's HTTP API (botkit SPEC §9), mounted at /chat; finance's kinds and payloads are in backend/assistant/bot.py"
     },
     {
       "id": "chat-message-delivered",
@@ -578,7 +578,7 @@
       "response": "{}",
       "error_contract": "404",
       "frontend_caller": null,
-      "note": "the bot kit's HTTP API (botkit SPEC §9), mounted at /chat; see docs/bot.md for finance's kinds, payloads and actions"
+      "note": "the bot kit's HTTP API (botkit SPEC §9), mounted at /chat; finance's kinds and payloads are in backend/assistant/bot.py"
     },
     {
       "id": "chat-message-image",
@@ -590,7 +590,7 @@
       "response": "image/png: the chart drawn from the numbers saved with that reply",
       "error_contract": "404 no chart, 422 unknown theme",
       "frontend_caller": null,
-      "note": "the bot kit's HTTP API (botkit SPEC §9), mounted at /chat; see docs/bot.md for finance's kinds, payloads and actions"
+      "note": "the bot kit's HTTP API (botkit SPEC §9), mounted at /chat; finance's kinds and payloads are in backend/assistant/bot.py"
     },
     {
       "id": "set-asides-list",

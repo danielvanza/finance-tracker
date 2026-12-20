@@ -1,4 +1,6 @@
 /* eslint-disable @typescript-eslint/no-explicit-any -- API responses in the test harness */
+// Throwaway apps for the specs: backend, built frontend, Telegram front and stand-ins, under ~/.cache/hf-bot-kit-e2e.
+// They live there, not in /tmp: botkit's sandbox refuses a Claude home under a folder that holds a repository.
 import { execFileSync, spawn, type ChildProcess } from 'node:child_process'
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import http from 'node:http'
@@ -11,12 +13,8 @@ export const repo = path.resolve(here, '..', '..')
 const backend = path.join(repo, 'backend')
 const python = path.join(backend, '.venv', 'bin', 'python')
 export const artifacts = process.env.E2E_ARTIFACTS ?? path.join(tmpdir(), 'hf-chat-e2e')
-// The throwaway apps live here, not in /tmp: botkit's sandbox refuses a Claude home under a folder that holds a
-// repository or agent instructions, and /tmp on this machine has a stray .git.
 const scratch = process.env.E2E_TMP ?? path.join(homedir(), '.cache', 'hf-bot-kit-e2e')
 
-// A stand-in for the claude CLI, used where a spec needs import sorting without the real login. The chat's scripted
-// stand-in is botkit's `script` runner (SCRIPT-* lines).
 const FAKE_CLAUDE = `#!/usr/bin/python3 -I
 import json, os, sys, time
 prompt = sys.stdin.read()
@@ -95,9 +93,6 @@ for _ in range(2000):
 done("")
 `
 
-// A stand-in for the claude CLI as the new app's sorter runs it (botkit's ClaudeCliRunner with no tools, in its
-// sandbox): it answers with what the spec put in the private home (/sandbox/home/fake/…), or fails as told. The chat
-// itself is scripted with botkit's `script` runner (SCRIPT-* lines), never with this.
 const FAKE_SORTER = `#!/usr/bin/python3 -I
 import json, os, sys, time
 prompt = sys.stdin.read()
@@ -127,16 +122,13 @@ if mode == "fail":
 out({"type": "result", "is_error": False, "result": read("plain") or read("reply", "[]")})
 `
 
-/** The ports a spec may use: E2E_PORT_BASE (default 18800) and the ones after it. */
 export const port = (i: number) => Number(process.env.E2E_PORT_BASE ?? 18800) + i
 
 export type AppOptions = {
   port: number
   fakeClaude?: boolean
   env?: Record<string, string>
-  /** Run another checkout's backend (the old app, for the side-by-side look check), with its own venv. */
   backend?: string
-  /** That checkout's built frontend. */
   dist?: string
 }
 
@@ -149,7 +141,6 @@ export class App {
     this.base = `http://127.0.0.1:${options.port}`
   }
 
-  /** The app's throwaway folder, made on first use (a skipped spec makes none). */
   private get dir() {
     if (!this.made) {
       mkdirSync(scratch, { recursive: true })
@@ -163,7 +154,6 @@ export class App {
   }
 
   async start() {
-    // A server left behind by an earlier run would quietly answer for this one, with its own code.
     if (
       !this.proc &&
       (await fetch(`${this.base}/api/health`).then(
@@ -180,13 +170,11 @@ export class App {
       LANG: 'C.UTF-8',
       DATABASE_URL: `sqlite:///${path.join(this.dir, 'finance.db')}`,
       BOT_DB_PATH: this.botDb,
-      // botkit's scripted model (SCRIPT-TOOL, SCRIPT-SAY, SCRIPT-SLOW, SCRIPT-FAIL lines) is in the picker as "Test script".
       FINANCE_SCRIPT_RUNNER: '1',
       FRONTEND_DIST: this.options.dist ?? path.join(repo, 'frontend', 'dist'),
       CLAUDE_CLI_HOME: this.home,
       CLAUDE_BIN: `${process.env.HOME}/.local/bin/claude`,
       AI_TIME_BUDGET_SECONDS: '240',
-      // What the bot says unasked is switched on by the spec that checks it, with a clock it controls.
       NUDGES: 'off',
       FINANCE_CLOCK_FILE: path.join(this.dir, 'clock'),
       ...this.options.env,
@@ -222,7 +210,6 @@ export class App {
         { timeout: 30_000 },
       )
       .toBe(200)
-    // The first-run tour dims the page for whoever has not seen it; these specs are about something else.
     await fetch(`${this.base}/api/tour`, { method: 'PUT' })
   }
 
@@ -235,7 +222,6 @@ export class App {
     if (this.made) rmSync(this.made, { recursive: true, force: true })
   }
 
-  /** Set the app's clock (local time, such as 2026-11-15T18:30), or let it follow the real one again. */
   clock(at: string | null) {
     const file = path.join(this.dir, 'clock')
     if (at === null) rmSync(file, { force: true })
@@ -246,7 +232,6 @@ export class App {
     return path.join(this.dir, 'bot.db')
   }
 
-  /** Rows read from the chat's own store (the bot kit's SQLite file). */
   botValue(query: string): any[] {
     const out = execFileSync(python, [
       '-c',
@@ -257,7 +242,6 @@ export class App {
     return JSON.parse(out.toString())
   }
 
-  /** Change the chat's own store directly (only to make a screen comparable, never to force a result). */
   botSql(statement: string, ...params: (string | number)[]) {
     execFileSync(python, [
       '-c',
@@ -268,24 +252,20 @@ export class App {
     ])
   }
 
-  /** The chat as the bubble reads it. */
   conversation(channel: 'bubble' | 'telegram' = 'bubble'): Promise<any> {
     return this.json(`/chat/conversation?channel=${channel}`)
   }
 
-  /** Which runner and model the channel's conversation uses from now on. */
   useRunner(runner: string, model: string, channel: 'bubble' | 'telegram' = 'bubble') {
     return this.post('/chat/runner', { channel, runner, model })
   }
 
-  /** Sends a message through the API and waits until the reply has landed; returns the messages after it. */
   async ask(text: string, channel: 'bubble' | 'telegram' = 'bubble') {
     const sent = await this.post('/chat/messages', { channel, text })
     await this.settled(channel)
     return (await this.conversation(channel)).messages.filter((m: any) => m.id >= sent.id)
   }
 
-  /** Sends a file, photo or voice note the way a chat does (multipart), and waits until it is dealt with. */
   async upload(
     kind: 'file' | 'photo' | 'voice',
     name: string,
@@ -302,7 +282,6 @@ export class App {
     return (await this.conversation(channel)).messages.filter((m: any) => m.id >= sent.id)
   }
 
-  /** One value read from the throwaway database. */
   value(query: string): unknown {
     const out = execFileSync(python, [
       '-c',
@@ -313,7 +292,6 @@ export class App {
     return JSON.parse(out.toString())
   }
 
-  /** Change the throwaway database directly, to force a failure the app can't be talked into. */
   sql(statement: string) {
     execFileSync(python, [
       '-c',
@@ -323,7 +301,6 @@ export class App {
     ])
   }
 
-  /** Every row of every table that holds the household's data, to prove nothing changed. */
   dump(): Record<string, unknown[]> {
     const dumpScript = [
       'import json, sqlite3, sys',
@@ -334,21 +311,18 @@ export class App {
     return JSON.parse(execFileSync(python, ['-c', dumpScript, path.join(this.dir, 'finance.db')]).toString())
   }
 
-  /** Where the fake reads its steering files: the old app's work folder, or the new app's private home. */
   private get fakeDir() {
     const dir = this.options.backend ? path.join(this.home, 'work') : path.join(this.home, 'home', 'fake')
     mkdirSync(dir, { recursive: true })
     return dir
   }
 
-  /** Steer the fake Claude (the old app's whole fake; the new app's sorter: mode, delay, plain/reply). */
   fake(files: Record<string, string>) {
     for (const [name, content] of Object.entries(files)) {
       writeFileSync(path.join(this.fakeDir, name), content)
     }
   }
 
-  /** Every call the new app's fake sorter has had (argv and prompt), oldest first. */
   sorterCalls(): { argv: string[]; prompt: string }[] {
     const file = path.join(this.fakeDir, 'calls.jsonl')
     if (!existsSync(file)) return []
@@ -362,12 +336,10 @@ export class App {
     return JSON.parse(readFileSync(path.join(this.home, 'work', 'last-call.json'), 'utf8'))
   }
 
-  /** One run: a tool call such as a card, then the reply text; or only text, for kind answer. */
   fakeReply(reply: unknown) {
     this.fake({ mode: 'reply', delay: '0', script: '', reply: JSON.stringify(reply), 'tool-calls.jsonl': '' })
   }
 
-  /** Claude's steps in order, kept across runs: tool calls, with each run ending at an answer. Forgets earlier calls. */
   script(steps: { reply: unknown; delay?: number; repeat?: boolean }[]) {
     this.fake({
       mode: 'reply',
@@ -379,7 +351,6 @@ export class App {
     })
   }
 
-  /** Every tool call the fake Claude has made since the last script(). */
   toolCalls(): { tool: string; args: any; isError: boolean; text: string }[] {
     return readFileSync(path.join(this.home, 'work', 'tool-calls.jsonl'), 'utf8')
       .split('\n')
@@ -387,7 +358,6 @@ export class App {
       .map((line) => JSON.parse(line))
   }
 
-  /** Every result the query tool handed back, with its row labels taken off again. */
   queryResults(): any[] {
     return this.toolCalls()
       .filter((c) => c.tool === 'run_query' && !c.isError)
@@ -395,13 +365,11 @@ export class App {
       .map((r) => (r.rows ? { ...r, columns: r.columns.slice(1), rows: r.rows.map((row: any[]) => row.slice(1)) } : r))
   }
 
-  /** What the query tool last said about gaps in the data. */
   coverage(): any {
     const last = this.toolCalls().findLast((c) => c.tool === 'run_query' && !c.isError)!
     return JSON.parse(last.text).coverage
   }
 
-  /** Every call the fake Claude has had since the last script(). */
   calls(): { argv: string[]; prompt: string }[] {
     return readFileSync(path.join(this.home, 'work', 'calls.jsonl'), 'utf8')
       .split('\n')
@@ -457,13 +425,11 @@ export class App {
     return this.json('/import/confirm', { method: 'POST', body: form })
   }
 
-  /** Starts both chats afresh. */
   async newChats() {
     await this.post('/chat/new', { channel: 'bubble' })
     await this.post('/chat/new', { channel: 'telegram' })
   }
 
-  /** Waits until nothing is queued or being worked on in a chat. */
   async settled(channel: 'bubble' | 'telegram' = 'bubble') {
     await expect
       .poll(
@@ -477,15 +443,12 @@ export class App {
   }
 }
 
-// ---- Telegram's API, as far as the bot uses it ------------------------------------------------
-
 export const DANIEL = 424242
 export const PARTNER = 424243
 export const STRANGER = 777001
 export const GROUP = -1004242420000
 export const TOKEN = '999:e2e-finance-bot-token'
 
-/** `text` is what a person reads; `html` is what the bot sent, layout and all. */
 type StubMessage = {
   message_id: number
   chat_id: number
@@ -498,7 +461,6 @@ type StubMessage = {
 
 const TAG = /<(\/?)(b|i|pre|blockquote)( expandable)?>/g
 
-/** What Telegram would show for a message sent as HTML, or null when it would refuse to parse it. */
 export function shownText(html: string): string | null {
   const open: string[] = []
   for (const tag of html.matchAll(TAG)) {
@@ -520,7 +482,6 @@ export class TelegramStub {
   lateButtonPresses = false
   garbledAcknowledge = false
   failSendContaining: string | null = null
-  /** Messages whose layout Telegram would have refused. */
   readonly unreadable: string[] = []
   private updates: any[] = []
   private waiters: (() => void)[] = []
@@ -554,7 +515,6 @@ export class TelegramStub {
     res.end(JSON.stringify({ ok: true, result }))
   }
 
-  /** The text a person would read, or null after refusing a layout Telegram could not parse. */
   private shown(body: any, res: http.ServerResponse): string | null {
     if (body.parse_mode !== 'HTML') return body.text
     const shown = shownText(body.text)
@@ -677,14 +637,12 @@ export class TelegramStub {
     }
   }
 
-  /** Someone writes in the household's group, unless another chat is named. */
   text(from: number, text: string, chatId = GROUP, chatType = 'supergroup') {
     this.push({
       message: { message_id: this.nextMessage++, from: { id: from }, chat: { id: chatId, type: chatType }, text },
     })
   }
 
-  /** A private message to the bot. */
   private(from: number, text: string) {
     this.text(from, text, from, 'private')
   }
@@ -715,7 +673,6 @@ export class TelegramStub {
     })
   }
 
-  /** A photo, as Telegram sends it: several sizes of one picture, with whatever was written under it. */
   photo(from: number, picture: Buffer, caption?: string) {
     const fileId = `p${this.nextMessage}`
     this.files.set(fileId, picture)
@@ -734,7 +691,6 @@ export class TelegramStub {
     })
   }
 
-  /** Something the bot cannot read, such as a sticker. */
   other(from: number, field: string) {
     this.push({
       message: {
@@ -757,7 +713,6 @@ export class TelegramStub {
     })
   }
 
-  /** What the group shows right now: every message not deleted, as it currently reads. */
   showing() {
     return this.sent.filter((m) => !m.deleted && m.chat_id === GROUP)
   }
@@ -776,7 +731,6 @@ export class TelegramStub {
     return found!
   }
 
-  /** The next card the bot sent with this text: the live log also names a card it is preparing, but has no Apply. */
   card_after(count: number, text: string) {
     return this.reply_after(
       count,
@@ -813,12 +767,9 @@ export function startBot(stub: TelegramStub, apiUrl: string) {
   }
 }
 
-// ---- Dates and ING files ------------------------------------------------------------------------
-
 const iso = (d: Date) =>
   `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
 
-/** Dates around the financial month that starts on the 24th. */
 export function monthDates() {
   const today = new Date()
   const start = new Date(today.getFullYear(), today.getMonth() + (today.getDate() >= 24 ? 0 : -1), 24)
@@ -830,9 +781,7 @@ export function monthDates() {
     today: iso(today),
     label: key(label),
     previous: key(previousLabel),
-    /** The label of the financial month this many months back. */
     back: (months: number) => key(new Date(label.getFullYear(), label.getMonth() - months, 1)),
-    /** A day inside the financial month this many months back. */
     backDay: (months: number, day: number) =>
       iso(new Date(start.getFullYear(), start.getMonth() - months, start.getDate() + day)),
     inMonth: (day: number) => iso(add(start, day)),
@@ -849,8 +798,6 @@ export function ingRow(date: string, description: string, cents: number, note = 
 export const ING_HEADER =
   '"Date";"Name / Description";"Account";"Counterparty";"Code";"Debit/credit";"Amount (EUR)";"Transaction type";"Notifications";"Resulting balance";"Tag"'
 export const ingCsv = (rows: string[]) => [ING_HEADER, ...rows].join('\n') + '\n'
-
-// ---- Driving the bubble --------------------------------------------------------------------------
 
 export async function openChat(page: Page) {
   await page.getByRole('button', { name: 'Open chat' }).click()
@@ -883,7 +830,6 @@ export const euro = (cents: number) =>
     .toString()
     .replaceAll(/\B(?=(\d{3})+$)/g, '.')},${String(Math.abs(cents) % 100).padStart(2, '0')}`
 
-/** Nine months of synthetic bank rows, with a hole seven months back and a price change. */
 export async function seedHistory(app: App, d: ReturnType<typeof monthDates>) {
   await app.addRule('albert heijn', 'Food - Essential')
   await app.addRule('salaris voorbeeld', 'Salary')
@@ -914,20 +860,17 @@ export async function seedHistory(app: App, d: ReturnType<typeof monthDates>) {
 export const thread = (page: Page) => page.locator('.bk-thread')
 export const lastPending = (page: Page): Locator => page.locator('.bk-card[data-state="open"]').last()
 
-/** The waiting card for a change, found by Claude's one-sentence summary of it or by words the card shows. */
 export const pendingCard = (page: Page, text: string): Locator =>
   page
     .locator(`.bk-card[data-state="open"][data-summary*="${text.replaceAll('"', '\\"')}"]`)
     .or(page.locator('.bk-card[data-state="open"]', { hasText: text }))
 
-/** A script for botkit's test runner: each tool call as `SCRIPT-TOOL name {json}`, then what it says. */
 export function script(...lines: (string | [string, object])[]) {
   return lines
     .map((line) => (typeof line === 'string' ? line : `SCRIPT-TOOL ${line[0]} ${JSON.stringify(line[1])}`))
     .join('\n')
 }
 
-/** Presses a card's button and waits for that card, not an earlier one, to reach its result. */
 export async function decide(page: Page, card: Locator, button: string, state = 'applied') {
   const results = page.locator(`[data-state="${state}"]`)
   const before = await results.count()

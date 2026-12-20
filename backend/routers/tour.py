@@ -18,9 +18,9 @@ MAX_PERSON = 100
 def person(x_finances_user: Annotated[str, Header(alias=PERSON_HEADER)] = "") -> str:
     """Who is signed in, as the dashboard's sign-in proxy names them in X-Finances-User.
 
-    The app has no sign-in of its own, and the proxy never passes on a header a browser sent.
     Empty when nobody is named.
     """
+    # safety: X-Finances-User is trusted only because the proxy sets it and never passes on a browser's (docs/adr/0001-safety-rules.md, rule 10)
     return x_finances_user.strip().lower()[:MAX_PERSON]
 
 

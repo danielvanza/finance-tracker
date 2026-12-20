@@ -18,6 +18,7 @@ import ReportLink from '../components/reports/ReportLink'
 import PaceLine from './month/PaceLine'
 import Categories, { type KindFigures } from './month/Categories'
 import { elapsedShare, paymentsByCategory } from './month/projection'
+import { plural } from '../plural'
 
 const monthName = (label: string) => new Date(`${label}-15T12:00:00`).toLocaleDateString('en-GB', { month: 'short' })
 
@@ -29,7 +30,6 @@ function shiftMonth(label: string, by: number) {
 
 const eurosOrShort = (cents: number) => (cents < 0 ? `${formatEuros(-cents)} short` : formatEuros(cents))
 
-/** One sum per line, the last one the total. */
 function Sum({ lines, total }: { lines: Array<[string, string, string?]>; total: [string, string] }) {
   return (
     <dl>
@@ -56,7 +56,6 @@ const nextDay = (iso: string) => {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
 }
 
-/** How the headline is worked out as one sum, then the plan's own sum, with the bills and set-asides they allow for. */
 function Ledger({ p, free, daysToPayday }: { p: Pace; free: FreeToSpend; daysToPayday: number }) {
   const qc = useQueryClient()
   const leaveOut = async (key: string) => {
@@ -106,8 +105,8 @@ function Ledger({ p, free, daysToPayday }: { p: Pace; free: FreeToSpend; daysToP
             <>Nothing is free to spend this month.</>
           ) : (
             <>
-              {e(free.free_cents)} over {daysToPayday} day{daysToPayday === 1 ? '' : 's'}, today included ={' '}
-              <b>{e(free.per_day_cents)}</b> a day.
+              {e(free.free_cents)} over {plural(daysToPayday, 'day')}, today included = <b>{e(free.per_day_cents)}</b> a
+              day.
             </>
           )}
         </p>
@@ -187,8 +186,8 @@ function Ledger({ p, free, daysToPayday }: { p: Pace; free: FreeToSpend; daysToP
         <h2>If it goes on</h2>
         {free.month_end_cents !== null && free.avg_day_cents !== null ? (
           <p>
-            {eurosOrShort(free.free_cents)} free to spend, less {e(free.avg_day_cents)} for each of the {days} day
-            {days === 1 ? '' : 's'}
+            {eurosOrShort(free.free_cents)} free to spend, less {e(free.avg_day_cents)} for each of the{' '}
+            {plural(days, 'day')}
             {from && days > 0 ? (
               <>
                 {' '}
@@ -207,7 +206,6 @@ function Ledger({ p, free, daysToPayday }: { p: Pace; free: FreeToSpend; daysToP
   )
 }
 
-/** The headline: what is free until payday, or what the month came to, or why it can't be said yet. */
 function Hero({ p }: { p: Pace }) {
   if (p.status === 'empty') {
     return (
@@ -269,7 +267,7 @@ function Hero({ p }: { p: Pace }) {
               : `About ${formatEuros(f.per_day_cents)} a day`}
         </p>
         <p className="ov-note" data-tour="free">
-          {days} day{days === 1 ? '' : 's'} to payday, today included.
+          {plural(days, 'day')} to payday, today included.
         </p>
         <dl className="ov-strip" aria-label="What it is made of" data-tour="strip">
           <div>
@@ -322,9 +320,7 @@ function GapToFill({ p }: { p: Pace }) {
       {range && (
         <div>
           <span>{range}</span>
-          <small>
-            {behind.length} month{behind.length === 1 ? '' : 's'}
-          </small>
+          <small>{plural(behind.length, 'month')}</small>
         </div>
       )}
       {p.last_import_by_bank.map((b) => (
@@ -341,7 +337,6 @@ export default function Month() {
   const [picked, setPicked] = useState<string | undefined>()
   const [actionError, setActionError] = useState('')
 
-  // Moving to another month keeps the one on screen, dimmed, until the next one has arrived.
   const paceQuery = useQuery({
     queryKey: ['pace', picked ?? 'current'],
     queryFn: () => api.getPace(picked),

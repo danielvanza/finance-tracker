@@ -27,7 +27,6 @@ const SKIM = 8
 const calm = () => !window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
 const clamp = (v: number, low: number, high: number) => Math.max(low, Math.min(high, v))
 
-/** The elements a step points at that are on screen right now (a phone and a desktop each hide some). */
 function targets(step: TourStep): HTMLElement[] {
   if (!step.at) return []
   return [...document.querySelectorAll<HTMLElement>(`[data-tour="${step.at}"]`)].filter(
@@ -48,7 +47,6 @@ function boxOf(els: HTMLElement[]): Box {
 /** The steps that have something to point at on this screen (the welcome and the last always do), as indexes. */
 export const shownSteps = () => TOUR_STEPS.flatMap((step, i) => (!step.at || targets(step).length > 0 ? [i] : []))
 
-/** Scrolls the page when the card would fit neither below nor above the box; the box as it will be once there. */
 function revealed(box: Box, cardHeight: number): { box: Box; moving: boolean } {
   const H = window.innerHeight
   const below = box.top >= SKIM && box.bottom + GAP + cardHeight + EDGE <= H

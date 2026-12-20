@@ -23,12 +23,8 @@ import {
 } from './model'
 import type { CsvTransaction, Report, ReportGroup } from './types'
 import '../../styles/reports.css'
+import { plural } from '../../plural'
 
-/**
- * The month report at `/report?month=YYYY-MM`: one A4 statement of the month (the verdict, the plan by kind and
- * category, what moved since the month before, the whole month). Without `?month=` it shows the current financial
- * month. It takes no props. On paper it drops the app's chrome and uses the system's paper colours in both themes.
- */
 export default function ReportPage() {
   const [params, setParams] = useSearchParams()
   const [moved, setMoved] = useState(false)
@@ -73,7 +69,6 @@ export default function ReportPage() {
     [pace, budget.data, summary.data, prevSummary.data, prevPace.data, transactions.data],
   )
 
-  // "Save as PDF" names the file after the page title.
   useEffect(() => {
     if (!report) return
     const old = document.title
@@ -304,9 +299,7 @@ function Group({ group, since }: { group: ReportGroup; since: string | null }) {
             aria-controls={`rep-quiet-${group.kind}`}
             onClick={() => setOpen((o) => !o)}
           >
-            <span>
-              Nothing spent in {quiet.length} {quiet.length === 1 ? 'category' : 'categories'}
-            </span>
+            <span>Nothing spent in {plural(quiet.length, 'category', 'categories')}</span>
             <span className="num">{formatEuros(quiet.reduce((a, r) => a + r.plan, 0))} planned</span>
           </button>
           <ul id={`rep-quiet-${group.kind}`} className={`rep-quiet-list${open ? ' is-open' : ''}`}>

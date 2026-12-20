@@ -113,7 +113,6 @@ function Detail({
           </div>
         ))}
         {txs.length > 0 && (
-          // Transactions reads these once on arrival: its Category chip, and This month for the current month.
           <Link className="cat-all" to={`/transactions?category=${row.category_id}${isCurrent ? '&month=1' : ''}`}>
             All payments
           </Link>
@@ -145,11 +144,9 @@ export default function Categories({
 }: {
   rows: BudgetRow[]
   month: string
-  /** The month shown is the current financial month. */
   isCurrent: boolean
   categories: Category[]
   todayPct: number | null
-  /** Figures shown in each group's heading; null where the month is not known. */
   kinds?: KindFigures | null
   payments: Record<number, number> | null
   elapsed: number | null
@@ -164,7 +161,6 @@ export default function Categories({
       setFrozen(null)
       return
     }
-    // Switching straight from one open row to another keeps the order the first one froze.
     if (frozen === null) setFrozen(new Map([...rows].sort(byShare).map((r, i) => [r.category_id, i])))
     setOpen(id)
   }
@@ -226,7 +222,6 @@ export default function Categories({
       {KINDS.map((kind) => {
         const group = rows.filter((r) => r.category_type === kind.type).sort(order)
         if (group.length === 0) return null
-        // Rows with nothing spent fold into one line at the end of the group (two or more; one row costs no space).
         const untouched = group.filter((r) => (r.actual_amount_cents ?? 0) === 0)
         const fold = untouched.length >= 2
         const shown = fold ? group.filter((r) => !untouched.includes(r)) : group

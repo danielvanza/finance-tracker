@@ -14,7 +14,6 @@ import { BANKS } from './import/bank'
 import { showPanel } from './import/panel'
 import { catchupPath, catchupProgress } from './import/catchup'
 
-// A server rejection already says why the file could not be used and what is accepted: show that alone.
 const describeFailure = (e: unknown) => {
   const text = describeApiError(e)
   if (/^Server error \d+\.$/.test(text)) return 'The server could not read that file. Try again in a moment.'
@@ -36,7 +35,6 @@ export default function Import() {
   const focusFileNext = useRef(false)
 
   const { data: pace } = useQuery({ queryKey: ['pace', 'current'], queryFn: () => api.getPace() })
-  // How things stood when the page opened: what this visit changed, and which banks the path lists.
   const [snapshot, setSnapshot] = useState<Pace | null>(null)
   if (pace && !snapshot) setSnapshot(pace)
   const path = snapshot ? catchupPath(snapshot) : null
@@ -64,7 +62,6 @@ export default function Import() {
     setResult(null)
   }
 
-  // The whole page takes a dropped CSV; a file let go outside the well must not replace the app with the raw file.
   const chooseDropped = useRef(choose)
   chooseDropped.current = choose
   useEffect(() => {
@@ -126,7 +123,6 @@ export default function Import() {
     setError('')
     try {
       const data = await api.confirmImport(file)
-      // The freshness lines and Month read the pace; make them current.
       void qc.invalidateQueries({ queryKey: ['pace'] })
       setImported((list) => [...list, source])
       setResult({ data, bank: source })

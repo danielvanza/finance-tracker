@@ -21,9 +21,6 @@ export default function PaceLine({ pace }: { pace: Pace }) {
   const planAt = (day: number) => Math.floor((plan * (day + 1)) / total)
 
   const today = dayNumber === null ? null : dayNumber - 1
-  // While the files reach today or yesterday the line runs on to today and the dot sits on it.
-  // When they stop earlier the line stops there too, today is a plain mark across the plot (nothing is
-  // guessed for the days between), and the verdict is said for the last day the files show.
   const lastIndex = daily.length - 1
   const lastSpent = daily[lastIndex]?.cumulative_cents
   const reachesToday = today !== null && daily.length > 0 && daily.length >= today
@@ -74,7 +71,6 @@ export default function PaceLine({ pace }: { pace: Pace }) {
     pace.status === 'ok'
       ? `Spending so far is ${formatEuros(pace.spendable_actual_cents)} against a plan of ${formatEuros(plan)} for the month${verdict ? `, ${verdict.text}` : ''}.`
       : `The plan is ${formatEuros(plan)} for the month. No spending is recorded yet.`
-  // The axis says "today" only where it cannot run into the first or last date.
   const showToday = today !== null && x(today) > 16 && x(today) < 78
 
   return (

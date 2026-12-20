@@ -20,7 +20,6 @@ def client(db):
 
 
 def _seed_dashboard_trio(db):
-    """The exact test_dashboard fixture trio (parity anchor)."""
     cat = db.query(Category).filter_by(name="Food - Essential").first()
     salary_cat = db.query(Category).filter_by(name="Salary").first()
     db.add(
@@ -63,7 +62,6 @@ def _seed_dashboard_trio(db):
 
 
 def test_parity_with_legacy_fixture(client, db):
-    """Exact cent values on the pre-refactor dashboard fixture trio."""
     _seed_dashboard_trio(db)
 
     r = client.get("/dashboard/summary?month=2026-04")
@@ -73,16 +71,13 @@ def test_parity_with_legacy_fixture(client, db):
     assert body["total_expenses_cents"] == 6740
     assert body["left_over_cents"] == 339286
 
-    # Budget actuals flow through the same service seam.
     food = db.query(Category).filter_by(name="Food - Essential").one()
     april_rows = client.get("/budget?month=2026-04").json()
     food_april = next(row for row in april_rows if row["category_id"] == food.id)
-    # Financial April = Mar 24 – Apr 23: the Mar 25 Albert Heijn spend counts.
     assert food_april["actual_amount_cents"] == 6740
 
     march_rows = client.get("/budget?month=2026-03").json()
     food_march = next(row for row in march_rows if row["category_id"] == food.id)
-    # Financial March = Feb 24 – Mar 23: only the Mar 23 Bol.com spend counts.
     assert food_march["actual_amount_cents"] == 2000
 
 
@@ -122,10 +117,6 @@ def test_empty_parts_yield_empty_maps():
 
 
 def test_null_and_explicit_flag_parts_net_through_service(client, db):
-    """Service-level mirror of test_split_refunds: a parent-flagged refund
-    split (NULL-flag rows inherit) nets against prior spend; an explicitly
-    flagged part behaves identically.
-    """
     food = db.query(Category).filter_by(name="Food - Essential").one()
     misc = db.query(Category).filter_by(name="Miscellaneous").one()
 
@@ -159,5 +150,5 @@ def test_null_and_explicit_flag_parts_net_through_service(client, db):
     parts = spend_service.confirmed_parts_in_range(db, start_date, end_date)
     totals = spend_service.spend_totals_by_category(parts)
 
-    assert totals[food.id] == Decimal("0.00")  # -60 spend + 60 netted refund
+    assert totals[food.id] == Decimal("0.00")
     assert totals[misc.id] == Decimal("-30.00")

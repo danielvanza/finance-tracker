@@ -12,6 +12,7 @@ import type { MerchantScope, MerchantView } from './types'
 import { useMerchantSheet } from './useMerchantSheet'
 import ViewSwitch from './ViewSwitch'
 import '../../styles/merchants.css'
+import { plural } from '../../plural'
 
 const FIRST = 8
 const STEP = 20
@@ -20,8 +21,6 @@ const SCOPES: Array<{ id: MerchantScope; label: string }> = [
   { id: 'six', label: '6 months' },
   { id: 'all', label: 'All time' },
 ]
-
-const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`
 
 /**
  * Where the money went: merchants ranked by spend in needs and wants, for this financial month,
@@ -43,8 +42,6 @@ export default function MerchantsView({ onView }: { onView: (view: MerchantView)
   const ready = transactions.data && categories.data && pace.data && settings.data
   const loaded = Boolean(ready)
 
-  // On a phone the review card can fill the screen above the switch: once the list is drawn (so the
-  // page is as tall as it will be), bring the switch to the top, as far as the page allows.
   useEffect(() => {
     if (!loaded || !window.matchMedia?.('(max-width: 719px)').matches) return
     const calm = window.matchMedia('(prefers-reduced-motion: reduce)').matches

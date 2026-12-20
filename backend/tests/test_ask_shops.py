@@ -56,7 +56,7 @@ def test_marking_a_shop_removes_its_rule_and_lists_it(client, db):
     assert r.json() == {"pattern": "medikamentediegrenze enschede", "removed_rules": ["medikamentediegrenze"]}
     assert [rule.pattern for rule in db.query(Rule).all()] == ["albert heijn"]
     assert client.get("/rules/ask-shops").json() == [{"pattern": "medikamentediegrenze enschede"}]
-    assert first.confirmed  # what was already sorted keeps its category
+    assert first.confirmed
 
     assert client.delete("/rules/ask-shops", params={"pattern": "MedikamenteDieGrenze ENSCHEDE"}).status_code == 200
     assert client.get("/rules/ask-shops").json() == []
@@ -75,10 +75,8 @@ def test_a_sure_guess_waits_and_each_payment_is_asked_alone(client, db):
 
     groups = [g for g in guesses.groups(db) if g.pattern.startswith("medikamente")]
     assert sorted(g.only for g in groups) == [one.id, two.id]
-    # Claude's guess first, then what the shop's earlier payments turned out to be.
     assert [o["category_id"] for o in guesses.options_for(db, groups[0])][:2] == [medical.id, food.id]
 
-    # An answer settles that payment only, and nothing is offered to remember.
     sorted_rows = guesses.answer(db, [one], food)
     db.commit()
     assert [t.id for t in sorted_rows] == [one.id] and not two.confirmed

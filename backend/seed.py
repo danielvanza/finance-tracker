@@ -42,7 +42,6 @@ def run_seed(db: Session) -> None:
     if db.query(Category).count() > 0:
         return
 
-    # Expense categories with default budgets
     for name, type_, order, default_amount in CATEGORIES:
         cat = db.query(Category).filter_by(name=name).first()
         if not cat:
@@ -53,19 +52,16 @@ def run_seed(db: Session) -> None:
         if not existing:
             db.add(Budget(category_id=cat.id, month=None, planned_amount=default_amount))
 
-    # Income categories (no budget)
     for name, type_, order in INCOME_CATEGORIES:
         cat = db.query(Category).filter_by(name=name).first()
         if not cat:
             db.add(Category(name=name, type=type_, sort_order=order))
 
-    # Exclude categories (no budget)
     for name, type_, order in EXCLUDE_CATEGORIES:
         cat = db.query(Category).filter_by(name=name).first()
         if not cat:
             db.add(Category(name=name, type=type_, sort_order=order))
 
-    # Settings
     for key, value in SETTINGS:
         existing = db.query(Setting).filter_by(key=key).first()
         if not existing:

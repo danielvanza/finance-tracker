@@ -25,7 +25,6 @@ export default function AddHost({ open, onClose }: { open: boolean; onClose: () 
   const before = useRef<Set<number> | null>(null)
   const opener = useRef<Element | null>(null)
 
-  // Remember what was there, so the saved row can be told apart afterwards.
   useEffect(() => {
     if (!open) return
     before.current = null
@@ -42,7 +41,6 @@ export default function AddHost({ open, onClose }: { open: boolean; onClose: () 
     }
   }, [open, qc])
 
-  // Escape closes the form, unless it is closing the category list inside it.
   useEffect(() => {
     if (!open) return
     const onKey = (e: KeyboardEvent) => {
@@ -64,7 +62,6 @@ export default function AddHost({ open, onClose }: { open: boolean; onClose: () 
     const rows = await qc.fetchQuery(LIST).catch(() => null)
     qc.invalidateQueries({ queryKey: ['transactions'] })
     const added = known && rows ? rows.filter((r) => !known.has(r.id)) : []
-    // "Save and add another" keeps the form open: the next save is told apart from this one.
     if (rows) before.current = new Set(rows.map((r) => r.id))
     setNote((prev) => ({ text: said(added), n: (prev?.n ?? 0) + 1 }))
   }

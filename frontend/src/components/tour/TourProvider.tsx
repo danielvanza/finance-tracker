@@ -15,7 +15,6 @@ const SETTLE_MS = 150
 const TOAST_MS = 6000
 const CLOSED = 'Tour closed. Replay it any time from Plan.'
 
-/** True once the Overview is on screen and nothing has been loading for a moment, so every step finds its element. */
 function useOverviewReady(waiting: boolean) {
   const queryClient = useQueryClient()
   const { pathname } = useLocation()

@@ -6,15 +6,15 @@ export interface TransactionSplit {
   id: number
   category_id: number | null
   category_name: string | null
-  amount_cents: number // renamed from `amount`; integer cents
-  is_refund: boolean // v2: per-part refund flag (NULL-inherit resolved server-side)
+  amount_cents: number
+  is_refund: boolean
 }
 
 export interface Transaction {
   id: number
   date: string
   description: string
-  amount_cents: number // renamed from `amount`
+  amount_cents: number
   source: TransactionSource
   category_id: number | null
   category_name: string | null
@@ -44,7 +44,7 @@ export interface ReviewTransaction extends Transaction {
   options?: ReviewOption[]
 }
 
-// Request payload for split parts — NO per-part refund on input (wire has none).
+/** A split part as sent: it has no per-part refund flag. */
 export interface SplitInput {
   category_id: number
   amount_cents: number
@@ -55,11 +55,16 @@ export interface SetAside {
   id: number
   name: string
   amount_cents: number
-  start_month: string // YYYY-MM
-  due_month: string // YYYY-MM
-  every_months: number | null // how often it comes back (3: quarterly, 12: yearly); null: once
-  monthly_cents: number // this month's share, which lowers what is free to spend
-  saved_cents: number // set aside so far for the bill that is coming
+  /** YYYY-MM */
+  start_month: string
+  /** YYYY-MM */
+  due_month: string
+  /** how often it comes back (3: quarterly, 12: yearly); null: once */
+  every_months: number | null
+  /** this month's share, which lowers what is free to spend */
+  monthly_cents: number
+  /** set aside so far for the bill that is coming */
+  saved_cents: number
   /** The payment that settled the bill; `counted_cents` of it had not been set aside yet and counts as spending. */
   payment: {
     transaction_id: number
@@ -68,7 +73,8 @@ export interface SetAside {
     amount_cents: number
     counted_cents: number
   } | null
-  over: boolean // a one-off whose due month has passed
+  /** a one-off whose due month has passed */
+  over: boolean
 }
 export interface SetAsides {
   month: string
@@ -78,7 +84,8 @@ export interface SetAsides {
 
 /** What can still be spent freely this month: the Month page's headline. */
 export interface FreeToSpend {
-  free_cents: number // the headline: money in (and expected) less spent, saved, bills, set-asides
+  /** the headline: money in (and expected) less spent, saved, bills, set-asides */
+  free_cents: number
   per_day_cents: number | null
   left_in_plan_cents: number
   bills_cents: number
@@ -92,20 +99,25 @@ export interface FreeToSpend {
   }>
   set_aside_cents: number
   set_asides: Array<{ id: number; name: string; monthly_cents: number }>
-  // What free_cents is made of: in + still expected in - spent - saved - bills - set-asides.
+  /** What free_cents is made of: in + still expected in - spent - saved - bills - set-asides. */
   money_in_cents: number
   income_expected_cents: number
   income_expected: Array<{ key: string; name: string; amount_cents: number; next_date: string | null }>
   spent_cents: number
-  saved_cents: number // put away less taken from savings
+  /** put away less taken from savings */
+  saved_cents: number
   taken_from_savings_cents: number
   to_save_cents: number
-  plan_free_cents: number // the plan's view: left in the plan less bills and set-asides
-  still_to_come_cents: number // bills + set-asides + still to save
-  avg_day_cents: number | null // null: too early, or no ordinary day yet
+  /** the plan's view: left in the plan less bills and set-asides */
+  plan_free_cents: number
+  /** bills + set-asides + still to save */
+  still_to_come_cents: number
+  /** null: too early, or no ordinary day yet */
+  avg_day_cents: number | null
   avg_day_days: number | null
   avg_day_spent_cents: number | null
-  days_ahead: number // days the average is carried over, today's part day included only if unseen
+  /** days the average is carried over, today's part day included only if unseen */
+  days_ahead: number
   month_end_cents: number | null
 }
 
@@ -120,10 +132,10 @@ export interface BudgetRow {
   id: number
   category_id: number
   category_name: string
-  category_type?: CategoryType // OPTIONAL: routers omit it pre-B2
+  category_type?: CategoryType
   month: string | null
-  planned_amount_cents: number // renamed from planned_amount
-  actual_amount_cents: number | null // renamed from actual_amount
+  planned_amount_cents: number
+  actual_amount_cents: number | null
 }
 
 /** What was written on Plan about one category in a month, or (no category) about the month. */
@@ -144,8 +156,7 @@ export interface AskShop {
   pattern: string
 }
 
-// NOTE: nested keys keep their LEGACY names by wire contract; the VALUES are
-// integer cents since B1 (see contracts api-contracts money_wire_format_v2).
+/** The dashboard summary: the nested keys keep their original names; all money is integer cents. */
 export interface DashboardSummary {
   month: string
   total_income_cents: number
@@ -155,15 +166,17 @@ export interface DashboardSummary {
   category_breakdown: Array<{
     category_id: number
     category_name: string
-    actual_cents: number // integer cents (B2 wire: *_cents nested keys)
-    planned_cents: number // integer cents
+    actual_cents: number
+    /** integer cents */
+    planned_cents: number
     type: CategoryType
   }>
-  needs_wants_savings: { needs_cents: number; wants_cents: number; savings_cents: number } // integer cents
+  needs_wants_savings: { needs_cents: number; wants_cents: number; savings_cents: number }
   income_breakdown: Array<{
     category_id: number
     category_name: string
-    amount_cents: number // integer cents
+    /** integer cents */
+    amount_cents: number
   }>
 }
 
@@ -181,9 +194,11 @@ export interface Pace {
   actual_cents: { needs: number; wants: number; savings: number }
   spendable_plan_cents: number
   spendable_actual_cents: number
-  free: FreeToSpend | null // the current month with bank data only
-  money_in_cents: number // confirmed income in the month
-  ordinary_day: { avg_cents: number; days: number; spent_cents: number } | null // finished days only
+  /** the current month with bank data only */
+  free: FreeToSpend | null
+  /** confirmed income in the month */
+  money_in_cents: number
+  ordinary_day: { avg_cents: number; days: number; spent_cents: number } | null
   newest_bank_date: string | null
   pace_delta_cents: number | null
   daily: Array<{ date: string; cumulative_cents: number }>
@@ -207,7 +222,8 @@ export interface DashboardTrends {
   months_requested: number
   start_month: string
   end_month: string
-  series: TrendMonth[] // oldest first
+  /** oldest first */
+  series: TrendMonth[]
 }
 
 export interface SettingsMap {
@@ -239,13 +255,15 @@ export interface ImportConfirmResponse {
   imported: number
   skipped_duplicates: number
   categorised_by_rule: number
-  categorised_by_ai: number // Claude was sure: counted already
-  doubtful: number // Claude was not sure: waiting for an answer
+  /** Claude was sure: counted already */
+  categorised_by_ai: number
+  /** Claude was not sure: waiting for an answer */
+  doubtful: number
   uncategorised: number
-  notes_added?: number // rows already in that got the bank's note they were imported without
+  /** rows already in that got the bank's note they were imported without */
+  notes_added?: number
 }
 
-// The chat's own kinds and card data (docs/bot.md); the rest of a chat message is bot-kit's Message.
 export interface ChatFieldChange {
   label: string
   before: string
@@ -266,19 +284,22 @@ export interface ChatTransactionRef {
 export interface ChatCardData {
   changes: ChatChange[]
   purchase: ChatTransactionRef | null
-  effect_lines: string[] // what it does to this month's budget lines, before → after
-  summed_up: boolean // many rows, shown as a summary; the rows themselves on request
+  /** what it does to this month's budget lines, before → after */
+  effect_lines: string[]
+  /** many rows, shown as a summary; the rows themselves on request */
+  summed_up: boolean
   rows: number
   payments: number
 }
 /** An applied card's `result`. */
 export interface ChatCardResult {
   applied_text?: string
-  effect_lines?: string[] // the budget lines as they stand now
-  waiting?: number // payments still waiting for an answer, when the card sorted waiting ones
+  effect_lines?: string[]
+  /** payments still waiting for an answer, when the card sorted waiting ones */
+  waiting?: number
   offer?: { transaction_ids: number[]; label: string } | null
 }
-/** A file made in the chat, on the answer it came with (`payload.export`, docs/bot.md). */
+/** A file made in the chat, on the answer it came with (`payload.export`). */
 export interface ChatExport {
   id: number
   filename: string

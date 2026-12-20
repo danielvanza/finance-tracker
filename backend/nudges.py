@@ -30,7 +30,7 @@ logger = logging.getLogger(__name__)
 
 CHANNEL = "telegram"
 STALE_DAYS = 7
-RECAP_WEEKDAY, RECAP_HOUR = 6, 18  # Sunday evening
+RECAP_WEEKDAY, RECAP_HOUR = 6, 18
 CLOSE_HOUR = 9
 TICK_SECONDS = float(os.getenv("NUDGE_TICK_SECONDS", "30"))
 _MONTHS = [
@@ -71,12 +71,8 @@ def _newest_bank_date(db) -> date | None:
 
 
 def _is_stale(db, today: date) -> date | None:
-    """The date the bank data runs to, if that is more than a week ago."""
     newest = _newest_bank_date(db)
     return newest if newest is not None and (today - newest).days > STALE_DAYS else None
-
-
-# ---- The three messages -------------------------------------------------------------------------
 
 
 def stale_text(newest: date, today: date) -> str:
@@ -87,7 +83,6 @@ def stale_text(newest: date, today: date) -> str:
 
 
 def _standouts(overview: dict) -> list[str]:
-    """One or two things worth a line: the categories furthest over their plan, else the biggest spend."""
     rows = [c for c in overview["categories"] if c["type"] in ("needs", "wants")]
     over = sorted(
         (c for c in rows if c["planned_cents"] and c["spent_cents"] > c["planned_cents"]),
@@ -178,11 +173,7 @@ def close_text(db, label: tuple[int, int]) -> str:
     return "\n".join(lines[:4])
 
 
-# ---- When each is due ---------------------------------------------------------------------------
-
-
 def _recap_due(now: datetime) -> datetime:
-    """The newest Sunday 18:00 that has passed."""
     day = now.date() - timedelta(days=(now.weekday() - RECAP_WEEKDAY) % 7)
     due = datetime(day.year, day.month, day.day, RECAP_HOUR)
     return due if due <= now else due - timedelta(days=7)
@@ -192,12 +183,11 @@ def tick(now: datetime | None = None) -> list[str]:
     """Send whatever is due and allowed right now. Returns which messages went out."""
     now = now or clock.now()
     sent: list[str] = []
-    # Reminders were asked for, so they go out whether or not nudges are turned off, and each on its own.
     try:
         sent += ["reminder"] * reminders.send_due(now)
     except Exception:
         logger.exception("[nudges] sending reminders failed")
-    if not runtime_settings.nudges_on():  # only the automatic messages below are switched off
+    if not runtime_settings.nudges_on():
         return sent
     with SessionLocal() as db:
         start_day = spend_service.get_start_day(db)
@@ -205,7 +195,6 @@ def tick(now: datetime | None = None) -> list[str]:
         month_start = get_financial_month_range(*label, start_day)[0]
         close_due = datetime(month_start.year, month_start.month, month_start.day, CLOSE_HOUR)
         recap_due = _recap_due(now)
-        # The first time the app runs with these messages, nothing is owed for the past.
         if _get(db, "nudge_started") is None:
             _set(db, "nudge_started", now.isoformat(timespec="minutes"))
             if close_due <= now:
@@ -215,9 +204,6 @@ def tick(now: datetime | None = None) -> list[str]:
         if clock.quiet_hours(now):
             return sent
 
-        # Everything owed at this moment goes out as one message, so the group is pinged once. That holds
-        # for what was made earlier and nobody has been shown yet too (the bot was off, or had no group):
-        # it is said again as of now, in the same one message.
         owed, waiting_text = questions.waiting_nudge(CHANNEL)
         parts: list[str] = []
         kinds: list[str] = []
@@ -241,16 +227,14 @@ def tick(now: datetime | None = None) -> list[str]:
             sent.append("recap")
 
         if newest is not None:
-            last = (_get(db, "nudge_stale") or "|").split("|")  # when it was said, and how far the data ran then
+            last = (_get(db, "nudge_stale") or "|").split("|")
             said_at = datetime.fromisoformat(last[0]) if last[0] else None
-            # Seven full days, so that a week after a Sunday recap said it, the next recap says it, not a
-            # message of its own that morning.
             stale_new = said_at is None or now - said_at >= timedelta(days=STALE_DAYS) or last[1] != newest.isoformat()
             if stale_new or "stale" in owed:
-                if "recap" not in kinds:  # a recap of old data already says where the data stops and what to send
+                if "recap" not in kinds:
                     parts.append(stale_text(newest, now.date()))
                 kinds.append("stale")
-            if stale_new or recap_new:  # said just now, in its own words or the recap's: not again for a week
+            if stale_new or recap_new:
                 _set(db, "nudge_stale", f"{now.isoformat(timespec='minutes')}|{newest.isoformat()}")
             if stale_new:
                 sent.append("stale")
@@ -258,8 +242,6 @@ def tick(now: datetime | None = None) -> list[str]:
         if (parts and (sent or text != waiting_text)) or (owed and not parts):
             questions.post_nudge(CHANNEL, text, {"nudge": "+".join(kinds), "unasked": True})
         db.commit()
-    # Payments Claude was not sure of that nobody has been asked about yet, such as those from an import
-    # made at night on the Import page: asked now that it is day.
     questions.ask_questions(unasked=True)
     return sent
 

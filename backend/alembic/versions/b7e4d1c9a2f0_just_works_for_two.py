@@ -59,23 +59,18 @@ def upgrade() -> None:
     conn.execute(sa.text("DELETE FROM transactions WHERE standing_adjustment_id IS NOT NULL"))
     planned_for_invented: dict[int, float] = {}
     for row in adjustments:
-        # Only an adjustment that was switched on still had a plan made for it.
         taken = float(row.amount) if row.active else 0
         planned_for_invented[row.expense_category_id] = planned_for_invented.get(row.expense_category_id, 0) + taken
     for category_id in {row.income_category_id for row in adjustments} | set(planned_for_invented):
         name = conn.execute(sa.text("SELECT name FROM categories WHERE id = :c"), {"c": category_id}).scalar()
-        # Only the categories that existed for the adjustments are removed or renamed. One the household
-        # also uses for other things ("Food - Essential", "Other Income") is theirs and stays as it is.
         seeded = name in SEEDED_FOR_ADJUSTMENTS
         if seeded and _unused(conn, category_id):
             _drop_category(conn, category_id)
         elif category_id in planned_for_invented:
-            # The category stays, without the part of its plan that only covered the invented payments.
             conn.execute(
                 sa.text("UPDATE budgets SET planned_amount = MAX(0, planned_amount - :a) WHERE category_id = :c"),
                 {"a": planned_for_invented[category_id], "c": category_id},
             )
-            # Real payments in the allowance category were money moved to a personal account.
             if (
                 seeded
                 and not conn.execute(sa.text("SELECT 1 FROM categories WHERE name = :n"), {"n": PERSONAL}).first()
@@ -152,7 +147,6 @@ def upgrade() -> None:
     with op.batch_alter_table("rules") as batch:
         batch.drop_column("priority")
 
-    # A fresh database is filled by the seed, which only runs while there are no categories.
     if conn.execute(sa.text("SELECT 1 FROM categories LIMIT 1")).first():
         if not conn.execute(sa.text("SELECT 1 FROM categories WHERE name = :n"), {"n": PERSONAL}).first():
             last = conn.execute(sa.text("SELECT COALESCE(MAX(sort_order), 0) FROM categories")).scalar()

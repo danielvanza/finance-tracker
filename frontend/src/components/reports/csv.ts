@@ -5,12 +5,10 @@ const BOM = '\uFEFF'
 const SEPARATOR = ';'
 const HEADER = ['date', 'description', 'amount', 'amount_cents', 'category', 'source', 'confirmed', 'refund', 'split']
 
-/** 1234 -> "12,34": a decimal comma and no thousands mark, so a Dutch Excel reads it as a number. */
 const decimalComma = (cents: number) => centsToInputString(cents).replace('.', ',')
 
-/** Quote a field when it holds the separator, a quote or a line break. */
 function field(value: string, isText = true) {
-  // A text that starts like a formula would run in a spreadsheet: a leading apostrophe keeps it text.
+  // safety: text that starts like a formula gets an apostrophe, so a spreadsheet shows it (docs/adr/0001-safety-rules.md, rule 5)
   const safe = isText && /^[=+\-@\t\r]/.test(value) ? `'${value}` : value
   return /[;"\r\n]/.test(safe) ? `"${safe.replaceAll('"', '""')}"` : safe
 }

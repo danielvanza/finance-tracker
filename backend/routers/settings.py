@@ -17,15 +17,12 @@ router = APIRouter(prefix="/settings", tags=["settings"])
 
 
 def _is_split(value: str) -> bool:
-    """Three whole percentages for needs, wants and savings, such as 50/30/20, adding up to 100."""
     if not re.fullmatch(r"\d{1,3}/\d{1,3}/\d{1,3}", value):
         return False
     return sum(int(part) for part in value.split("/")) == 100
 
 
-# Per-key validation rules
 def _are_names(value: str) -> bool:
-    """Up to four names separated by ";", each long enough not to match half the bank's descriptions."""
     names = [name.strip() for name in value.split(";") if name.strip()]
     return len(value) <= 300 and len(names) <= 4 and all(4 <= len(name) <= 60 for name in names)
 
@@ -45,7 +42,6 @@ MESSAGES = {
     "target_split": "The three percentages must be whole numbers that add up to 100",
     "own_names": "A name needs at least 4 characters, and there can be four names at most",
 }
-# What applies while nothing is set (the environment's say, or the app's own).
 DEFAULTS = {"target_split": "50/30/20", "own_names": "", **runtime_settings.defaults()}
 
 
@@ -117,7 +113,6 @@ def patch_setting(key: str, body: SettingPatch, db: Session = Depends(get_db)):
 
     setting.value = body.value
     if key == "own_names":
-        # Transfers to these names that were waiting for an answer are sorted there and then.
         setting.value = ";".join(name.strip() for name in body.value.split(";") if name.strip())
         db.flush()
         guesses.sort_personal(db, guesses.waiting(db))

@@ -9,7 +9,7 @@ savings: it counts as a refund part there, lowering what was saved.
 
 from decimal import Decimal
 
-from models import Category, Transaction
+from models import Category, CategoryType, Transaction
 
 
 def effective_parts(tx: Transaction) -> list[tuple[int | None, Decimal, bool]]:
@@ -37,15 +37,13 @@ def taken_from_savings(category: Category | None, amount: Decimal) -> bool:
     """Money coming in on a savings category: taken back out of savings."""
     if category is None or amount <= 0:
         return False
-    kind = category.type.value if hasattr(category.type, "value") else str(category.type)
-    return kind == "savings"
+    return category.type == CategoryType.savings
 
 
 def spend_contribution(amount: Decimal, is_refund: bool) -> Decimal:
     """Signed contribution to category spend. Expenses contribute -amount.
     Refunds net against spend regardless of sign: -abs(amount) (a same-sign
-    negative refund part must not count as fresh spend). For every pre-v2 case
-    (positive refunds, negative expenses) this equals the historic -amount.
+    negative refund part must not count as fresh spend).
     """
     return -abs(amount) if is_refund else -amount
 

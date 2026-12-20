@@ -77,7 +77,6 @@ def test_review_endpoint_returns_unconfirmed(client):
 
 
 def test_review_endpoint_offers_claudes_options(client, db):
-    """The card's one-tap answers: Claude's guess first, then what else it considered."""
     misc, food = db.query(Category).filter(Category.type == "wants").limit(2).all()
     tx = db.query(Transaction).filter_by(confirmed=False).first()
     tx.category_id, tx.categorised_by, tx.ai_options = misc.id, "ai", [misc.id, food.id]
@@ -88,14 +87,10 @@ def test_review_endpoint_offers_claudes_options(client, db):
 
 
 def test_filter_by_financial_month(client, db):
-    """Transactions should filter by financial month, not calendar month."""
-    # Default start_day=24 from seed. Our fixture transactions are dated Mar 1 and Mar 2.
-    # "March 2026" financial month = Feb 24 – Mar 23. Both should be included.
     r = client.get("/transactions?month=2026-03")
     items = r.json()
     assert len(items) == 2
 
-    # "April 2026" financial month = Mar 24 – Apr 23. Neither should be included.
     r2 = client.get("/transactions?month=2026-04")
     items2 = r2.json()
     assert len(items2) == 0

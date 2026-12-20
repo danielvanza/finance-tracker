@@ -39,7 +39,6 @@ def current_index(db: Session) -> int:
 
 
 def _cycle(bill: SetAside, m: int) -> tuple[int, int] | None:
-    """The months (first, last) over which the bill that month m saves for is collected."""
     start, due = month_index(bill.start_month), month_index(bill.due_month)
     if m < start:
         return None
@@ -53,15 +52,11 @@ def _cycle(bill: SetAside, m: int) -> tuple[int, int] | None:
 
 
 def _nearest_due(bill: SetAside, p: int) -> int:
-    """The due month that a payment in month p settles. A bill may come a little early or late, so a
-    payment belongs to the due month it is nearest to; one before the first due month settles that one.
-    """
     due, n = month_index(bill.due_month), bill.every_months
     return max(due, due + n * round((p - due) / n)) if n else due
 
 
 def _paid_in(bill: SetAside, cycle: tuple[int, int], start_day: int):
-    """The linked payment that settles this cycle's bill, if there is one."""
     for tx in sorted(bill.payments, key=lambda t: t.counted_on):
         paid = label_month_for_date(tx.counted_on, start_day)
         p = paid[0] * 12 + paid[1] - 1

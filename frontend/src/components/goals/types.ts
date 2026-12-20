@@ -6,16 +6,23 @@ export interface Goal {
   category_id: number
   category_name: string
   target_cents: number
-  start_cents: number // in the pot when the goal started
-  started: string // YYYY-MM-DD
+  /** in the pot when the goal started */
+  start_cents: number
+  /** YYYY-MM-DD */
+  started: string
   by: string | null
   saved_cents: number
   status: GoalStatus
-  needed_cents: number | null // a month, to reach the target by `by`
-  pace_cents: number | null // a month, null until two finished months have bank data
-  short_cents: number | null // a month, when the pace is under what is needed
-  reach: string | null // projected month at the current pace
-  tick_pct: number | null // where an even path from the start to `by` would be today
+  /** a month, to reach the target by `by` */
+  needed_cents: number | null
+  /** a month, null until two finished months have bank data */
+  pace_cents: number | null
+  /** a month, when the pace is under what is needed */
+  short_cents: number | null
+  /** projected month at the current pace */
+  reach: string | null
+  /** where an even path from the start to `by` would be today */
+  tick_pct: number | null
 }
 
 export interface SavingsCategory {

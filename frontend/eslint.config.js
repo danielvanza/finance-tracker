@@ -19,5 +19,9 @@ export default defineConfig([
       ecmaVersion: 2020,
       globals: globals.browser,
     },
+    rules: {
+      // An empty catch block drops a failure on purpose: an error body that is not JSON, an optional lookup, a refused confirm.
+      'no-empty': ['error', { allowEmptyCatch: true }],
+    },
   },
 ])

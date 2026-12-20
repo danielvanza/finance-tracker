@@ -62,27 +62,22 @@ class Transaction(Base):
     date = Column(Date, nullable=False)
     amount = Column(Numeric(12, 2), nullable=False)
     description = Column(String, nullable=False)
-    # What the bank wrote with the payment, whole. NULL for a manual entry and for a row imported
-    # before notes were kept; importing its file again fills it in.
     note = Column(Text, nullable=True)
+    """What the bank wrote with the payment, whole. NULL for a manual entry and for a row imported before notes were kept; importing its file again fills it in."""
     source = Column(SAEnum(TransactionSource), nullable=False)
     category_id = Column(Integer, ForeignKey("categories.id", ondelete="SET NULL"), nullable=True)
     confirmed = Column(Boolean, default=False)
     categorised_by = Column(SAEnum(CategorisedBy), nullable=True)
     ai_confidence = Column(Float, nullable=True)
     import_hash = Column(String, nullable=False, unique=True)
-    # A positive amount marked as refund nets against its expense category
-    # instead of counting as income.
     is_refund = Column(Boolean, nullable=False, default=False, server_default="0")
-    # What Claude would also consider for a row it was not sure about, as category ids. NULL means the
-    # row has not been judged sure-or-doubtful yet; a list (even an empty one) means it has.
+    """A positive amount marked as refund nets against its expense category instead of counting as income."""
     ai_options = Column(JSON, nullable=True)
-    # The bill that does not come monthly this payment settles. Such a payment comes out of what was set
-    # aside and counts in no month's spending.
+    """What Claude would also consider for a row it was not sure about, as category ids. NULL means the row has not been judged sure-or-doubtful yet; a list (even an empty one) means it has."""
     set_aside_id = Column(Integer, ForeignKey("set_asides.id", ondelete="SET NULL"), nullable=True)
-    # The day the payment counts on when a person moved it to another financial month: that month's first
-    # day (moved later) or last day (moved earlier). NULL counts it on its bank date.
+    """The bill that does not come monthly this payment settles. Such a payment comes out of what was set aside and counts in no month's spending."""
     counts_on = Column(Date, nullable=True)
+    """The day the payment counts on when a person moved it to another financial month: that month's first day (moved later) or last day (moved earlier). NULL counts it on its bank date."""
     category = relationship("Category", back_populates="transactions")
     splits = relationship(
         "TransactionSplit",
@@ -109,9 +104,6 @@ class TransactionSplit(Base):
     transaction_id = Column(Integer, ForeignKey("transactions.id", ondelete="CASCADE"), nullable=False)
     category_id = Column(Integer, ForeignKey("categories.id", ondelete="SET NULL"), nullable=True)
     amount = Column(Numeric(12, 2), nullable=False)
-    # v2: BOOLEAN NULL — NULL means inherit parent transaction.is_refund
-    # (backward compatible); set explicitly when a single part of a split
-    # is a refund.
     is_refund = Column(Boolean, nullable=True)
     transaction = relationship("Transaction", back_populates="splits")
     category = relationship("Category")
@@ -124,9 +116,12 @@ class SetAside(Base):
     id = Column(Integer, primary_key=True)
     name = Column(String, nullable=False)
     amount = Column(Numeric(12, 2), nullable=False)
-    start_month = Column(Date, nullable=False)  # label month (1st) setting aside began
-    due_month = Column(Date, nullable=False)  # label month (1st) the bill is first due
-    every_months = Column(Integer, nullable=True)  # it comes back every this many months (12: yearly); NULL: once
+    start_month = Column(Date, nullable=False)
+    """label month (1st) setting aside began"""
+    due_month = Column(Date, nullable=False)
+    """label month (1st) the bill is first due"""
+    every_months = Column(Integer, nullable=True)
+    """it comes back every this many months (12: yearly); NULL: once"""
     payments = relationship("Transaction", back_populates="set_aside")
 
 
@@ -136,7 +131,8 @@ class AskShop(Base):
     """
 
     __tablename__ = "ask_shops"
-    pattern = Column(String, primary_key=True)  # as guesses.shop_pattern gives it
+    pattern = Column(String, primary_key=True)
+    """as guesses.shop_pattern gives it"""
 
 
 class IgnoredBill(Base):
@@ -153,10 +149,13 @@ class AddedBill(Base):
     id = Column(Integer, primary_key=True)
     name = Column(String, nullable=False)
     amount = Column(Numeric(12, 2), nullable=False)
-    day = Column(Integer, nullable=False)  # day of the month it is paid (a shorter month: its last day)
+    day = Column(Integer, nullable=False)
+    """day of the month it is paid (a shorter month: its last day)"""
     every_months = Column(Integer, nullable=False, default=1)
-    starts = Column(Date, nullable=False)  # calendar month (1st) of its first payment
-    matches = Column(String, nullable=False)  # text in the bank description of its payment
+    starts = Column(Date, nullable=False)
+    """calendar month (1st) of its first payment"""
+    matches = Column(String, nullable=False)
+    """text in the bank description of its payment"""
     category_id = Column(Integer, ForeignKey("categories.id", ondelete="SET NULL"), nullable=True)
     category = relationship("Category")
 
@@ -166,8 +165,10 @@ class BillChange(Base):
 
     __tablename__ = "bill_changes"
     key = Column(String, primary_key=True)
-    amount = Column(Numeric(12, 2), nullable=True)  # NULL: the amount the payments show
-    day = Column(Integer, nullable=True)  # NULL: the day the payments show
+    amount = Column(Numeric(12, 2), nullable=True)
+    """NULL: the amount the payments show"""
+    day = Column(Integer, nullable=True)
+    """NULL: the day the payments show"""
 
 
 class Rule(Base):
@@ -182,7 +183,8 @@ class Budget(Base):
     __tablename__ = "budgets"
     id = Column(Integer, primary_key=True)
     category_id = Column(Integer, ForeignKey("categories.id", ondelete="CASCADE"), nullable=False)
-    month = Column(Date, nullable=True)  # NULL = default template
+    month = Column(Date, nullable=True)
+    """NULL = default template"""
     planned_amount = Column(Numeric(12, 2), nullable=False)
     __table_args__ = (UniqueConstraint("category_id", "month"),)
     category = relationship("Category", back_populates="budgets")
@@ -229,7 +231,8 @@ class TourSeen(Base):
 
     __tablename__ = "tour_seen"
     person = Column(String, primary_key=True)
-    seen_at = Column(DateTime, nullable=False)  # the household's time (clock.now())
+    seen_at = Column(DateTime, nullable=False)
+    """the household's time (clock.now())"""
 
 
 class RemovedBankRow(Base):
@@ -238,7 +241,7 @@ class RemovedBankRow(Base):
     """
 
     __tablename__ = "removed_bank_rows"
-    import_hash = Column(String, primary_key=True)  # the removed row's import_hash
+    import_hash = Column(String, primary_key=True)
     date = Column(Date, nullable=False)
     amount = Column(Numeric(12, 2), nullable=False)
     description = Column(String, nullable=False)
@@ -252,7 +255,7 @@ class AppliedChange(Base):
 
     __tablename__ = "applied_changes"
     id = Column(Integer, primary_key=True)
-    card_id = Column(Integer, nullable=False, unique=True)  # the bot kit's card id
+    card_id = Column(Integer, nullable=False, unique=True)
     op = Column(String, nullable=False)
     rows = Column(JSON, nullable=False)
     applied_at = Column(DateTime, nullable=False)
@@ -271,7 +274,8 @@ class Reminder(Base):
     text = Column(String, nullable=False)
     next_at = Column(DateTime, nullable=True)
     anchor_at = Column(DateTime, nullable=False)
-    every = Column(String, nullable=True)  # week, month, year; empty for once
+    every = Column(String, nullable=True)
+    """week, month, year; empty for once"""
     created_at = Column(DateTime, nullable=False)
     last_sent_at = Column(DateTime, nullable=True)
 
@@ -282,5 +286,6 @@ class Export(Base):
     __tablename__ = "exports"
     id = Column(Integer, primary_key=True)
     filename = Column(String, nullable=False)
-    content = Column(LargeBinary, nullable=False)  # the file's bytes, as served
-    created_at = Column(DateTime, nullable=False)  # the household's time (clock.now())
+    content = Column(LargeBinary, nullable=False)
+    created_at = Column(DateTime, nullable=False)
+    """the household's time (clock.now())"""

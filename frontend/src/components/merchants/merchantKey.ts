@@ -32,12 +32,11 @@ const CITIES = new Set([
 ])
 const ALIASES: Array<[RegExp, string]> = [[/^amzn mktp/, 'Amazon']]
 
-/** Words of `text` with where each one ends, so the cut stays a real prefix of the original. */
 function cutTrailing(text: string): string {
   const words = [...text.matchAll(/\S+/g)].map((m) => ({ w: m[0], end: (m.index ?? 0) + m[0].length }))
   let kept = 0
   for (const [i, { w }] of words.entries()) {
-    if (i > 0 && /\d{3,}/.test(w)) break // a store or order number
+    if (i > 0 && /\d{3,}/.test(w)) break
     kept = i + 1
   }
   const lower = (i: number) => words[i].w.toLowerCase()

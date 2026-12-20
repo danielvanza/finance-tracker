@@ -96,18 +96,14 @@ def test_label_month_day_on_or_after_start_day_rolls_next():
 def test_label_month_day_before_start_day_stays_same_label():
     from financial_month import label_month_for_date
 
-    # Apr 10 lies inside label-April's range (Mar 24 - Apr 23), so (2026, 4)
     assert label_month_for_date(date(2026, 4, 10), 24) == (2026, 4)
-    # Mar 23 lies inside label-March's range (Feb 24 - Mar 23), so (2026, 3)
     assert label_month_for_date(date(2026, 3, 23), 24) == (2026, 3)
 
 
 def test_label_month_december_to_january_rollover_both_ways():
     from financial_month import label_month_for_date
 
-    # Late December rolls forward into next year's January label
     assert label_month_for_date(date(2026, 12, 24), 24) == (2027, 1)
-    # Early January stays inside next year's January label (range Dec 24 - Jan 23)
     assert label_month_for_date(date(2027, 1, 5), 24) == (2027, 1)
 
 

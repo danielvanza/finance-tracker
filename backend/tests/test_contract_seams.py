@@ -1,4 +1,4 @@
-"""Contract seam tests for the re-platform quality floor (task t_7205a29a).
+"""Contract seam tests.
 
 Every endpoint id in contracts/api-contracts.json must (a) exist as a route on
 the FastAPI app and (b) round-trip a real request/response through TestClient
@@ -83,8 +83,6 @@ def ep(endpoint_id):
         raise KeyError(f"unknown endpoint id in api-contracts.json: {endpoint_id!r}") from None
 
 
-# ING sample copied from backend/tests/test_importers.py (semicolon CSV,
-# quoted headers)
 ING_CSV = """"Date";"Name / Description";"Account";"Counterparty";"Code";"Debit/credit";"Amount (EUR)";"Transaction type";"Notifications";"Resulting balance";"Tag"
 "20260301";"Albert Heijn";"NL57INGB0000000000";"";"BA";"Debit";"67,40";"Payment terminal";"";"";"";""
 "20260302";"Salaris Bedrijf BV";"NL57INGB0000000000";"NL00INGB0002222222";"GT";"Credit";"3460,26";"Online Banking";"Maandloon";"";"";""
@@ -149,10 +147,6 @@ def _salary(db):
     return db.query(Category).filter_by(name="Salary").one()
 
 
-# ---------------------------------------------------------------------------
-# Route existence: every contract (method, path-template) resolves on the app
-# ---------------------------------------------------------------------------
-
 ROUTER_PREFIXES = [
     "/import",
     "/transactions",
@@ -170,11 +164,6 @@ ROUTER_PREFIXES = [
 
 
 def _iter_api_routes(routes, prefix=""):
-    """Yield (path, route) from the app's route tree. Newer FastAPI versions
-    nest included routers (_IncludedRouter.original_router) instead of
-    flattening them into app.routes, keeping an include's prefix aside (the chat
-    is the bot kit's router, included at /chat).
-    """
     for route in routes:
         if getattr(route, "path_format", None) is not None:
             yield prefix + route.path_format, route
@@ -207,11 +196,6 @@ def test_route_exists_for_every_contract_endpoint():
             missing.append(f"{eid} ({method} {path})")
 
     assert not missing, "contract endpoints missing from FastAPI app: " + "; ".join(missing)
-
-
-# ---------------------------------------------------------------------------
-# Round trips — PASS today (full contract shape asserted)
-# ---------------------------------------------------------------------------
 
 
 def test_seam_health(client):
@@ -273,7 +257,7 @@ def test_seam_import_confirm(client):
     assert all(isinstance(v, int) for v in b1.values())
     assert b1["imported"] == 2
     assert b1["skipped_duplicates"] == 0
-    assert b1["categorised_by_rule"] == 0  # no rules seeded yet
+    assert b1["categorised_by_rule"] == 0
     assert b1["categorised_by_rule"] + b1["categorised_by_ai"] + b1["uncategorised"] == b1["imported"]
 
     r2 = client.post(
@@ -316,7 +300,7 @@ def test_seam_categories_list(client):
     r = client.get(ep("categories-list")["path"])
     assert r.status_code == 200
     rows = r.json()
-    assert len(rows) >= 19  # 16 expense + 2 income + 1 exclude seeded
+    assert len(rows) >= 19
     orders = [c["sort_order"] for c in rows]
     assert orders == sorted(orders)
     for c in rows:
@@ -354,9 +338,6 @@ def test_seam_category_patch(client):
 
 
 def test_category_type_change_guard(client):
-    """v2 guard: type change blocked (422 + census detail) while dependents
-    exist unless force:true — ships with B2.
-    """
     created = client.post(
         ep("category-create")["path"],
         json={"name": "Guard Cat", "type": "wants"},
@@ -391,7 +372,7 @@ def test_seam_category_reorder(client, db):
     )
     assert r.status_code == 200
     out = r.json()
-    assert [e["id"] for e in out] == requested_ids  # response in REQUEST order
+    assert [e["id"] for e in out] == requested_ids
     orders = [e["sort_order"] for e in out]
     assert orders == sorted(orders)
     for e in out:
@@ -495,10 +476,6 @@ def test_seam_setting_patch(client):
     assert invalid.status_code == 422
 
 
-# ---------------------------------------------------------------------------
-# Round trips — full v2 wire shape asserted (un-xfailed in B2 P2)
-# ---------------------------------------------------------------------------
-
 LABEL_MONTH = "2026-01"
 
 
@@ -508,7 +485,7 @@ def test_seam_transactions_list(client):
     items = r.json()
     assert isinstance(items, list)
     assert len(items) >= 3
-    assert items[0]["confirmed"] is False  # unconfirmed first
+    assert items[0]["confirmed"] is False
     confirmed_dates = [t["date"] for t in items if t["confirmed"]]
     assert confirmed_dates == sorted(confirmed_dates, reverse=True)
     for tx in items:
@@ -526,7 +503,7 @@ def test_seam_transactions_next_review(client):
     r = client.get(ep("transactions-next-review")["path"])
     assert r.status_code == 200
     body = r.json()
-    assert body is not None  # seeded review queue is non-empty
+    assert body is not None
     assert set(body.keys()) == TX_OUT_KEYS | {"options"}
     for o in body["options"]:
         assert set(o.keys()) == {"category_id", "label", "refund"}
@@ -578,7 +555,7 @@ def test_seam_transaction_patch(client, db):
     tx = r.json()
     assert set(tx.keys()) == TX_OUT_KEYS
     assert tx["confirmed"] is True
-    assert tx["category_id"] is None  # split replaces single category
+    assert tx["category_id"] is None
     assert len(tx["splits"]) == 2
     for s in tx["splits"]:
         assert set(s.keys()) == SPLIT_OUT_KEYS

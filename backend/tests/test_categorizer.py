@@ -64,7 +64,6 @@ def test_strip_markdown_fences_no_fences():
 
 
 def test_rule_skips_income_category_for_expense(db):
-    """An expense transaction should NOT match a rule pointing to an income category."""
     income_cat = Category(name="Salary", type="income", sort_order=20)
     db.add(income_cat)
     db.flush()
@@ -72,11 +71,10 @@ def test_rule_skips_income_category_for_expense(db):
     db.commit()
 
     result = apply_rules(make_tx("Salaris Maart"), db)
-    assert result is None  # -10.00 should not match income category
+    assert result is None
 
 
 def test_rule_matches_income_category_for_positive_amount(db):
-    """A positive transaction should match a rule pointing to an income category."""
     income_cat = Category(name="Salary", type="income", sort_order=20)
     db.add(income_cat)
     db.flush()
@@ -96,7 +94,6 @@ def test_rule_matches_income_category_for_positive_amount(db):
 
 
 def test_rule_skips_expense_category_for_income(db):
-    """A positive transaction should NOT match a rule pointing to an expense category."""
     expense_cat = Category(name="Food", type="needs", sort_order=1)
     db.add(expense_cat)
     db.flush()
@@ -115,25 +112,21 @@ def test_rule_skips_expense_category_for_income(db):
 
 
 def test_rule_falls_through_to_next_on_sign_mismatch(db):
-    """A rule whose category does not fit the direction of the money is passed over for one that does."""
     income_cat = Category(name="Salary", type="income", sort_order=20)
     expense_cat = Category(name="Misc", type="wants", sort_order=9)
     db.add_all([income_cat, expense_cat])
     db.flush()
-    # An income category: wrong for money going out
     db.add(Rule(pattern="payment", category_id=income_cat.id))
-    # A spending category: right for money going out
     db.add(Rule(pattern="payment", category_id=expense_cat.id))
     db.commit()
 
-    tx = make_tx("Monthly payment")  # negative amount
+    tx = make_tx("Monthly payment")
     result = apply_rules(tx, db)
     assert result is not None
     assert result.name == "Misc"
 
 
 def test_ai_categoriser_filters_categories_by_sign_expense(db):
-    """AI prompt for expense transactions should only include expense categories."""
     expense_cat = Category(name="Food - Essential", type="needs", sort_order=1)
     income_cat = Category(name="Salary", type="income", sort_order=20)
     db.add_all([expense_cat, income_cat])
@@ -148,7 +141,6 @@ def test_ai_categoriser_filters_categories_by_sign_expense(db):
 
         batch_categorise_with_ai([make_tx("Albert Heijn")], db)
 
-    # Verify the prompt only contained expense categories
     call_args = mock_client.return_value.messages.create.call_args
     prompt = call_args.kwargs["messages"][0]["content"]
     assert "Food - Essential" in prompt
@@ -156,7 +148,6 @@ def test_ai_categoriser_filters_categories_by_sign_expense(db):
 
 
 def test_ai_categoriser_filters_categories_by_sign_income(db):
-    """AI prompt for income transactions should only include income categories."""
     expense_cat = Category(name="Food - Essential", type="needs", sort_order=1)
     income_cat = Category(name="Salary", type="income", sort_order=20)
     db.add_all([expense_cat, income_cat])
@@ -181,7 +172,6 @@ def test_ai_categoriser_filters_categories_by_sign_income(db):
 
     call_args = mock_client.return_value.messages.create.call_args
     prompt = call_args.kwargs["messages"][0]["content"]
-    # The categories it may choose from are the income ones; spending ones are only named as what a refund could be of.
     assert "Categories: Salary\n" in prompt
 
     assert 0 in result
@@ -189,7 +179,6 @@ def test_ai_categoriser_filters_categories_by_sign_income(db):
 
 
 def test_ai_categoriser_includes_sign_in_prompt(db):
-    """AI prompt should include the sign/amount context for each transaction."""
     cat = Category(name="Food - Essential", type="needs", sort_order=1)
     db.add(cat)
     db.commit()
@@ -205,13 +194,11 @@ def test_ai_categoriser_includes_sign_in_prompt(db):
 
     call_args = mock_client.return_value.messages.create.call_args
     prompt = call_args.kwargs["messages"][0]["content"]
-    # Money going out and money coming in are asked about separately, with the amount.
     assert prompt.startswith("Sort each payment below")
     assert "€" in prompt
 
 
 def test_ai_client_configured_with_timeout_and_retries(db):
-    """The Anthropic client must be constructed with the module timeout/retry constants."""
     mock_response = MagicMock()
     mock_response.content = [MagicMock(text='[{"index": 0, "category": "Food - Essential", "confidence": 0.9}]')]
 
@@ -225,14 +212,13 @@ def test_ai_client_configured_with_timeout_and_retries(db):
 
 
 def test_time_budget_stops_new_batches(db):
-    """Once the wall-clock budget expires, no NEW AI calls may be issued."""
     cat = Category(name="Other", type="wants", sort_order=1)
     db.add(cat)
     db.flush()
-    txs = [make_tx(f"Unknown Merchant {i}") for i in range(120)]  # 3 expense batches: 50/50/20
+    txs = [make_tx(f"Unknown Merchant {i}") for i in range(120)]
 
     def slow_create(*args, **kwargs):
-        time_module.sleep(0.08)  # one call must exceed the whole budget
+        time_module.sleep(0.08)
         mock_response = MagicMock()
         mock_response.content = [MagicMock(text="[]")]
         return mock_response
@@ -245,7 +231,6 @@ def test_time_budget_stops_new_batches(db):
         result = batch_categorise_with_ai(txs, db)
 
     assert mock_client.return_value.messages.create.call_count == 1
-    # Only first-batch indices (0..49) can appear; later batches (50+) must be absent
     for idx in result:
         assert idx < 50
 
@@ -256,7 +241,6 @@ def test_no_print_statements_in_ai_module():
 
 
 def test_ai_categoriser_is_shown_what_the_payer_typed(db):
-    """The typed part of the bank's note goes with the payment; a note of only bank fields does not."""
     db.add(Category(name="Travel", type="wants", sort_order=1))
     db.commit()
     mock_response = MagicMock()

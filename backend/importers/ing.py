@@ -9,7 +9,6 @@ from decimal import Decimal, InvalidOperation
 
 from .base import ParsedTransaction, deduplicate_hashes, make_hash
 
-# What each column is called in an English and in a Dutch export.
 _COLUMNS = {
     "date": ("date", "datum"),
     "name": ("name / description", "naam / omschrijving"),
@@ -21,7 +20,6 @@ _COLUMNS = {
 _REQUIRED = ("date", "name", "direction", "amount")
 _OUT, _IN = ("debit", "af"), ("credit", "bij")
 _AMOUNT = re.compile(r"\d+([.,]\d{1,2})?")
-# The fields ING writes into a payment's note, in either language.
 _NOTE_FIELDS = (
     "name",
     "naam",
@@ -66,7 +64,6 @@ def written(note: str | None) -> str:
 
 
 def _rows(text: str) -> list[dict[str, str]]:
-    """Each row keyed by what the column means, whichever language the file is in."""
     first_line = text.split("\n", 1)[0]
     delimiter = ";" if first_line.count(";") >= first_line.count(",") else ","
     reader = csv.reader(io.StringIO(text), delimiter=delimiter)

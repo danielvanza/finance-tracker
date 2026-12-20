@@ -29,7 +29,7 @@ KEY = "savings_goals"
 MAX_GOALS = 5
 MAX_NAME = 24
 MAX_CENTS = 99_999_999
-VALUE_LIMIT = 500  # settings.value is String(500)
+VALUE_LIMIT = 500
 PACE_MONTHS = 3
 PACE_NEEDS = 2
 BANK_SOURCES = (TransactionSource.ing,)
@@ -45,9 +45,12 @@ class GoalIn(BaseModel):
     name: str
     category_id: int
     target_cents: int = Field(gt=0, le=MAX_CENTS)
-    start_cents: int = Field(0, ge=0, le=MAX_CENTS)  # in the pot when the goal started
-    by: str | None = None  # financial month label, YYYY-MM
-    started: date | None = None  # kept by the client between edits; today when new
+    start_cents: int = Field(0, ge=0, le=MAX_CENTS)
+    """in the pot when the goal started"""
+    by: str | None = None
+    """financial month label, YYYY-MM"""
+    started: date | None = None
+    """kept by the client between edits; today when new"""
 
 
 class GoalsIn(BaseModel):
@@ -99,12 +102,10 @@ def _has_bank_data(db: Session, start: date, end: date) -> bool:
 
 
 def _saving_by_month(db: Session, current: int) -> dict[int, dict[int, int]]:
-    """For each of the last finished months with bank data: category id -> cents saved in it."""
     out: dict[int, dict[int, int]] = {}
     last = db.query(func.max(Transaction.date)).filter(Transaction.source.in_(BANK_SOURCES)).scalar()
     if last is None:
         return out
-    # The month the newest bank file falls in may not be complete yet, as on Month.
     through = _label_index(*label_month_for_date(last, spend_service.get_start_day(db)))
     for index in range(current - PACE_MONTHS, min(current, through)):
         start, end = spend_service.financial_month_bounds(db, index // 12, index % 12 + 1)
@@ -125,7 +126,7 @@ def _derive(db: Session, stored: list[dict], names: dict[int, str], today: date)
     for g in stored:
         cid = g.get("c")
         if cid not in names:
-            continue  # its category is gone or no longer a savings category
+            continue
         target, start_cents = int(g["t"]), int(g.get("s", 0))
         started = date.fromisoformat(g["d"])
         by = g.get("b")

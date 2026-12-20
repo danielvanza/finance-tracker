@@ -53,7 +53,6 @@ const pace = {
   end_date: '2026-11-23',
 } as Pace
 
-// 4 rows on screen; the review queue holds 115 (most of it not in the list a filter leaves).
 const list = [
   tx(1, { description: 'Albert Heijn Amsterdam', amount_cents: -2903 }),
   tx(2, { description: 'Jumbo Utrecht', amount_cents: -15000, date: '2026-09-01' }),
@@ -116,7 +115,7 @@ const rows = () => screen.getAllByRole('row').slice(1)
 describe('Transactions', () => {
   beforeEach(() => {
     vi.clearAllMocks()
-    Element.prototype.scrollIntoView = vi.fn() // jsdom has none
+    Element.prototype.scrollIntoView = vi.fn()
   })
 
   it('counts the review queue on its own, whatever the list is filtered to', async () => {
@@ -181,7 +180,7 @@ describe('Transactions', () => {
     await screen.findByText('115 to sort')
     await waitFor(() => expect(rows()).toHaveLength(4))
     await userEvent.click(screen.getByRole('button', { name: /^This month/ }))
-    expect(rows()).toHaveLength(3) // the September row is outside 24 Oct to 23 Nov
+    expect(rows()).toHaveLength(3)
     await userEvent.click(screen.getByRole('button', { name: /^This month/ }))
     await userEvent.click(screen.getByRole('button', { name: 'Over €100' }))
     expect(rows()).toHaveLength(1)
@@ -257,7 +256,6 @@ describe('Transactions', () => {
   it('holds the chips in the address: restores them on arrival, writes each one, and Clear takes them out', async () => {
     show('/transactions?review=1&over=1&category=999&source=zzz')
     await screen.findByText('115 to sort')
-    // An unknown category and an unknown source are ignored; the others apply.
     expect(await screen.findByText('No payments match these filters.')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: /^Needs review/ })).toHaveAttribute('aria-pressed', 'true')
     expect(screen.getByRole('button', { name: 'Over €100' })).toHaveAttribute('aria-pressed', 'true')
@@ -309,8 +307,6 @@ describe('Transactions', () => {
         ...over,
       })
 
-    // The shop has a second waiting payment; answering the first settles it. `afterwards` is how that
-    // second payment stands when Undo looks (changed by someone else, or not).
     const review = async (afterwards: Partial<Transaction> = {}) => {
       let answered = false
       const settled = later({
@@ -361,7 +357,6 @@ describe('Transactions', () => {
       expect(
         screen.getByText('Sorted Etos Apotheek as Utilities. 1 more followed.').closest('[role="status"]'),
       ).not.toBeNull()
-      // The queue is empty now: the card closes into All sorted, counting the payment that followed.
       expect(await screen.findByText(/These 2 payments count from now on/)).toBeInTheDocument()
       expect(screen.getByRole('progressbar', { name: 'Sorted on this visit' })).toHaveAttribute('aria-valuenow', '2')
       await user.click(screen.getByRole('button', { name: 'Undo' }))

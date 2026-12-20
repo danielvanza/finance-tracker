@@ -19,7 +19,6 @@ from models import AppliedChange, Category, RemovedBankRow, SetAside, Transactio
 
 @pytest.fixture
 def session(tmp_path, monkeypatch):
-    """A finance database on file, which actions' own transactions run against."""
     engine = create_engine(f"sqlite:///{tmp_path / 'finance.db'}", connect_args={"check_same_thread": False})
     Base.metadata.create_all(engine)
     monkeypatch.setattr(database, "engine", engine)
@@ -145,7 +144,7 @@ def test_a_bank_row_can_be_removed_and_a_later_import_does_not_bring_it_back(ses
     new = ParsedTransaction(date(2026, 11, 14), Decimal("-9.00"), "Jumbo", "ing", "jumbo-14")
     assert import_service.already_here([same, new], session) == [True, False]
     assert import_service.already_here([other_language, new], session) == [True, False]
-    assert import_service.already_here([same, other_language], session) == [True, False]  # one row answers for one
+    assert import_service.already_here([same, other_language], session) == [True, False]
 
 
 def test_undoing_a_removed_bank_row_brings_it_back_and_lets_it_in_again(session):
@@ -201,9 +200,6 @@ def test_the_transactions_page_still_cannot_delete_a_bank_row(session):
         transactions_router.delete_transaction(10, session)
 
 
-# ---- The Undo button ------------------------------------------------------------------------------------------
-
-
 def card(status="applied", until=None, **result) -> dict:
     return {"id": 7, "status": status, "preview": {"data": {}}, "result": {**result, "undo_until": until}}
 
@@ -217,7 +213,6 @@ def test_an_applied_card_offers_undo_for_a_week(monkeypatch):
     assert bot.card_buttons(card(until=gone), {"channel": "telegram", "payload": {}}) == []
     assert bot.card_buttons(card(until=soon), {"channel": "bubble", "payload": {"undone": True}}) == []
     assert bot.card_buttons(card(status="open", until=soon), {"channel": "bubble", "payload": {}}) == []
-    # A card applied before the app kept what cards change has no Undo.
     assert bot.card_buttons({**card(), "result": {}}, {"channel": "bubble", "payload": {}}) == []
     offer = {"transaction_ids": [1], "label": "Remember Jumbo for next time"}
     assert bot.card_buttons(card(until=soon, offer=offer), {"channel": "telegram", "payload": {}}) == [
@@ -297,7 +292,7 @@ def test_an_applied_undo_marks_the_card_it_undid(tmp_path, monkeypatch):
     ) == [7]
     bot._mark_undone(bot._undone_cards("card.undo", {"card_id": 7}))
     payload = store.message(40)["payload"]
-    assert payload["undone"] is True and payload["refresh"] is True  # Telegram edits it, taking Undo away
+    assert payload["undone"] is True and payload["refresh"] is True
 
 
 def test_a_card_moves_a_payment_to_another_month_and_undo_moves_it_back(session):

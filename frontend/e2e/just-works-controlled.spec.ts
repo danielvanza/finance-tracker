@@ -1,4 +1,6 @@
 /* eslint-disable @typescript-eslint/no-explicit-any -- API responses in the test harness */
+// The household flows (one Telegram group, sure guesses count, free to spend) on botkit's scripted model, a scripted
+// sorter and a held clock. What rests on Claude's judgement is in just-works-real.
 import { execFileSync } from 'node:child_process'
 import { readFileSync } from 'node:fs'
 import path from 'node:path'
@@ -22,12 +24,7 @@ import {
   startBot,
 } from './fixtures'
 
-// "Just works for two" (thoughts/features/2026-11-11-just-works-for-two) in controlled conditions: the real
-// app, Telegram bot (bot-kit's Telegram front) and browser, with botkit's scripted model answering in both chats
-// (SCRIPT-* lines in the message), a scripted sorter for imports, and the app's clock held still.
-// What rests on Claude's own judgement (reading a receipt, a card from a voice note, which guesses are sure)
-// is in just-works-real. The upgrade of an existing database and the unasked messages are in just-works-upgrade.
-const NOW = '2026-11-15T12:00' // a Sunday; the financial month runs 24 Oct to 23 Nov
+const NOW = '2026-11-15T12:00'
 const TODAY = '2026-11-15'
 const MONTH = '2026-11'
 const app = new App({ port: port(0), fakeClaude: true })
@@ -36,14 +33,11 @@ const assets = path.join(import.meta.dirname, 'assets')
 let stopBot: () => void
 let page: Page
 
-/** What a person types, with the scripted model's answer to it. */
 const answer = (words: string, text: string) => `${words}\nSCRIPT-SAY ${text}`
-/** What a person types, and the card the scripted model makes for it (with its words on the card, if any). */
 const propose = (words: string, summary: string, kind: string, args: object, text = '') =>
   `${words}\n${script(['make_change', { kind, summary, args }], `SCRIPT-SAY ${text}`)}`
 const sure = (index: number, category: string) => ({ index, category, sure: true })
 const unsure = (index: number, category: string, options: string[] = []) => ({ index, category, sure: false, options })
-/** What the scripted Claude answers when the app asks it to sort imported rows. */
 const sortsAs = (items: object[]) => app.fake({ plain: JSON.stringify(items) })
 const idOf = async (name: string) => (await app.category(name)).id
 const telegram = async () => (await app.conversation('telegram')).messages
@@ -61,7 +55,6 @@ const contextOf = (prompt: string) => JSON.parse(prompt.split('<context>\n')[1].
 const conversationOf = (prompt: string) => JSON.parse(prompt.split('<conversation>\n')[1].split('\n</conversation>')[0])
 const newMessageOf = (prompt: string) => JSON.parse(prompt.split('<new_message>\n')[1].split('\n</new_message>')[0])
 
-/** Opens a category's row on the Month page; one with nothing spent sits in its group's folded "untouched" list. */
 async function openCategory(name: string) {
   await page.locator('section.cat-group').first().waitFor()
   const folded = page.locator('details.untouched:not([open]) > summary')
@@ -69,7 +62,6 @@ async function openCategory(name: string) {
   await page.getByRole('button', { name: new RegExp(`^${name}`) }).click()
 }
 
-/** Sends a message ending in SCRIPT-ECHO and returns the whole prompt the model was given for it. */
 async function echo(from: number, words: string) {
   const count = stub.sent.length
   stub.text(from, `${words}\nSCRIPT-ECHO`)
@@ -78,7 +70,6 @@ async function echo(from: number, words: string) {
   return (await telegram()).findLast((m: any) => m.kind === 'answer').text as string
 }
 
-/** Waits until the bot has really shown the newest card, so a typed yes can mean it. */
 async function cardShown() {
   await expect
     .poll(async () => (await telegram()).findLast((m: any) => m.kind === 'card')?.delivered?.length ?? 0, {
@@ -88,7 +79,6 @@ async function cardShown() {
     .toBeGreaterThan(0)
 }
 
-/** Waits until the bot has shown everything the app has for the group and nothing is being worked on. */
 async function quiet() {
   await expect
     .poll(
@@ -99,10 +89,9 @@ async function quiet() {
       { timeout: 60_000, intervals: [300] },
     )
     .toBe(0)
-  await new Promise((resolve) => setTimeout(resolve, 1300)) // one more round of the bot, for logs it takes away
+  await new Promise((resolve) => setTimeout(resolve, 1300))
 }
 
-/** What the group shows of everything sent since `count`. */
 const showingSince = (count: number) => stub.sent.slice(count).filter((m) => !m.deleted && m.chat_id === GROUP)
 
 async function importInTelegram(from: number, csv: string) {
@@ -116,7 +105,6 @@ async function importInTelegram(from: number, csv: string) {
   return { summary, count }
 }
 
-/** Waiting payments put straight into the database, as rows Claude was not sure of. */
 function addWaiting(specs: { description: string; cents: number; category: number; date?: string }[]) {
   const values = specs.map(
     (s, i) =>
@@ -147,7 +135,6 @@ test.describe.serial('just works for two, in controlled conditions', () => {
     await app.addRule('sample rent', 'Taxes & Mortgage')
     await app.addRule('sample energy', 'Utilities')
     await app.addRule('albert heijn', 'Food - Essential')
-    // Three months of history: pay on the 24th, rent on the 1st (paid this month), energy on the 20th (still to come).
     await app.importCsv(
       ingCsv([
         ...['2026-08-24', '2026-09-24', '2026-10-24'].map((day, i) =>
@@ -195,7 +182,6 @@ test.describe.serial('just works for two, in controlled conditions', () => {
       'And when I ask?',
     ])
 
-    // A card made in answer to one of them is applied by the other.
     const food = await idOf('Food - Essential')
     count = stub.sent.length
     stub.text(
@@ -212,7 +198,6 @@ test.describe.serial('just works for two, in controlled conditions', () => {
     stub.tap(PARTNER, card, stub.button(card, 'Apply'))
     await expect.poll(() => card.text, { timeout: 15_000 }).toMatch(/^Applied\./)
     expect(await rows('Sample Shared Card')).toHaveLength(1)
-    // And rejected by the other.
     count = stub.sent.length
     stub.text(
       PARTNER,
@@ -229,7 +214,6 @@ test.describe.serial('just works for two, in controlled conditions', () => {
     await expect.poll(() => second.text, { timeout: 15_000 }).toContain('Not applied')
     expect(await rows('Sample Shared No')).toHaveLength(0)
 
-    // Any other account, and any other group, gets silence and can press nothing.
     count = stub.sent.length
     stub.text(
       DANIEL,
@@ -258,7 +242,6 @@ test.describe.serial('just works for two, in controlled conditions', () => {
     expect(await rows('Stranger Row')).toHaveLength(0)
     expect(isCard(guarded)).toBe(true)
 
-    // A private message from either of the two gets one line pointing to the group, and nothing else.
     for (const person of [DANIEL, PARTNER]) {
       count = stub.sent.length
       stub.private(person, 'How are we doing?')
@@ -349,7 +332,6 @@ test.describe.serial('just works for two, in controlled conditions', () => {
     expect(card.text.split('\n')).toHaveLength(2)
     expect(await rows('Sample Plain Card')).toHaveLength(1)
 
-    // The same card in the app's panel: the same lines, no field list.
     await page.goto(app.base)
     await openChat(page)
     await say(page, simple('paid 12,34 again', 'Sample Plain Panel'))
@@ -364,7 +346,6 @@ test.describe.serial('just works for two, in controlled conditions', () => {
     await expect(page.locator('[data-state="rejected"]').last()).toBeVisible()
     expect(await rows('Sample Plain Panel')).toHaveLength(0)
 
-    // A batch of 120 waiting payments in three categories: summed up per category, in one message.
     const food = await idOf('Food - Essential')
     const eating = await idOf('Food - Not Essential')
     addWaiting([
@@ -405,8 +386,6 @@ test.describe.serial('just works for two, in controlled conditions', () => {
     expect(big.text).not.toContain('Sample Grocer 17')
     expect(labels(big)).toEqual(['Apply', 'Not this', 'Show all 120 payments'])
 
-    // Asking to see everything lists the rows: by typing it, and by the button. They come grouped by
-    // what changes under a bold heading, as columns of date, amount and name that fit a phone.
     count = stub.sent.length
     stub.text(PARTNER, 'Show all')
     const everything = () =>
@@ -437,7 +416,6 @@ test.describe.serial('just works for two, in controlled conditions', () => {
     expect(html).toContain('<b>Confirmed as Food - Essential</b> · 60\n<pre>5 Sep  10,00  Sample Grocer ')
     expect(everything().join('\n'), 'confirming remembers no shop by itself').not.toContain('Remembered')
     expect(everything().join('\n')).not.toContain('Reviewed')
-    // Listing the rows did not go to the model: the typed words were settled at once, and no reply was worked on.
     const told = await telegram()
     const typed = told.findLast((m: any) => m.role === 'user')
     expect(typed).toMatchObject({ text: 'Show all', status: 'done' })
@@ -452,8 +430,6 @@ test.describe.serial('just works for two, in controlled conditions', () => {
     await expect.poll(() => listed().length, { timeout: 20_000 }).toBe(120)
 
     await quiet()
-    // The same card a second time, while the first is open, is not made.
-    // (No closing words, so the reply is the tool's own result: what the model was told.)
     const cardsBefore = app.botValue('SELECT COUNT(*) FROM bot_cards')[0][0]
     count = stub.sent.length
     stub.text(
@@ -468,7 +444,6 @@ test.describe.serial('just works for two, in controlled conditions', () => {
     expect(pointed.text).toContain('already open')
     expect(app.botValue('SELECT COUNT(*) FROM bot_cards')[0][0]).toBe(cardsBefore)
 
-    // Not this changes nothing; a new card and Apply confirm all 120.
     stub.tap(DANIEL, big, stub.button(big, 'Not this'))
     await expect.poll(() => big.text, { timeout: 15_000 }).toContain('Not applied')
     expect((await rows('Sample Bistro')).every((t) => !t.confirmed)).toBe(true)
@@ -478,14 +453,12 @@ test.describe.serial('just works for two, in controlled conditions', () => {
     await cardShown()
     stub.tap(PARTNER, again, stub.button(again, 'Apply'))
     await expect.poll(() => again.text, { timeout: 30_000 }).toMatch(/^Applied\./)
-    // Once applied it is one sentence and what is left, not the whole summary again.
     expect(again.text.split('\n')[0]).toBe('Applied. 120 payments are now sorted, in 3 categories, €1.666,60 in all.')
     expect(again.html).toMatch(/^<b>Applied\.<\/b> 120 payments/)
     expect(again.text).not.toContain('Confirm as')
     expect(again.text).toMatch(/\n(\d+ payments? still waits?|Nothing is waiting any more)\.$/)
     for (const prefix of ['Sample Grocer', 'Sample Bistro', 'Sample Odds'])
       expect((await rows(prefix)).every((t) => t.confirmed)).toBe(true)
-    // R-013: nothing was remembered by itself; the applied card offers it, and one press remembers every shop it sorted.
     const sampleRules = async () =>
       (await app.json<any[]>('/rules'))
         .filter((r) => /^sample (grocer|bistro|odds)$/.test(r.pattern))
@@ -502,7 +475,6 @@ test.describe.serial('just works for two, in controlled conditions', () => {
       'sample odds → Miscellaneous',
     ])
 
-    // 480 payments from 480 differently named shops in every spending category still fit one message.
     const spending = (await app.json<any[]>('/categories')).filter((c) =>
       ['needs', 'wants', 'savings'].includes(c.type),
     )
@@ -533,7 +505,6 @@ test.describe.serial('just works for two, in controlled conditions', () => {
   })
 
   test('R-004: a voice note is taken as what was said, the reply shows what was heard, never settles a card, and an unclear note asks to repeat and changes nothing', async () => {
-    // A card is open in front of the group.
     const food = await idOf('Food - Essential')
     let count = stub.sent.length
     stub.text(
@@ -549,8 +520,6 @@ test.describe.serial('just works for two, in controlled conditions', () => {
     await cardShown()
     await quiet()
 
-    // The voice note is heard on this machine and goes to the model as the person's words (the scripted model,
-    // given no SCRIPT lines, says so); the reply starts with what was heard, in one message.
     count = stub.sent.length
     stub.voice(PARTNER, readFileSync(path.join(assets, 'voice-fifteen-euros-market.ogg')))
     const reply = await stub.reply_after(count, (m) => m.text.startsWith('Heard:') && !m.text.includes('Working on it'))
@@ -560,12 +529,9 @@ test.describe.serial('just works for two, in controlled conditions', () => {
     const saved = (await telegram()).findLast((m: any) => m.role === 'user')
     expect(saved).toMatchObject({ kind: 'voice' })
     expect(saved.text).toMatch(/^(15|fifteen) euros cash at the market\.?$/i)
-    // Replies are text: nothing was sent as sound.
     expect(stub.calls.filter((c) => /voice|audio/i.test(c))).toEqual([])
-    // Words from a voice note never settle a card: the card is still open, and only a tap applies it.
     expect(isCard(card)).toBe(true)
     expect(app.botValue('SELECT status FROM bot_cards ORDER BY id DESC LIMIT 1')).toEqual([['open']])
-    // The model is given what was heard, marked as heard.
     const prompt = await echo(DANIEL, 'what did I say?')
     expect(conversationOf(prompt).find((e: any) => e.heard_from_a_voice_note)).toMatchObject({
       from: 'person',
@@ -576,7 +542,6 @@ test.describe.serial('just works for two, in controlled conditions', () => {
     expect(await rows('Market (cash)')).toHaveLength(1)
     await quiet()
 
-    // A note that cannot be made out: asked to repeat or type, nothing changed, the model not asked.
     const before = app.dump()
     const messages = await telegram()
     count = stub.sent.length
@@ -585,7 +550,6 @@ test.describe.serial('just works for two, in controlled conditions', () => {
     expect(unheard.text).toBe('I could not make that out. Could you say it again, or type it? Nothing changed.')
     await quiet()
     expect(showingSince(count)).toHaveLength(1)
-    // The note is kept (with no words) and answered with the reason; nothing else was said.
     expect((await telegram()).slice(messages.length).map((m: any) => [m.role, m.kind, m.text])).toEqual([
       ['user', 'voice', ''],
       ['assistant', 'error', 'I could not make that out. Could you say it again, or type it? Nothing changed.'],
@@ -618,7 +582,6 @@ test.describe.serial('just works for two, in controlled conditions', () => {
       ),
     )
     const card = await stub.reply_after(count, isCard)
-    // The full-size picture was taken, not the thumbnail.
     const photo = (await telegram()).findLast((m: any) => m.role === 'user')
     expect(photo).toMatchObject({ kind: 'photo', payload: { size: receipt.length } })
     expect(card.text).toContain('Add: Bakkerij De Korenbloem · 11 Nov · -⁠€7,80, in Food - Not Essential')
@@ -629,7 +592,6 @@ test.describe.serial('just works for two, in controlled conditions', () => {
     expect(await rows('Bakkerij De Korenbloem')).toHaveLength(1)
     await quiet()
 
-    // A caption is treated as the person's message, marked as coming with a photo.
     count = stub.sent.length
     stub.photo(PARTNER, receipt, 'bakery 7,80 this morning\nSCRIPT-ECHO')
     await stub.reply_after(count, (m) => m.text.includes('<new_message>'))
@@ -645,7 +607,6 @@ test.describe.serial('just works for two, in controlled conditions', () => {
       text: 'bakery 7,80 this morning\nSCRIPT-ECHO',
     })
 
-    // Something that is not a picture the model can look at: said plainly, nothing changes, the model is not asked.
     const before = app.dump()
     count = stub.sent.length
     stub.photo(DANIEL, Buffer.from('these bytes are not a picture'))
@@ -657,14 +618,12 @@ test.describe.serial('just works for two, in controlled conditions', () => {
     expect((await telegram()).at(-1)).toMatchObject({ role: 'assistant', kind: 'error' })
     expect(app.dump()).toEqual(before)
 
-    // When the model itself cannot read the photo, its plain words go out and nothing changes.
     count = stub.sent.length
     stub.photo(DANIEL, receipt, 'SCRIPT-SAY I cannot read that photo. Could you type what it shows?')
     await stub.reply_after(count, (m) => m.text === 'I cannot read that photo. Could you type what it shows?')
     await quiet()
     expect(app.dump()).toEqual(before)
 
-    // Something the bot cannot read at all gets one line saying what it can.
     count = stub.sent.length
     stub.other(PARTNER, 'sticker')
     expect((await stub.reply_after(count, () => true)).text).toBe(
@@ -738,7 +697,6 @@ test.describe.serial('just works for two, in controlled conditions', () => {
         source: 'ing',
       },
     ])
-    // The same payments from a Dutch export are recognised as already here; the one new row comes in the same way.
     const fromDutch = await importInTelegram(PARTNER, dutch)
     expect(fromDutch.summary.text).toContain('ING import: 1 new payment (2 were here already).')
     expect(await stored()).toEqual([
@@ -774,14 +732,12 @@ test.describe.serial('just works for two, in controlled conditions', () => {
       'ING import: nothing new. All 2 payments were here already.',
     )
 
-    // A Dutch file first, then its English twin: the other way round works the same.
     const dutchFirst = dutchCsv([
       dutchRow('2026-11-13', 'Sample Rent Housing', -999, 'Naam: verhuurder Valutadatum: 13-11-2026'),
     ])
     const englishTwin = ingCsv([
       ingRow('2026-11-13', 'Sample Rent Housing', -999, 'Name: verhuurder Value date: 13/11/2026'),
     ])
-    // On the Import page.
     await page.goto(`${app.base}/import`)
     await expect(page.getByRole('heading', { name: 'Bring in an ING file' })).toBeVisible()
     await page
@@ -806,7 +762,6 @@ test.describe.serial('just works for two, in controlled conditions', () => {
       .setInputFiles({ name: 'english.csv', mimeType: 'text/csv', buffer: Buffer.from(englishTwin) })
     await page.getByRole('button', { name: 'Preview import' }).click()
     await expect(page.getByRole('heading', { name: 'Nothing new in this file' })).toBeVisible()
-    // An older, comma-separated Dutch export reads too.
     const commas =
       '"Datum","Naam / Omschrijving","Rekening","Tegenrekening","Code","Af Bij","Bedrag (EUR)","MutatieSoort","Mededelingen"\n"20261114","Albert Heijn 1234","NL57INGB0000000000","","BA","Af","7,77","Betaalautomaat","oud formaat"\n'
     expect((await importInTelegram(DANIEL, commas)).summary.text).toContain('ING import: 1 new payment.')
@@ -814,7 +769,6 @@ test.describe.serial('just works for two, in controlled conditions', () => {
       (await rows('Albert Heijn 1234')).filter((t) => t.amount_cents === -777 && t.date === '2026-11-14'),
     ).toHaveLength(1)
 
-    // Any other file: one sentence saying what is accepted, and nothing is imported.
     const total = (await app.transactions()).length
     const revolut =
       'Type,Product,Started Date,Completed Date,Description,Amount,Fee,Currency,State,Balance\nCARD_PAYMENT,Current,2026-11-02 10:00:00,2026-11-03 10:00:00,Test Cafe,-4.50,0.00,EUR,COMPLETED,100.00\n'
@@ -869,11 +823,9 @@ test.describe.serial('just works for two, in controlled conditions', () => {
       '1 sorted and counted, 6 need your answer, which I will ask about here.',
     ])
 
-    // R-011: the sure guess is in the totals with no confirmation, marked as sorted automatically.
     const supermarket = (await rows('Sample Supermarket'))[0]
     expect(supermarket).toMatchObject({ confirmed: true, categorised_by: 'ai', category_name: 'Food - Essential' })
     expect((await app.budgetRow(MONTH, 'Food - Essential')).actual_amount_cents).toBe(foodBefore + 2000)
-    // Doubtful ones do not count and wait.
     const after = await pace()
     expect(after.spendable_actual_cents, 'only the sure one counts').toBe(before.spendable_actual_cents + 2000)
     expect(after.to_review).toBe(waitingBefore + 6)
@@ -887,7 +839,6 @@ test.describe.serial('just works for two, in controlled conditions', () => {
     const autoRow = page.locator('tr', { hasText: 'Sample Supermarket' }).first()
     await expect(autoRow.locator('.tx-tag', { hasText: 'auto' })).toBeVisible()
 
-    // R-012: the group gets questions, a shop at a time, the largest first, three at once, with buttons for the likely categories.
     const asked = () => showingSince(count).filter((m) => isQuestion(m))
     await expect.poll(() => asked().length, { timeout: 20_000 }).toBe(3)
     const [tango, person, webshop] = asked()
@@ -904,8 +855,6 @@ test.describe.serial('just works for two, in controlled conditions', () => {
     expect(labels(person)).toEqual(['Miscellaneous', 'To personal accounts', 'Something else'])
     expect(webshop.text).toBe('Sample Webshop · 12 Nov · +€20,00\n\nWhat was this money for?')
     expect(labels(webshop)).toEqual(['Other Income', 'Refund: Clothing', 'Something else'])
-    // The same payments are in the app's review list.
-    // (With payments waiting the page opens its review queue, whose header gives the count.)
     await expect(page.locator('.tx-page')).toContainText(`${waitingBefore + 6} left`)
     const inReview = new Set<string>()
     for (let i = 0, skip: number[] = []; i < 12; i++) {
@@ -924,14 +873,12 @@ test.describe.serial('just works for two, in controlled conditions', () => {
     ])
       expect(inReview.has(waiting), waiting).toBe(true)
 
-    // An answer by either person sorts the shop's payments, and the next question comes.
     const eatingBefore = (await app.budgetRow(MONTH, 'Food - Not Essential')).actual_amount_cents
     const firstAnswer = stub.button(tango, 'Food - Not Essential')
     stub.tap(PARTNER, tango, firstAnswer)
     await expect
       .poll(() => tango.text, { timeout: 15_000 })
       .toBe('Tango Sample: Food - Not Essential. 2 payments sorted.')
-    // R-013: the answer made no rule; the answered question offers to remember the shop.
     expect(labels(tango)).toEqual(['Remember Tango Sample for next time'])
     expect((await app.json<any[]>('/rules')).filter((r) => r.pattern === 'tango sample')).toEqual([])
     expect((await rows('Tango Sample')).map((t) => [t.confirmed, t.category_name, t.categorised_by])).toEqual([
@@ -941,10 +888,8 @@ test.describe.serial('just works for two, in controlled conditions', () => {
     expect((await app.budgetRow(MONTH, 'Food - Not Essential')).actual_amount_cents).toBe(eatingBefore + 4000)
     await expect.poll(() => asked().length, { timeout: 20_000 }).toBe(3)
     expect(asked().map((m) => m.text.split(' · ')[0])).toEqual(['Mw P Voorbeeld', 'Sample Webshop', 'Kiosk Onbekend'])
-    // A second tap on an answered question changes nothing.
     stub.tap(DANIEL, tango, firstAnswer)
 
-    // R-013: asked to, the shop is remembered. Its later payments are sorted the same way, with no question and without asking Claude.
     expect((await rows('Tango Sample')).length, 'the second tap sorted nothing again').toBe(2)
     stub.tap(PARTNER, tango, stub.button(tango, 'Remember Tango Sample'))
     await expect
@@ -966,7 +911,6 @@ test.describe.serial('just works for two, in controlled conditions', () => {
     })
     expect(app.sorterCalls().length, 'Claude was not asked about a remembered shop').toBe(calls)
     expect(showingSince(later.count).filter((m) => isQuestion(m))).toHaveLength(0)
-    // And a waiting payment of that shop that no question named follows the answer at once.
     addWaiting([
       {
         description: 'Kiosk Onbekend Filiaal 2',
@@ -982,11 +926,9 @@ test.describe.serial('just works for two, in controlled conditions', () => {
       [true, 'Miscellaneous'],
       [true, 'Miscellaneous'],
     ])
-    // Left unpressed, the offer remembers nothing.
     expect(labels(kiosk)).toEqual(['Remember Kiosk Onbekend for next time'])
     expect((await app.json<any[]>('/rules')).filter((r) => r.pattern.startsWith('kiosk'))).toEqual([])
 
-    // Money that came back from a shop: the button books it as a refund, and that is not made a rule.
     const clothingBefore = (await app.budgetRow(MONTH, 'Clothing')).actual_amount_cents
     stub.tap(PARTNER, webshop, stub.button(webshop, 'Refund: Clothing'))
     await expect
@@ -1001,19 +943,15 @@ test.describe.serial('just works for two, in controlled conditions', () => {
     expect((await app.budgetRow(MONTH, 'Clothing')).actual_amount_cents).toBe(clothingBefore - 2000)
     expect((await app.json<any[]>('/rules')).some((r) => r.pattern.includes('webshop'))).toBe(false)
 
-    // "Something else": answered in words, through a card; the question then closes itself.
     let sent = stub.sent.length
     stub.tap(DANIEL, person, stub.button(person, 'Something else'))
     expect((await stub.reply_after(sent, () => true)).text).toBe(
       'Tell me in a few words what Mw P Voorbeeld is, and I will sort it.',
     )
-    // Pressed again, it is not asked twice.
     stub.tap(PARTNER, person, stub.button(person, 'Something else'))
     await quiet()
     expect(showingSince(sent).filter((m) => m.text.startsWith('Tell me in a few words'))).toHaveLength(1)
     const voorbeeld = (await rows('Mw P Voorbeeld'))[0]
-    // With other questions open too, Claude is told which payment the words are about: the app's request is the
-    // last thing said before them, and it names the payment.
     const conversation = conversationOf(await echo(DANIEL, 'that was the plumber'))
     expect(conversation.find((e: any) => e.asked?.startsWith('Mw P Voorbeeld'))).toMatchObject({
       from: 'app',
@@ -1038,7 +976,6 @@ test.describe.serial('just works for two, in controlled conditions', () => {
     await expect.poll(() => card.text, { timeout: 15_000 }).toMatch(/^Applied\./)
     await expect.poll(() => person.text, { timeout: 15_000 }).toBe('Mw P Voorbeeld: Sorted as Home & DIY.')
     expect(labels(person)).toEqual([])
-    // The applied card offers to remember the one shop it sorted, by name.
     const ruleFor = async (pattern: string) =>
       (await app.json<any[]>('/rules')).filter((r) => r.pattern === pattern).map((r) => r.category_name)
     expect(await ruleFor('mw p voorbeeld')).toEqual([])
@@ -1050,7 +987,6 @@ test.describe.serial('just works for two, in controlled conditions', () => {
     expect(labels(card)).toEqual(['Undo'])
     expect(await ruleFor('mw p voorbeeld')).toEqual(['Home & DIY'])
 
-    // R-011: an automatically sorted payment can still be changed. The correction is remembered for the shop when asked.
     await app.json(`/transactions/${supermarket.id}`, {
       method: 'PATCH',
       headers: { 'content-type': 'application/json' },
@@ -1063,7 +999,6 @@ test.describe.serial('just works for two, in controlled conditions', () => {
     })
     expect(await ruleFor('sample supermarket')).toEqual(['Food - Not Essential'])
 
-    // The last one is answered in the app's review list instead, which closes its question.
     await expect.poll(() => asked().some((m) => m.text.startsWith('Zzz Unknown')), { timeout: 20_000 }).toBe(true)
     const zzz = asked().find((m) => m.text.startsWith('Zzz Unknown'))!
     expect(labels(zzz)).toEqual(['Miscellaneous', 'Something else'])
@@ -1075,7 +1010,6 @@ test.describe.serial('just works for two, in controlled conditions', () => {
     })
     await expect.poll(() => zzz.text, { timeout: 15_000 }).toBe('Zzz Unknown: Sorted as Home & DIY.')
 
-    // A payment Claude gave no answer for at all waits too and is asked about, with no guess to offer.
     sortsAs([])
     const unsorted = await importInTelegram(DANIEL, ingCsv([ingRow('2026-11-12', 'Qqq Unsorted', -100)]))
     expect(unsorted.summary.text.split('\n')).toEqual([
@@ -1115,7 +1049,7 @@ test.describe.serial('just works for two, in controlled conditions', () => {
       showingSince(first.count)
         .filter((m) => isQuestion(m))
         .filter((m) => m.text.startsWith('AAB INZ TIKKIE'))
-    await expect.poll(() => asked().length, { timeout: 20_000 }).toBe(2) // one question each, not one for both
+    await expect.poll(() => asked().length, { timeout: 20_000 }).toBe(2)
     expect(
       asked()
         .map((m) => m.text)
@@ -1141,12 +1075,10 @@ test.describe.serial('just works for two, in controlled conditions', () => {
       'the other one still waits',
     ).toMatchObject({ confirmed: false })
     expect((await app.json<any[]>('/rules')).filter((r) => r.pattern.includes('tikkie'))).toEqual([])
-    // The next one is asked about again.
     sortsAs([unsure(0, 'Miscellaneous', ['Miscellaneous'])])
     const later = await importInTelegram(DANIEL, ingCsv([ingRow('2026-11-14', 'AAB INZ TIKKIE', -500, 'koffie')]))
     expect(later.summary.text.split('\n')[1]).toBe('1 needs your answer, which I will ask about here.')
     expect((await rows('AAB INZ TIKKIE')).find((t) => t.amount_cents === -500)).toMatchObject({ confirmed: false })
-    // Answered in the app instead: still no rule.
     for (const tx of (await rows('AAB INZ TIKKIE')).filter((t) => !t.confirmed)) {
       await app.json(`/transactions/${tx.id}`, {
         method: 'PATCH',
@@ -1157,8 +1089,6 @@ test.describe.serial('just works for two, in controlled conditions', () => {
     expect((await app.json<any[]>('/rules')).filter((r) => r.pattern.includes('tikkie'))).toEqual([])
     await quiet()
 
-    // The other services, as the bank writes them: an answer sorts that payment and is never made a rule, even
-    // when asked to remember it. A shop that only pays through one ("Sample Boekhandel via Mollie") is a shop, and is.
     const hidden = [
       'Stg Mollie Payments',
       'Klarna Bank AB',
@@ -1238,12 +1168,10 @@ test.describe.serial('just works for two, in controlled conditions', () => {
     const question = await stub.reply_after(count, isQuestion)
     expect(question.text).toBe('Pretpark Voorbeeld · 12 Nov · -€45,00\n\nWhere does it belong?')
     expect(labels(question)).toEqual(['Recreation & Entertainment', 'Miscellaneous', 'Something else'])
-    // Answered in the app's review list instead.
     await page.goto(`${app.base}/transactions`)
     const review = page.locator('.rev')
     await expect(review).toContainText('Pretpark Voorbeeld')
     await expect(review).toContainText('Claude wasn’t sure. Which is it?Recreation & EntertainmentClaude’s guess')
-    // The review card remembers the shop only when its box is ticked.
     const box = review.getByRole('checkbox', { name: 'Remember this shop for next time' })
     await expect(box).not.toBeChecked()
     await box.check()
@@ -1260,7 +1188,6 @@ test.describe.serial('just works for two, in controlled conditions', () => {
 
   test('R-016: money moved to a name entered in Setup as the household\'s own is sorted into "To personal accounts" from the first time', async () => {
     const before = await pace()
-    // A transfer that is already waiting when the names are entered.
     addWaiting([
       { description: 'Mw P Partnernaam', cents: -3000, category: await idOf('Miscellaneous'), date: '2026-11-12' },
     ])
@@ -1275,7 +1202,6 @@ test.describe.serial('just works for two, in controlled conditions', () => {
       confirmed: true,
       category_name: 'To personal accounts',
     })
-    // New transfers, however the bank writes the name around it, are sorted at once with no question.
     sortsAs([unsure(0, 'Miscellaneous'), unsure(1, 'Miscellaneous'), unsure(2, 'Miscellaneous')])
     const { summary, count } = await importInTelegram(
       PARTNER,
@@ -1299,7 +1225,6 @@ test.describe.serial('just works for two, in controlled conditions', () => {
     const after = await pace()
     expect(after.spendable_actual_cents).toBe(before.spendable_actual_cents + 3000 + 6000 + 4000)
     expect(after.free.free_cents).toBe(before.free.free_cents - 13000)
-    // Money coming in from an own name is not touched by this, and a name too short to be safe is refused.
     for (const bad of ['ab', 'a;b', 'One Name;Two Name;Three Name;Four Name;Five Name']) {
       const refused = await fetch(`${app.base}/api/settings/own_names`, {
         method: 'PATCH',
@@ -1318,7 +1243,6 @@ test.describe.serial('just works for two, in controlled conditions', () => {
   test("R-016: only a name entered in Setup counts as the household's own, not one that pays in every month; the category counts as spending and can be planned", async () => {
     const personal = await app.category('To personal accounts')
     expect(personal.type).toBe('wants')
-    // A name that pays in as income month after month, as the tax office does with an allowance.
     sortsAs([sure(0, 'Other Income'), sure(1, 'Other Income')])
     await importInTelegram(
       DANIEL,
@@ -1332,8 +1256,6 @@ test.describe.serial('just works for two, in controlled conditions', () => {
     )
     const before = await pace()
     const personalBefore = (await app.budgetRow(MONTH, 'To personal accounts')).actual_amount_cents
-    // Money going out to that name is not the household moving money to itself: it is sorted like any payment.
-    // A transfer to a name from Setup (entered in the test before) is.
     sortsAs([
       sure(0, 'Taxes & Mortgage'),
       unsure(1, 'Miscellaneous', ['Miscellaneous', 'Taxes & Mortgage']),
@@ -1366,12 +1288,10 @@ test.describe.serial('just works for two, in controlled conditions', () => {
     const asked = showingSince(count).filter((m) => isQuestion(m))
     expect(asked.map((m) => m.text.split(' · ')[0])).toEqual(['BELASTING VOORBEELD'])
     expect(labels(asked[0])).toEqual(['Miscellaneous', 'Taxes & Mortgage', 'Something else'])
-    // The transfer counts as spending and lowers what is free to spend.
     const after = await pace()
     expect((await app.budgetRow(MONTH, 'To personal accounts')).actual_amount_cents).toBe(personalBefore + 4000)
     expect(after.spendable_actual_cents).toBe(before.spendable_actual_cents + 15000 + 4000)
     expect(after.free.free_cents).toBe(before.free.free_cents - 19000)
-    // The category can be given a planned amount like any other.
     const row = await app.budgetRow(MONTH, 'To personal accounts')
     await app.json(`/budget/${row.id}`, {
       method: 'PATCH',
@@ -1381,7 +1301,6 @@ test.describe.serial('just works for two, in controlled conditions', () => {
     const planned = await pace()
     expect(planned.spendable_plan_cents).toBe(after.spendable_plan_cents + 20000)
     expect(planned.free.free_cents).toBe(after.free.free_cents + 20000)
-    // Saying where the doubtful one belongs does not make that name the household's own either.
     stub.tap(DANIEL, asked[0], stub.button(asked[0], 'Taxes & Mortgage'))
     await expect
       .poll(() => asked[0].text, { timeout: 15_000 })
@@ -1408,8 +1327,6 @@ test.describe.serial('just works for two, in controlled conditions', () => {
     })
     expect(p.free.per_day_cents, 'today and the eight days after it').toBe(Math.floor((left - 14500) / 9))
 
-    // The Month page (since its "Left to spend" redesign) gives the same figure as "to stay in budget": what is free
-    // until payday, a day; its working-out lists the fixed bills it allows for.
     await page.goto(app.base)
     const verdict = page.locator('.verdict')
     const inBudget = verdict.locator('.cell', { hasText: 'To stay in budget' })
@@ -1424,10 +1341,9 @@ test.describe.serial('just works for two, in controlled conditions', () => {
     const bill = verdict.locator('.free-list li', { hasText: 'Sample Energy NV' })
     await expect(bill).toContainText('due 20 Nov')
     await expect(bill).toContainText('€145')
-    await expect(verdict.locator('.free-list li')).toHaveCount(1) // the rent is already paid this month, so it is not listed
+    await expect(verdict.locator('.free-list li')).toHaveCount(1)
     await shot(page, 'just-works-free-to-spend')
 
-    // The bot is given the same figure, and leads with it.
     const told = contextOf(await echo(PARTNER, 'How are we doing?')).this_month
     expect(told).toMatchObject({
       free_to_spend_cents: p.free.free_cents,
@@ -1437,12 +1353,10 @@ test.describe.serial('just works for two, in controlled conditions', () => {
       left_in_plan_cents: left,
     })
     expect(told.upcoming_bills.map((b: any) => b.name)).toEqual(['Sample Energy NV'])
-    // What the model is told to lead with (its system prompt, which the scripted model is not shown).
     expect(readFileSync(path.join(repo, 'backend', 'assistant', 'prompts.py'), 'utf8')).toContain(
       "free_to_spend_cents is the app's headline",
     )
 
-    // Marked as not a fixed bill: it is left out, on the page and for the bot.
     await bill.getByRole('button', { name: 'Sample Energy NV is not a fixed bill' }).click()
     await expect(verdict.locator('.free-list li', { hasText: 'Sample Energy NV' })).toHaveCount(0)
     const without = await pace()
@@ -1451,7 +1365,6 @@ test.describe.serial('just works for two, in controlled conditions', () => {
     expect((await app.json<any>('/recurring')).items.find((i: any) => i.name === 'Sample Energy NV').state).toBe(
       'ignored',
     )
-    // It can be counted again from the list of repeating payments.
     await page
       .getByRole('button', { name: /Nothing more to pay|still to pay|Recurring payments/ })
       .first()
@@ -1463,7 +1376,6 @@ test.describe.serial('just works for two, in controlled conditions', () => {
     await sheet.getByRole('button', { name: 'Close' }).click()
     await expect(inBudget).toContainText(wholeEuro(p.free.per_day_cents))
 
-    // When more is spent than was free, it says by how much the month is over.
     const big = await app.addManual(TODAY, -(left - 14500 + 12345), 'Sample Big Spend', 'Miscellaneous')
     await page.reload()
     await expect(inBudget).toContainText(`${wholeEuro(12345)} over`)
@@ -1473,7 +1385,6 @@ test.describe.serial('just works for two, in controlled conditions', () => {
     await page.reload()
     await expect(inBudget).toContainText(wholeEuro(p.free.per_day_cents))
 
-    // A past month has no "to stay in budget": it says what was left over.
     await page.getByRole('button', { name: 'Previous month' }).click()
     await expect(verdict.locator('h1')).toHaveText(/^Left over/)
     await expect(verdict).not.toContainText('To stay in budget')
@@ -1489,7 +1400,6 @@ test.describe.serial('just works for two, in controlled conditions', () => {
     await section.locator('#set-aside-due').fill('2027-04')
     await section.getByRole('button', { name: 'Add set-aside' }).click()
     const bill = section.locator('[data-set-aside="Car insurance"]')
-    // Six months from November to April: €100 a month.
     await expect(bill).toContainText('€600 due April 2027 · every year · €100 this month · €100 set aside so far')
     const kept = await pace()
     expect(kept.free).toMatchObject({
@@ -1506,7 +1416,6 @@ test.describe.serial('just works for two, in controlled conditions', () => {
       saved_cents: 5000,
       due_month: '2028-04',
     })
-    // On the Month page (its "Left to spend" redesign): what may still be spent a day allows for it, and the working-out names it.
     await page.goto(app.base)
     await expect(page.locator('.verdict .cell', { hasText: 'To stay in budget' })).toContainText(
       wholeEuro(kept.free.per_day_cents),
@@ -1517,15 +1426,12 @@ test.describe.serial('just works for two, in controlled conditions', () => {
       page.locator('.free-list[aria-label="Set aside this month"] li', { hasText: 'Car insurance' }),
     ).toContainText('€100')
 
-    // The bill is paid: first it counts as ordinary spending and against the month's pace.
     await app.addRule('sample insurer', 'Insurance')
     await importInTelegram(DANIEL, ingCsv([ingRow('2026-11-13', 'Sample Insurer Direct', -60000, 'jaarpremie')]))
     const paid = await pace()
     const insurance = (await app.budgetRow(MONTH, 'Insurance')).actual_amount_cents
     expect(paid.spendable_actual_cents).toBe(kept.spendable_actual_cents + 60000)
     expect(paid.pace_delta_cents).toBe(kept.pace_delta_cents + 60000)
-    // Marked as the bill, it comes out of what was set aside: the €100 set aside so far no longer counts,
-    // and the €500 that had not been set aside yet stays as spending this month.
     await page.goto(`${app.base}/setup`)
     await bill.getByRole('button', { name: 'Mark as paid' }).click()
     await bill.locator('select').selectOption({ label: '13 Nov · Sample Insurer Direct · €600,00' })
@@ -1546,13 +1452,11 @@ test.describe.serial('just works for two, in controlled conditions', () => {
       page.locator('tr', { hasText: 'Sample Insurer' }).first().locator('.tx-tag', { hasText: 'set aside' }),
     ).toBeVisible()
 
-    // The link can be undone.
     await page.goto(`${app.base}/setup`)
     await bill.getByRole('button', { name: 'Not this payment' }).click()
     await expect(bill).toContainText('€100 this month')
     expect((await pace()).spendable_actual_cents).toBe(kept.spendable_actual_cents + 60000)
 
-    // A bill that was set aside for in full comes out of that entirely: it counts in no month and not against the pace.
     await app.addRule('sample sweep', 'Home & DIY')
     await app.post('/set-asides', {
       name: 'Chimney sweep',
@@ -1578,7 +1482,6 @@ test.describe.serial('just works for two, in controlled conditions', () => {
       (await app.json<any>('/set-asides')).items.find((i: any) => i.name === 'Chimney sweep').payment,
     ).toMatchObject({ counted_cents: 0 })
     expect(covered.free.free_cents, 'its share was already taken off what is free').toBe(saved.free.free_cents)
-    // A payment with no category cannot settle a bill that was not set aside for in full: its rest would count nowhere.
     addWaiting([
       { description: 'Sample Loose Payment', cents: -50000, category: await idOf('Miscellaneous'), date: '2026-11-12' },
     ])
@@ -1595,7 +1498,6 @@ test.describe.serial('just works for two, in controlled conditions', () => {
     app.sql(`DELETE FROM transactions WHERE id = ${loose.id}`)
     await app.json(`/set-asides/${sweep.id}`, { method: 'DELETE' })
 
-    // A one-off bill does not come back.
     await app.post('/set-asides', { name: 'Holiday', amount_cents: 90000, due_month: '2027-01', every_months: null })
     expect(
       (await app.json<any>('/set-asides?month=2026-11')).items.find((i: any) => i.name === 'Holiday'),
@@ -1604,7 +1506,6 @@ test.describe.serial('just works for two, in controlled conditions', () => {
       (await app.json<any>('/set-asides?month=2027-02')).items.find((i: any) => i.name === 'Holiday'),
     ).toMatchObject({ monthly_cents: 0, over: true })
     expect((await pace()).free.set_aside_cents).toBe(40000)
-    // Wrong input is refused in plain words.
     const refuse = async (body: object) =>
       await fetch(`${app.base}/api/set-asides`, {
         method: 'POST',
@@ -1614,7 +1515,6 @@ test.describe.serial('just works for two, in controlled conditions', () => {
     expect((await refuse({ name: 'Past', amount_cents: 1000, due_month: '2026-10' })).status).toBe(422)
     expect((await refuse({ name: ' ', amount_cents: 1000, due_month: '2027-01' })).status).toBe(422)
     expect((await refuse({ name: 'Zero', amount_cents: 0, due_month: '2027-01' })).status).toBe(422)
-    // Deleting gives the amounts back to free to spend.
     await page.reload()
     page.once('dialog', (dialog) => dialog.accept())
     await section.locator('[data-set-aside="Holiday"]').getByRole('button', { name: 'Delete Holiday' }).click()
@@ -1673,7 +1573,6 @@ test.describe.serial('just works for two, in controlled conditions', () => {
     await expect(planner).toContainText('aim 50%')
     await expect(planner).toContainText('The tick marks your target split, 50/30/20.')
 
-    // Percentages that do not add up to 100 cannot be saved.
     await fields[0].fill('60')
     await expect(section.getByRole('alert')).toContainText(
       'must be whole numbers that add up to 100; these add up to 110',
@@ -1700,11 +1599,9 @@ test.describe.serial('just works for two, in controlled conditions', () => {
     await expect(planner).toContainText('The tick marks your target split, 60/25/15.')
     await expect(planner).not.toContainText('50/30/20')
 
-    // The Month page compares needs, wants and savings with it, as shares of this month's income.
     await page.goto(app.base)
     const summary = await app.json<any>(`/dashboard/summary?month=${MONTH}`)
     const p = await pace()
-    // (Since the Month page's redesign each group heading says it.)
     for (const [kind, label, aim] of [
       ['needs', 'Needs', 60],
       ['wants', 'Wants', 25],
@@ -1721,7 +1618,6 @@ test.describe.serial('just works for two, in controlled conditions', () => {
   test('R-020: a changed planned amount applies from its month on, and earlier months keep theirs', async () => {
     const planned = async (month: string, category: string) =>
       (await app.budgetRow(month, category)).planned_amount_cents
-    // Months that were opened before the change, and months never opened.
     expect(await planned('2026-10', 'Clothing')).toBe(10000)
     expect(await planned('2026-12', 'Clothing')).toBe(10000)
     await page.goto(app.base)
@@ -1734,7 +1630,6 @@ test.describe.serial('just works for two, in controlled conditions', () => {
     expect(await planned('2027-03', 'Clothing'), 'a later month never opened').toBe(14000)
     expect(await planned('2026-10', 'Clothing'), 'the month before').toBe(10000)
     expect(await planned('2026-08', 'Clothing'), 'an earlier month never opened').toBe(10000)
-    // Changed again in a later month: from there on only.
     const march = await app.budgetRow('2027-03', 'Clothing')
     await app.json(`/budget/${march.id}`, {
       method: 'PATCH',
@@ -1745,8 +1640,6 @@ test.describe.serial('just works for two, in controlled conditions', () => {
     expect(await planned('2027-03', 'Clothing')).toBe(9000)
     expect(await planned('2027-06', 'Clothing')).toBe(9000)
     expect(await planned(MONTH, 'Clothing')).toBe(14000)
-    // The earlier month changed afterwards: that carries forward up to the month that was changed again,
-    // which keeps its own amount, as do the months after it.
     const november = await app.budgetRow(MONTH, 'Clothing')
     const changed = await app.json<any>(`/budget/${november.id}`, {
       method: 'PATCH',
@@ -1766,12 +1659,10 @@ test.describe.serial('just works for two, in controlled conditions', () => {
     expect(await planned('2027-06', 'Clothing')).toBe(9000)
     expect(await planned('2026-10', 'Clothing')).toBe(10000)
 
-    // The Setup planner saves the same way, and says so.
     await page.goto(`${app.base}/setup`)
     await expect(
       page.getByText('A changed amount stays for the months after November too; earlier months keep theirs.'),
     ).toBeVisible()
-    // (The planner's groups start folded.)
     await expect(page.locator('.bud-fold').first()).toBeVisible()
     const closed = page.locator('.bud-fold[aria-expanded="false"]')
     while ((await closed.count()) > 0) await closed.first().click()
@@ -1781,7 +1672,6 @@ test.describe.serial('just works for two, in controlled conditions', () => {
     expect(await planned('2027-01', 'Home & DIY')).toBe(17500)
     expect(await planned('2026-10', 'Home & DIY')).toBe(10000)
 
-    // Through the bot, with no month named: from this month on.
     const count = stub.sent.length
     stub.text(
       PARTNER,
@@ -1798,7 +1688,6 @@ test.describe.serial('just works for two, in controlled conditions', () => {
     expect(await planned(MONTH, 'Recreation & Entertainment')).toBe(8000)
     expect(await planned('2027-04', 'Recreation & Entertainment')).toBe(8000)
     expect(await planned('2026-10', 'Recreation & Entertainment')).toBe(10000)
-    // A negative plan is refused.
     const row = await app.budgetRow(MONTH, 'Clothing')
     expect(
       (
@@ -1824,7 +1713,6 @@ test.describe.serial('just works for two, in controlled conditions', () => {
       await expect(page).toHaveURL(/\/import$/)
       await expect(page.getByRole('heading', { name: 'Bring in an ING file' })).toBeVisible()
     }
-    // On an earlier month too.
     await page.goto(app.base)
     await page.getByRole('button', { name: 'Previous month' }).click()
     await expect(page.getByRole('link', { name: /^Import/ })).toContainText(`bank data to ${label}`)
@@ -1838,7 +1726,6 @@ test.describe.serial('just works for two, in controlled conditions', () => {
     await page.getByRole('button', { name: 'Source' }).click()
     await expect(page.getByRole('option')).toHaveText(['All sources', 'ING', 'MANUAL'])
     await page.keyboard.press('Escape')
-    // The API takes no other source.
     const asRevolut = new FormData()
     asRevolut.append('source', 'revolut')
     asRevolut.append(
@@ -1851,7 +1738,6 @@ test.describe.serial('just works for two, in controlled conditions', () => {
     expect((await fetch(`${app.base}/api/import/confirm`, { method: 'POST', body: asRevolut })).status).toBe(422)
     expect(new Set((await app.transactions()).map((t) => t.source))).toEqual(new Set(['ing', 'manual']))
     expect((await pace()).last_import_by_bank.map((b: any) => b.source)).toEqual(['ing'])
-    // No mention of them as a source in the app, the bot or the documents. The savings category named DEGIRO stays.
     const mentions = execFileSync(
       'git',
       [
@@ -1867,16 +1753,14 @@ test.describe.serial('just works for two, in controlled conditions', () => {
         'frontend/src',
         'deploy',
         'README.md',
-        'SETUP.md',
         'AGENTS.md',
-        'PRODUCT.md',
-        'DESIGN.md',
+        'GLOSSARY.md',
+        '.env.example',
         'docs',
         'contracts',
         ':!backend/alembic',
         ':!backend/tests',
         ':!frontend/src/tests',
-        ':!docs/superpowers',
       ],
       { cwd: repo, encoding: 'utf8' },
     )
@@ -1890,7 +1774,6 @@ test.describe.serial('just works for two, in controlled conditions', () => {
   })
 
   test('R-023: rules have no priority, and the most specific rule that fits a payment wins', async () => {
-    // Whichever was made first.
     await app.addRule('sample deli', 'Food - Essential')
     await app.addRule('sample deli to go', 'Food - Not Essential')
     await app.addRule('quick snack corner', 'Food - Not Essential')
@@ -1920,12 +1803,10 @@ test.describe.serial('just works for two, in controlled conditions', () => {
       ]),
     )
     expect(app.sorterCalls().length).toBe(calls)
-    // Two equally specific rules: the older one, as before.
     await app.addRule('tie shop a', 'Clothing')
     await app.addRule('ie shop ab', 'Home & DIY')
     await importInTelegram(DANIEL, ingCsv([ingRow('2026-11-12', 'Tie Shop AB', -100)]))
     expect((await rows('Tie Shop AB'))[0].category_name).toBe('Clothing')
-    // A short rule text fits as a word of its own only: "esso" sorts the filling station, not the espresso bar.
     await app.addRule('esso', 'Transportation')
     sortsAs([sure(0, 'Food - Not Essential')])
     await importInTelegram(
@@ -1948,14 +1829,12 @@ test.describe.serial('just works for two, in controlled conditions', () => {
       ['Esso Express Enschede', 'Transportation', 'rule'],
       ['Tank-Esso.nl', 'Transportation', 'rule'],
     ])
-    // A rule that fits nothing else behaves as it always did: the seed's Albert Heijn rule.
     expect(
       (await rows('Albert Heijn 1234')).every(
         (t) => t.category_name === 'Food - Essential' && t.categorised_by === 'rule',
       ),
     ).toBe(true)
 
-    // A name that starts with a number keeps it in the rule an answer makes: the town alone is never a rule.
     sortsAs([unsure(0, 'Miscellaneous', ['Miscellaneous'])])
     await importInTelegram(DANIEL, ingCsv([ingRow('2026-11-12', '1448 Enschede Enschede NLD', -1063)]))
     const numbered = (await rows('1448 Enschede'))[0]
@@ -1972,7 +1851,6 @@ test.describe.serial('just works for two, in controlled conditions', () => {
     expect((await rows('Sample Kleding'))[0]).toMatchObject({ category_name: 'Clothing', categorised_by: 'ai' })
     await quiet()
 
-    // No priority anywhere: not in what the app returns, takes, or shows.
     const rules = await app.json<any[]>('/rules')
     expect(rules.every((r) => !('priority' in r))).toBe(true)
     const withPriority = await fetch(`${app.base}/api/rules`, {
@@ -1986,7 +1864,6 @@ test.describe.serial('just works for two, in controlled conditions', () => {
     await expect(
       page.locator('section', { has: page.getByRole('heading', { name: 'Rules', exact: true }) }),
     ).not.toContainText(/priority/i)
-    // A rule too short to be safe is refused.
     const blank = await fetch(`${app.base}/api/rules`, {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
@@ -2004,12 +1881,10 @@ test.describe.serial('just works for two, in controlled conditions', () => {
     await expect(detail.locator('select')).toHaveCount(0)
 
     await page.goto(`${app.base}/setup`)
-    // An unused category changes at once.
     await app.post('/categories', { name: 'Sample Movable', type: 'wants' })
     await page.reload()
     await page.getByLabel('Sample Movable counts as').selectOption('needs')
     await expect.poll(async () => (await app.category('Sample Movable')).type, { timeout: 10_000 }).toBe('needs')
-    // One with payments asks first; declining leaves it, accepting changes it.
     const cash = page.getByLabel('Cash Withdrawal counts as')
     await app.addManual(TODAY, -2000, 'Sample Cash Use', 'Cash Withdrawal')
     page.once('dialog', (dialog) => {

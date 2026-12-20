@@ -1,11 +1,10 @@
 /* eslint-disable @typescript-eslint/no-explicit-any -- API responses in the test harness */
+// The household flows that rest on Claude's own judgement, on the real Claude login and synthetic data.
 import { readFileSync } from 'node:fs'
 import path from 'node:path'
 import { test, expect } from '@playwright/test'
 import { App, DANIEL, GROUP, PARTNER, TelegramStub, euro, ingCsv, ingRow, port, startBot } from './fixtures'
 
-// "Just works for two" with the real Claude (the machine's login, in its sandbox) on synthetic data: the parts
-// that rest on Claude's own judgement. Everything else is in just-works-controlled and just-works-upgrade.
 const NOW = '2026-11-15T12:00'
 const app = new App({ port: port(0) })
 const stub = new TelegramStub(port(1))
@@ -20,7 +19,6 @@ const rows = async (prefix: string) =>
   (await app.transactions()).filter((t) => t.description.toLowerCase().includes(prefix.toLowerCase()))
 const telegram = async () => (await app.conversation('telegram')).messages
 
-/** Waits until the bot has really shown the newest card in the group, so a tap or a typed yes can mean it. */
 async function cardShown() {
   await expect
     .poll(async () => (await telegram()).findLast((m: any) => m.card)?.delivered?.length ?? 0, {
@@ -43,7 +41,6 @@ async function quiet() {
   await new Promise((resolve) => setTimeout(resolve, 1500))
 }
 
-/** The card Claude made for the newest message in the group, as the app holds it. */
 async function newestCard() {
   const messages = await telegram()
   return messages.findLast((m: any) => m.card).card
@@ -100,7 +97,6 @@ test.describe.serial('just works for two, with the real Claude', () => {
     expect(summary.text).toContain('7 new payments')
     await quiet()
 
-    // The plain ones are counted without anyone confirming, in a fitting category, and marked as automatic.
     const expectSure = async (name: string, categories: string[]) => {
       const [tx] = await rows(name)
       expect(tx.confirmed, `${name} counts at once`).toBe(true)
@@ -114,7 +110,6 @@ test.describe.serial('just works for two, with the real Claude', () => {
     const after = await app.json<any>('/dashboard/pace')
     expect(after.spendable_actual_cents).toBe(before.spendable_actual_cents + 4215 + 14500 + 15795 + 6210)
 
-    // A person's name, an unknown name and money from a person are not sure: they wait and count nowhere.
     for (const doubtful of ['Mw A de Vries', 'XQZ 8841', 'Hr P Bakker']) {
       const [tx] = await rows(doubtful)
       expect(tx.confirmed, `${doubtful} waits`).toBe(false)
@@ -128,7 +123,6 @@ test.describe.serial('just works for two, with the real Claude', () => {
     )
     for (const question of asked) expect(labels(question).length, question.text).toBeGreaterThanOrEqual(2)
 
-    // One is answered by a button and then remembered on request: the next payment to her is sorted without a question.
     const vries = asked.find((m) => m.text.startsWith('Mw A de Vries'))!
     const choice = labels(vries)[0]
     stub.tap(DANIEL, vries, stub.button(vries, choice))
@@ -142,7 +136,6 @@ test.describe.serial('just works for two, with the real Claude', () => {
     )
     expect((await rows('Mw A de Vries')).every((t) => t.confirmed && t.category_name === choice)).toBe(true)
 
-    // Another is answered in words: Claude makes a card for it, and the question closes when it is applied.
     await quiet()
     const xqz = asked.find((m) => m.text.startsWith('XQZ'))!
     const sent = stub.sent.length
@@ -228,7 +221,6 @@ test.describe.serial('just works for two, with the real Claude', () => {
     const [bakery] = await rows('Korenbloem')
     expect(bakery).toMatchObject({ date: '2026-11-11', amount_cents: -780, source: 'manual', confirmed: true })
 
-    // A photo with nothing to read on it: said plainly, no card, nothing changed.
     await app.post('/chat/new', { channel: 'telegram' })
     await quiet()
     const settled = app.dump()

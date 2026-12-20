@@ -24,12 +24,12 @@ import WholeMonth from './trends/WholeMonth'
 import { trendFacts } from './trends/facts'
 import { monthName } from './trends/months'
 import { useRem } from './trends/useRem'
+import { plural } from '../plural'
 
 const MONTHS_SHOWN = 6
-const CATEGORIES_SHOWN = 5 // the rest, with Other, sit behind a disclosure
-const OTHER_BELOW = 0.02 // categories under 2% of spending fold into "Other"
+const CATEGORIES_SHOWN = 5
+const OTHER_BELOW = 0.02
 
-// Fixed order, one colour per kind of spending, on every chart and in every month.
 const SERIES = [
   { key: 'needs_cents', kind: 'needs', label: 'Needs' },
   { key: 'wants_cents', kind: 'wants', label: 'Wants' },
@@ -53,7 +53,8 @@ function shiftMonth(label: string, by: number) {
 interface Row extends TrendMonth {
   label: string
   hasData: boolean
-  finished: boolean // false while the month runs or the bank files don't reach its end yet
+  /** false while the month runs or the bank files don't reach its end yet */
+  finished: boolean
 }
 
 function toRows(series: TrendMonth[], pace: Pace): Row[] {
@@ -65,7 +66,6 @@ function toRows(series: TrendMonth[], pace: Pace): Row[] {
   }))
 }
 
-/** One sentence on whether spending is coming down, from finished months only. */
 function trendFinding(rows: Row[]) {
   const finished = rows.filter((r) => r.hasData && r.finished)
   const last = finished.at(-1)
@@ -158,7 +158,6 @@ interface LabelArgs {
   index?: number
 }
 
-// Under this plot width the axis and series names no longer fit beside the columns.
 const COMPACT_BELOW_REM = 14
 
 function SpendingChart({
@@ -172,7 +171,6 @@ function SpendingChart({
 }) {
   const lastIndex = rows.reduce((found, r, i) => (r.hasData ? i : found), -1)
   const plotRef = useRef<HTMLDivElement>(null)
-  // Room for the names is kept only while some are drawn: the chart decides that from segment heights, so look at what it drew.
   const [showNames, setShowNames] = useState(true)
   useEffect(() => {
     const plot = plotRef.current
@@ -185,7 +183,6 @@ function SpendingChart({
   }, [])
   const topKey = (r: Row): SeriesKey | undefined => SERIES.findLast((s) => r[s.key] > 0)?.key
 
-  // Names sit beside the latest column; a segment too thin to hold one relies on the legend.
   const nameLabel =
     (label: string) =>
     ({ x, y, width, height, index }: LabelArgs) => {
@@ -270,7 +267,6 @@ function SpendingChart({
                 const props = bar as ComponentProps<typeof Rectangle> & { payload: Row }
                 if (!props.height) return <g />
                 const top = topKey(props.payload) === s.key
-                // A month still running is striped: no colour of its own, so the colours keep one meaning.
                 return (
                   <Rectangle
                     {...props}
@@ -294,7 +290,6 @@ function LastMonths({ rows }: { rows: Row[] }) {
   const rem = useRem()
   const [plotWidth, setPlotWidth] = useState<number>()
   const compact = plotWidth !== undefined && plotWidth / rem < COMPACT_BELOW_REM
-  // Compact: months before the first one with spending are dropped, and the names shortened to three letters.
   const firstWithData = rows.findIndex((r) => r.hasData)
   const shown = compact ? rows.slice(firstWithData).map((r) => ({ ...r, label: r.label.slice(0, 3) })) : rows
   const facts = trendFacts(rows)
@@ -408,9 +403,7 @@ function Categories({ summary }: { summary: DashboardSummary }) {
       <p className="trend-finding">
         {top.name} took the most: {Math.round(Number(top.pct))}% of the month&apos;s spending.
       </p>
-      <p className="trend-note">
-        Share of all spending · {items.length} categor{items.length === 1 ? 'y' : 'ies'}
-      </p>
+      <p className="trend-note">Share of all spending · {plural(items.length, 'category', 'categories')}</p>
       <Legend kinds={kinds} />
       <CategoryList items={items.slice(0, CATEGORIES_SHOWN)} largest={largest} />
       {items.length > CATEGORIES_SHOWN && (
@@ -469,7 +462,6 @@ export default function Trends() {
 
   return (
     <>
-      {/* The Payments | Trends switch above names the page; this heading is for screen readers. */}
       <h1 className="sr-only">Trends</h1>
       <div className="ov-bar trend-bar">
         <span className="ov-period">

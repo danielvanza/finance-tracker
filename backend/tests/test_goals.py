@@ -10,14 +10,14 @@ from models import Category, CategoryType, Setting, Transaction
 from routers import goals as goals_router
 from seed import run_seed
 
-TODAY = date(2026, 11, 9)  # label November: Oct 24 - Nov 23; finished: Aug, Sep, Oct
+TODAY = date(2026, 11, 9)
 
 
 @pytest.fixture
 def client(db, monkeypatch):
     run_seed(db)
     monkeypatch.setattr(goals_router, "_today", lambda: TODAY)
-    app = FastAPI()  # not registered in main.py yet: mount the router alone
+    app = FastAPI()
     app.include_router(goals_router.router)
     app.dependency_overrides[get_db] = lambda: db
     return TestClient(app)
@@ -44,7 +44,6 @@ def _tx(db, when, euros, category, *, source="ing", confirmed=True, is_refund=Fa
 
 
 def _reach(db):
-    """A bank file that runs into the running month, so every earlier month counts as complete."""
     _tx(db, date(2026, 11, 2), "-1", "Utilities")
 
 
@@ -151,10 +150,10 @@ def test_put_rejects_a_sixth_goal(db, client):
 
 
 def test_progress_is_start_plus_savings_since_the_goal_started(db, client):
-    _tx(db, date(2026, 7, 30), "-999", "Fun Account")  # before the goal started: not counted
+    _tx(db, date(2026, 7, 30), "-999", "Fun Account")
     _tx(db, date(2026, 8, 5), "-250", "Fun Account")
-    _tx(db, date(2026, 9, 5), "-250", "Fun Account", confirmed=False)  # still in review: not counted
-    _tx(db, date(2026, 9, 6), "-100", "DEGIRO")  # another category: not counted
+    _tx(db, date(2026, 9, 5), "-250", "Fun Account", confirmed=False)
+    _tx(db, date(2026, 9, 6), "-100", "DEGIRO")
     [g] = _put(client, _goal(db))
     assert g["saved_cents"] == 40_000 + 25_000
 
@@ -171,7 +170,7 @@ def test_no_pace_with_fewer_than_two_months_of_bank_data(db, client):
     [g] = _put(client, _goal(db))
     assert g["pace_cents"] is None
     assert g["status"] == "unknown"
-    assert g["needed_cents"] is not None  # the arithmetic of the date needs no pace
+    assert g["needed_cents"] is not None
 
 
 def test_pace_is_the_average_of_finished_months_and_needs_two(db, client):
@@ -182,21 +181,21 @@ def test_pace_is_the_average_of_finished_months_and_needs_two(db, client):
 
 def test_the_running_month_does_not_count_towards_the_pace(db, client):
     _saving_each_month(db, months=((2026, 9), (2026, 10), (2026, 11)), euros="-250")
-    _tx(db, date(2026, 11, 6), "-900", "Fun Account")  # a big one in the running month
+    _tx(db, date(2026, 11, 6), "-900", "Fun Account")
     [g] = _put(client, _goal(db))
     assert g["pace_cents"] == 25_000
 
 
 def test_a_month_the_bank_files_do_not_cover_yet_is_left_out(db, client):
     _saving_each_month(db, months=((2026, 8), (2026, 9)), reach=False)
-    _tx(db, date(2026, 10, 5), "-10", "Utilities")  # newest file sits in October: October is behind
+    _tx(db, date(2026, 10, 5), "-10", "Utilities")
     [g] = _put(client, _goal(db))
     assert g["pace_cents"] == 25_000
 
 
 def test_pace_averages_over_months_with_data_only(db, client):
     _saving_each_month(db, months=((2026, 8), (2026, 10)), euros="-300")
-    _tx(db, date(2026, 9, 5), "-10", "Utilities")  # September has data but nothing saved
+    _tx(db, date(2026, 9, 5), "-10", "Utilities")
     [g] = _put(client, _goal(db))
     assert g["pace_cents"] == 20_000
 
@@ -204,7 +203,6 @@ def test_pace_averages_over_months_with_data_only(db, client):
 def test_on_track_when_the_pace_covers_what_each_month_needs(db, client):
     _saving_each_month(db)
     [g] = _put(client, _goal(db))
-    # 3.000 - (400 + 750) = 1.850 over Nov..Jul = 9 months
     assert g["needed_cents"] == 20_556
     assert g["pace_cents"] == 25_000
     assert g["status"] == "on_track"
@@ -214,7 +212,7 @@ def test_on_track_when_the_pace_covers_what_each_month_needs(db, client):
 def test_short_says_by_how_much_a_month(db, client):
     _saving_each_month(db)
     [g] = _put(client, _goal(db, target_cents=600_000))
-    assert g["needed_cents"] == 53_889  # 4.850 / 9, rounded up
+    assert g["needed_cents"] == 53_889
     assert g["short_cents"] == 53_889 - 25_000
     assert g["status"] == "short"
     assert g["reach"] is not None
@@ -225,7 +223,6 @@ def test_no_date_means_open_with_a_projected_month(db, client):
     [g] = _put(client, _goal(db, by=None))
     assert g["status"] == "open"
     assert g["needed_cents"] is None and g["tick_pct"] is None
-    # 3.000 - (400 + 900) = 1.700 at 300 a month = 6 months on from November
     assert g["reach"] == "2027-05"
 
 
@@ -253,7 +250,7 @@ def test_late_when_the_month_has_passed(db, client):
 
 def test_tick_is_where_an_even_path_would_be_today(db, client):
     [g] = _put(client, _goal(db))
-    span = (date(2027, 7, 23) - date(2026, 8, 1)).days  # July's financial month ends Jul 23
+    span = (date(2027, 7, 23) - date(2026, 8, 1)).days
     frac = (TODAY - date(2026, 8, 1)).days / span
     first = 40_000 / 300_000
     assert g["tick_pct"] == pytest.approx((first + (1 - first) * frac) * 100, abs=0.1)
@@ -268,7 +265,7 @@ def test_tick_stays_inside_the_meter(db, client):
 
 def test_a_goal_whose_category_stopped_being_savings_is_left_out(db, client):
     _put(client, _goal(db))
-    _cat(db, "Fun Account").type = CategoryType.needs  # as if it were no longer a savings category
+    _cat(db, "Fun Account").type = CategoryType.needs
     db.commit()
     assert client.get("/goals").json()["goals"] == []
 

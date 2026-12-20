@@ -25,7 +25,6 @@ export function catchupPath(snapshot: Pace): CatchupPath | null {
 }
 
 export interface CatchupProgress {
-  /** One per bank in the path (one in all when there are no bank files yet): no longer behind, or imported on this visit. */
   done: boolean[]
   /** Index of the current step: the banks, then Review, then The month. */
   current: number

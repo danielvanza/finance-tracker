@@ -5,7 +5,6 @@ import { MemoryRouter, useLocation } from 'react-router-dom'
 import Setup from '../pages/Setup'
 import { SETUP_SECTIONS } from '../pages/setup/sections'
 
-// The sections are other tests' business; here each is a section with its own title.
 const stub = vi.hoisted(() => (title: string) => ({
   default: () => (
     <section className="section">

@@ -11,7 +11,6 @@ import { describeApiError } from './apiError'
 const monthWord = (label: string) =>
   new Date(`${label}-15T12:00:00`).toLocaleDateString('en-GB', { month: 'long', year: 'numeric' })
 
-/** How often a bill can come back, in months; null: it comes once. */
 const EVERY: { months: number | null; label: string }[] = [
   { months: 3, label: 'Every 3 months' },
   { months: 6, label: 'Every 6 months' },
@@ -43,7 +42,6 @@ export default function SetAsides() {
   const [payment, setPayment] = useState('')
   const [error, setError] = useState('')
 
-  // The payments a bill could be: money that went out, newest first.
   const payments = useQuery({
     queryKey: ['transactions', 'all'],
     queryFn: () => api.getTransactions(),

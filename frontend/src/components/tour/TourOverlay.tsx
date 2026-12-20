@@ -4,19 +4,17 @@ import { PAD } from './tourDom'
 import { useModalPage, useTourView } from './useTourView'
 import '../../styles/tour.css'
 
-function keysOf(card: HTMLElement | null, skip: () => void) {
-  return (e: KeyboardEvent) => {
-    if (e.key === 'Escape') {
-      e.preventDefault()
-      skip()
-    }
-    if (e.key !== 'Tab' || !card) return
-    const stops = [...card.querySelectorAll<HTMLElement>('button')]
-    const edge = e.shiftKey ? [card, stops[0]] : [stops.at(-1)]
-    if (!edge.includes(document.activeElement as HTMLElement)) return
+function onTourKeys(e: KeyboardEvent, card: HTMLElement | null, skip: () => void) {
+  if (e.key === 'Escape') {
     e.preventDefault()
-    ;(e.shiftKey ? stops.at(-1) : stops[0])?.focus()
+    skip()
   }
+  if (e.key !== 'Tab' || !card) return
+  const stops = [...card.querySelectorAll<HTMLElement>('button')]
+  const edge = e.shiftKey ? [card, stops[0]] : [stops.at(-1)]
+  if (!edge.includes(document.activeElement as HTMLElement)) return
+  e.preventDefault()
+  ;(e.shiftKey ? stops.at(-1) : stops[0])?.focus()
 }
 
 /**
@@ -29,7 +27,7 @@ export default function TourOverlay({ onEnd }: { onEnd: (how: 'done' | 'skipped'
   const { box } = view
 
   return (
-    <div className="tour" role="presentation" onKeyDown={(e) => keysOf(card.current, () => onEnd('skipped'))(e)}>
+    <div className="tour" role="presentation" onKeyDown={(e) => onTourKeys(e, card.current, () => onEnd('skipped'))}>
       <div className={`tour-scrim${box ? '' : ' is-on'}`} />
       {box && (
         <div

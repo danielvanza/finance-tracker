@@ -31,7 +31,7 @@ dev = [
 py-modules = []
 
 [tool.uv.sources]
-bot-kit = { path = "../vendor/bot_kit-0.1.0-py3-none-any.whl" }
+bot-kit = { path = "../vendor/bot_kit-0.2.0-py3-none-any.whl" }
 
 [tool.ruff]
 # Entries for code that predates the lint rules; see AGENTS.md "Lint and format".

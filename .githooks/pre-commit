@@ -1,32 +1,43 @@
 #!/usr/bin/env bash
 # Lints what is staged, not the working tree: the index is checked out into <git dir>/pre-commit-tree and the
-# tools run there. Staged backend/*.py get ruff format --check and ruff check; staged frontend/ ts, tsx, js, mjs,
-# css and html files get oxfmt --check, staged ts, tsx and js files also oxlint and eslint, and a staged ts or
-# tsx file runs the TypeScript type check (tsconfig.app.json and tsconfig.node.json, incremental: the build info
-# is kept in the git dir). Tests stay in `make check`.
-# Install once per clone: git config core.hooksPath .githooks
+# tools run there. Any staged line that adds a work marker (the four words in `markers` below) is refused, whatever the file.
+# Staged backend/*.py get ruff format --check and ruff check (all of backend when pyproject.toml or
+# ruff-baseline.toml is staged); staged frontend/ ts, tsx, js, mjs, css, html and json files get oxfmt --check,
+# staged ts, tsx, js and mjs files also oxlint and eslint. A staged ts or tsx file is type-checked with tsgo
+# (the native TypeScript preview) in the project that owns it: src/ in tsconfig.app.json, vite.config.ts and
+# vite-env.d.ts in tsconfig.node.json, e2e/ and playwright.config.ts in none. `make check` still runs tsc -b.
+# Tests stay in `make check`. Install once per clone: git config core.hooksPath .githooks
 # Tools come from backend/.venv and frontend/node_modules of this checkout, else of the main checkout.
 set -euo pipefail
 root=$(git rev-parse --show-toplevel)
 main=$(git worktree list --porcelain | sed -n '1s/^worktree //p')
 cd "$root"
 
-python=() frontend=() linted=() typed=0
+markers='\b(T[O]DO|F[I]XME|X{3}|H[A]CK)\b'
+if git diff --cached -U0 --diff-filter=ACMR -- . ':!package-lock.json' ':!frontend/package-lock.json' |
+  grep -E '^\+([^+]|$)' | grep -E "$markers"; then
+  printf 'pre-commit: the lines above add a work-marker comment; make a task instead.\n' >&2
+  exit 1
+fi
+
+python=() frontend=() linted=() projects=() ruff_all=0
 while IFS= read -r -d '' file; do
   case $file in
     backend/*.py) python+=("${file#backend/}") ;;
+    backend/pyproject.toml | backend/ruff-baseline.toml) ruff_all=1 ;;
     frontend/*.ts | frontend/*.tsx | frontend/*.js | frontend/*.mjs)
       frontend+=("${file#frontend/}")
       linted+=("${file#frontend/}")
       ;;
-    frontend/*.css | frontend/*.html) frontend+=("${file#frontend/}") ;;
+    frontend/*.css | frontend/*.html | frontend/*.json) frontend+=("${file#frontend/}") ;;
   esac
   case $file in
-    frontend/*.ts | frontend/*.tsx) typed=1 ;;
+    frontend/src/*.ts | frontend/src/*.tsx) projects+=(app) ;;
+    frontend/vite.config.ts | frontend/vite-env.d.ts) projects+=(node) ;;
   esac
 done < <(git diff --cached --name-only --diff-filter=ACMR -z)
 
-if ((${#python[@]} + ${#frontend[@]} == 0)); then
+if ((${#python[@]} + ruff_all + ${#frontend[@]} == 0)); then
   exit 0
 fi
 
@@ -47,12 +58,17 @@ rm -rf "$tree"
 trap 'rm -rf "$tree"' EXIT
 git checkout-index --all --prefix="$tree/"
 
-if ((${#python[@]})); then
+if ((${#python[@]} + ruff_all)); then
   ruff=$(tool backend/.venv/bin/ruff)
   (
     cd "$tree/backend"
-    "$ruff" format --check --force-exclude "${python[@]}"
-    "$ruff" check --force-exclude "${python[@]}"
+    if ((ruff_all)); then
+      "$ruff" format --check --force-exclude .
+      "$ruff" check --force-exclude .
+    else
+      "$ruff" format --check --force-exclude "${python[@]}"
+      "$ruff" check --force-exclude "${python[@]}"
+    fi
   )
 fi
 
@@ -66,9 +82,8 @@ if ((${#frontend[@]})); then
       node_modules/.bin/oxlint "${linted[@]}"
       node_modules/.bin/eslint --no-warn-ignored "${linted[@]}"
     fi
-    if ((typed)); then
-      node_modules/.bin/tsc -p tsconfig.app.json --noEmit --incremental --tsBuildInfoFile "$gitdir/pre-commit-app.tsbuildinfo"
-      node_modules/.bin/tsc -p tsconfig.node.json --noEmit --incremental --tsBuildInfoFile "$gitdir/pre-commit-node.tsbuildinfo"
-    fi
+    for project in $(printf '%s\n' "${projects[@]}" | sort -u); do
+      node_modules/.bin/tsgo -p "tsconfig.$project.json" --noEmit
+    done
   )
 fi

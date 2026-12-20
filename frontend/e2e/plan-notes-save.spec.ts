@@ -8,6 +8,7 @@ import {
   energy,
   field,
   gifts,
+  groceries,
   idOf,
   monthBox,
   openAllGroups,
@@ -102,5 +103,33 @@ test('R-006: notes are optional, an amount alone saves and adds no note rows', a
   expect(await planned(MONTH, energy)).toBe(21000)
   expect(stored().length).toBe(before)
   await patchPlan((await app.budgetRow(MONTH, gifts)).id, 10000)
+  await wipeNotes()
+})
+
+test('regression: Fill from last month plan only moves the fields, Undo puts them back, nothing is stored until Save', async () => {
+  await openPlan()
+  const before = await planned(MONTH, groceries)
+  await page()
+    .getByRole('button', { name: /Last month.s plan/u })
+    .click()
+  await expect(page().getByRole('button', { name: /Last month.s plan/u })).toHaveAttribute('aria-pressed', 'true')
+  await monthBox().fill('Filled from October')
+  await page().getByRole('button', { name: 'Undo' }).click()
+  await expect(amount(groceries)).toHaveValue(/350/u)
+  await expect(monthBox()).toHaveValue('')
+  expect(await planned(MONTH, groceries)).toBe(before)
+})
+
+test('regression: a changed amount carries into later months, earlier months keep theirs, and the note stays put', async () => {
+  await openPlan()
+  await amount(groceries).fill('400')
+  await monthBox().fill('Guests all month')
+  await saveButton().click()
+  await expect(savedStatus()).toHaveText(/Saved for November/u)
+  expect(await planned(MONTH, groceries)).toBe(40000)
+  expect(await planned('2026-12', groceries)).toBe(40000)
+  expect(await planned('2026-10', groceries)).toBe(35000)
+  expect(stored().map((r) => r[1])).toEqual(['2026-11-01'])
+  await patchPlan((await app.budgetRow(MONTH, groceries)).id, 35000)
   await wipeNotes()
 })

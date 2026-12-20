@@ -68,7 +68,7 @@ test('R-007: it answers from the notes of a month', async () => {
 
 test('R-007: it says plainly when a month has no notes', async () => {
   const reply = await ask('What was special about August 2026 according to our plan notes?')
-  expect(reply.text).toMatch(/no notes|nothing|didn.t (write|leave)|haven.t (written|left)|none/iu)
+  expect(reply.text).toMatch(/no (plan )?notes|nothing|didn.t (write|leave)|haven.t (written|left)|none/iu)
   expect(reply.text).not.toMatch(/kennel|holiday/iu)
 })
 

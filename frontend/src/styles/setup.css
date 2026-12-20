@@ -673,6 +673,10 @@
   color: var(--quiet);
 }
 
+.bud-last-note > span {
+  white-space: pre-line;
+}
+
 .bud-last-month {
   color: var(--quiet);
 }
@@ -681,6 +685,12 @@
   resize: none;
   field-sizing: content;
   line-height: 1.4;
+}
+
+@supports not (field-sizing: content) {
+  .bud-note-field {
+    min-height: 5.5rem;
+  }
 }
 
 .bud-add,

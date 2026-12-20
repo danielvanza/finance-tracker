@@ -1,6 +1,9 @@
 import type { BudgetRow, Category, PlanNote } from '../../types'
 import { isMarked } from '../../pages/overview/figures'
 
+/** The longest note the app keeps (the backend refuses more). */
+export const MAX_NOTE = 2000
+
 export type PlanKind = 'needs' | 'wants' | 'savings'
 
 export const KINDS: { kind: PlanKind; label: string }[] = [

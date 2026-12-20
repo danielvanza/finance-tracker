@@ -7,7 +7,17 @@ import { dayLabel } from '../dates'
 import ErrorBanner from './ErrorBanner'
 import { describeApiError } from './apiError'
 import MonthNote from './budget/MonthNote'
-import { KINDS, aimsOf, averageSpend, lastMonth, lastMonthFill, noteText, planRows, shiftMonth } from './budget/plan'
+import {
+  KINDS,
+  MAX_NOTE,
+  aimsOf,
+  averageSpend,
+  lastMonth,
+  lastMonthFill,
+  noteText,
+  planRows,
+  shiftMonth,
+} from './budget/plan'
 
 type Fill = 'last' | 'avg'
 
@@ -440,6 +450,7 @@ export default function BudgetPlanner() {
                           <textarea
                             className="field bud-note-field"
                             rows={1}
+                            maxLength={MAX_NOTE}
                             aria-label={`${r.name} note for ${monthWord(month)}`}
                             placeholder={`Note for ${monthWord(month)}`}
                             value={mine}

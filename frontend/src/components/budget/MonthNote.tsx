@@ -1,4 +1,5 @@
 import { Pencil } from 'lucide-react'
+import { MAX_NOTE } from './plan'
 
 interface Props {
   lastLabel: string
@@ -38,6 +39,7 @@ export default function MonthNote(p: Props) {
                   <textarea
                     className="field bud-note-field"
                     rows={1}
+                    maxLength={MAX_NOTE}
                     aria-label={`${p.lastLabel} note`}
                     value={p.lastValue}
                     onChange={(e) => p.onChangeLast(e.target.value)}
@@ -55,6 +57,7 @@ export default function MonthNote(p: Props) {
       <textarea
         className="field bud-note-field bud-note-box"
         rows={3}
+        maxLength={MAX_NOTE}
         aria-labelledby="month-note-label"
         placeholder="Dentist in week 3, gifts for Sinterklaas…"
         value={p.value}

@@ -191,7 +191,7 @@
 }
 
 .setup-adj-text small {
-  font-size: 0.78rem;
+  font-size: 0.8rem;
   color: var(--quiet);
 }
 
@@ -314,7 +314,7 @@
   }
 }
 
-/* Budget, Rules, Categories, Set-asides, Target split, Your own accounts, Settings, Your data, Tour. The long categories list sits beside the rest. */
+/* Budget, Rules, Categories, Set-asides, Target split, Your own accounts, Settings, Tour, Your data. The long categories list sits beside the rest. */
 @media (min-width: 1100px) {
   .setup-sections {
     grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
@@ -507,7 +507,7 @@
 
 .bud-shares small,
 .bud-key {
-  font-size: 0.78rem;
+  font-size: 0.8rem;
   color: var(--quiet);
 }
 
@@ -622,7 +622,7 @@
 
 .bud-name small {
   display: block;
-  font-size: 0.78rem;
+  font-size: 0.8rem;
   color: var(--quiet);
 }
 
@@ -676,7 +676,7 @@
 }
 
 .bud-sum small {
-  font-size: 0.78rem;
+  font-size: 0.8rem;
   color: var(--quiet);
 }
 
@@ -732,7 +732,7 @@
 .rs-text small {
   display: block;
   margin-top: 0.15rem;
-  font-size: 0.78rem;
+  font-size: 0.8rem;
   line-height: 1.4;
   color: var(--quiet);
 }

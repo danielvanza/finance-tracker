@@ -197,7 +197,9 @@ export const Answer: Renderer = (props) => <AnswerView {...props} />
 function EveryRow({ changes }: { changes: ChatChange[] }) {
   return (
     <details className="hf-all">
-      <summary>Show all {changes.length} rows</summary>
+      <summary>
+        Show all {changes.length} row{changes.length === 1 ? '' : 's'}
+      </summary>
       <ul className="hf-batch">
         {changes.map((change, i) => (
           <li key={i}>

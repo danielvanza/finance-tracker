@@ -90,8 +90,8 @@ export default function Setup() {
         <TargetSplit />
         <OwnNames />
         <Settings />
-        <YourData />
         <TourSection />
+        <YourData />
       </div>
     </>
   )

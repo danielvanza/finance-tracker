@@ -106,7 +106,8 @@ function Ledger({ p, free, daysToPayday }: { p: Pace; free: FreeToSpend; daysToP
             <>Nothing is free to spend this month.</>
           ) : (
             <>
-              {e(free.free_cents)} over {daysToPayday} days, today included = <b>{e(free.per_day_cents)}</b> a day.
+              {e(free.free_cents)} over {daysToPayday} day{daysToPayday === 1 ? '' : 's'}, today included ={' '}
+              <b>{e(free.per_day_cents)}</b> a day.
             </>
           )}
         </p>

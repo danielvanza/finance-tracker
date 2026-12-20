@@ -49,7 +49,7 @@
 }
 
 .pal .cs-opt .sub {
-  font-size: 0.72rem;
+  font-size: 0.8rem;
   color: var(--quiet);
 }
 
@@ -107,7 +107,7 @@
 
 .pal-keys-note {
   margin: 0.3rem 0.8rem 0.2rem;
-  font-size: 0.72rem;
+  font-size: 0.8rem;
   color: var(--quiet);
 }
 

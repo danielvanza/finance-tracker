@@ -400,7 +400,7 @@
 
 .rev-choice-note {
   flex: none;
-  font-size: 0.78rem;
+  font-size: 0.8rem;
   font-weight: 500;
   color: var(--quiet);
 }
@@ -622,7 +622,7 @@
 .tx-chip {
   padding: 0.15rem 0.55rem;
   border-radius: var(--r-chip);
-  font-size: 0.78rem;
+  font-size: 0.8rem;
   color: var(--ink);
   background: var(--sunk);
   box-shadow: none;

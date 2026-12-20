@@ -14,6 +14,7 @@ def to_cents(value) -> int:
     elif isinstance(value, Decimal):
         d = value
     else:
+        # Decimal(float) keeps the float's binary error, str() first gives the shortest repr: https://docs.python.org/3/library/decimal.html#decimal.Decimal
         d = Decimal(str(float(value)))
     return int(d.quantize(_CENT, rounding=ROUND_HALF_UP) * 100)
 

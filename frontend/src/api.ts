@@ -22,6 +22,7 @@ export async function apiFetch<T>(
   try {
     const init: RequestInit = { method: opts.method ?? 'GET' }
     if (opts.body !== undefined) {
+      // the browser sets the multipart boundary, so no Content-Type here: https://developer.mozilla.org/en-US/docs/Web/API/XMLHttpRequest_API/Using_FormData_Objects
       if (opts.body instanceof FormData) {
         init.body = opts.body
       } else {

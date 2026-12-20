@@ -13,6 +13,7 @@
 # Frontend: http://localhost:5173   (Vite, proxies /api -> :8000)
 
 set -euo pipefail
+# each background job gets its own process group, so the whole tree can be signalled at once: https://www.gnu.org/software/bash/manual/bash.html#The-Set-Builtin
 set -m
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"

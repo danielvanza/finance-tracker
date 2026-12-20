@@ -63,6 +63,7 @@ from schemas import (
 )
 
 _NOTHING = "—"
+WORD_JOINER = "\u2060"
 _MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
 _LONG_MONTHS = [
     "January",
@@ -1165,7 +1166,7 @@ def _changes(before: dict, after: dict, start_day: int = spend_service.DEFAULT_S
     names = _Names(before, after, start_day)
 
     def tx_title(tx: dict) -> str:
-        amount = eur(_cents_of(tx["amount"]), signed=True).replace("-", "-\u2060")
+        amount = eur(_cents_of(tx["amount"]), signed=True).replace("-", f"-{WORD_JOINER}")
         return f"{tx['description']} · {_short_date(tx['date'])} · {amount}"
 
     out: list[dict] = []
@@ -1480,6 +1481,7 @@ def _execute(
             this_month = label_month_for_date(clock.today(), start_day)
             before = _snapshot(conn)
 
+            # SQLite: a COMMIT releases every open savepoint, so the session's own must not enclose this one: https://www.sqlite.org/lang_savepoint.html
             session.commit()
             conn.execute(sql("SAVEPOINT chat_preview"))
             _run_op(name, args, session)

@@ -44,6 +44,7 @@ async function viewResults(target: App, sqls: string[]): Promise<{ results: any[
     'finally:',
     '    v.close()',
   ].join('\n')
+  // execFileSync blocks the event loop, which lets the app close a kept-alive connection under fetch: https://nodejs.org/api/child_process.html#child_processexecfilesyncfile-args-options
   const { stdout } = await promisify(execFile)(
     path.join(backend, '.venv', 'bin', 'python'),
     ['-c', code, JSON.stringify(sqls)],

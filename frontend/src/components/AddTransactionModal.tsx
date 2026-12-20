@@ -21,14 +21,14 @@ interface Props {
   onSaved: () => void
 }
 
-function today() {
+function deviceToday() {
   const d = new Date()
   const pad = (n: number) => String(n).padStart(2, '0')
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`
 }
 
 export default function AddTransactionModal({ categories, onClose, onSaved }: Props) {
-  const [date, setDate] = useState(today)
+  const [date, setDate] = useState(deviceToday)
   const [description, setDescription] = useState('')
   const [amount, setAmount] = useState('')
   const [kind, setKind] = useState<Kind>('expense')

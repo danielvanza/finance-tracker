@@ -20,7 +20,7 @@ export default defineConfig([
       globals: globals.browser,
     },
     rules: {
-      // A catch block may be empty: three places drop an optional lookup (the Undo offer) when it fails.
+      // An empty catch block drops a failure on purpose: an error body that is not JSON, an optional lookup, a refused confirm.
       'no-empty': ['error', { allowEmptyCatch: true }],
     },
   },

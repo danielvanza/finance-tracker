@@ -1754,6 +1754,8 @@ test.describe.serial('just works for two, in controlled conditions', () => {
         'deploy',
         'README.md',
         'AGENTS.md',
+        'GLOSSARY.md',
+        '.env.example',
         'docs',
         'contracts',
         ':!backend/alembic',

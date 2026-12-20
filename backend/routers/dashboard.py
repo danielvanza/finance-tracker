@@ -12,7 +12,7 @@ import spend_service
 from aggregate import is_spend_part, spend_contribution
 from db import get_db
 from financial_month import label_month_for_date, parse_month
-from models import Budget, Category, Transaction, TransactionSource
+from models import Budget, Category, CategoryType, Transaction, TransactionSource
 from routers import recurring as recurring_router
 from routers.budget import auto_populate
 
@@ -29,10 +29,6 @@ def _today() -> date:
     return clock.today()
 
 
-def _cat_type(category: Category) -> str:
-    return category.type.value if hasattr(category.type, "value") else str(category.type)
-
-
 @router.get("/summary")
 def summary(month: str = Query(...), db: Session = Depends(get_db)):
     try:
@@ -45,7 +41,7 @@ def summary(month: str = Query(...), db: Session = Depends(get_db)):
 
     cats = db.query(Category).all()
     cat_map = {c.id: c for c in cats}
-    exclude_cat_ids = {c.id for c in cats if _cat_type(c) == "exclude"}
+    exclude_cat_ids = {c.id for c in cats if c.type == CategoryType.exclude}
 
     spend_totals = spend_service.spend_totals_by_category(parts, exclude_cat_ids)
     total_expenses = sum(spend_totals.values())
@@ -57,9 +53,7 @@ def summary(month: str = Query(...), db: Session = Depends(get_db)):
     }
 
     expense_breakdown = {
-        cid: actual
-        for cid, actual in spend_totals.items()
-        if cid in cat_map and _cat_type(cat_map[cid]) in EXPENSE_TYPES
+        cid: actual for cid, actual in spend_totals.items() if cid in cat_map and cat_map[cid].type in EXPENSE_TYPES
     }
 
     category_breakdown = [
@@ -68,7 +62,7 @@ def summary(month: str = Query(...), db: Session = Depends(get_db)):
             "category_name": cat_map[cid].name,
             "actual_cents": money.to_cents(actual),
             "planned_cents": money.to_cents(budgets.get(cid, Decimal(0))),
-            "type": _cat_type(cat_map[cid]),
+            "type": str(cat_map[cid].type),
         }
         for cid, actual in expense_breakdown.items()
     ]
@@ -76,13 +70,13 @@ def summary(month: str = Query(...), db: Session = Depends(get_db)):
     income_breakdown = [
         {"category_id": cid, "category_name": cat_map[cid].name, "amount_cents": money.to_cents(amount)}
         for cid, amount in income_totals.items()
-        if cid in cat_map and _cat_type(cat_map[cid]) == "income"
+        if cid in cat_map and cat_map[cid].type == CategoryType.income
     ]
 
-    savings_cat_ids = {cid for cid, c in cat_map.items() if _cat_type(c) == "savings"}
+    savings_cat_ids = {cid for cid, c in cat_map.items() if c.type == CategoryType.savings}
     total_savings = sum(v for cid, v in spend_totals.items() if cid in savings_cat_ids)
-    needs_total = sum(v for cid, v in expense_breakdown.items() if _cat_type(cat_map[cid]) == "needs")
-    wants_total = sum(v for cid, v in expense_breakdown.items() if _cat_type(cat_map[cid]) == "wants")
+    needs_total = sum(v for cid, v in expense_breakdown.items() if cat_map[cid].type == CategoryType.needs)
+    wants_total = sum(v for cid, v in expense_breakdown.items() if cat_map[cid].type == CategoryType.wants)
 
     left_over = total_income - total_expenses
     return {
@@ -123,7 +117,7 @@ def pace(month: str | None = Query(None), db: Session = Depends(get_db)):
     month_date = date(year, mo, 1)
     auto_populate(month_date, db)
     start, end = spend_service.financial_month_bounds(db, year, mo)
-    types = {c.id: _cat_type(c) for c in db.query(Category).all()}
+    types = {c.id: str(c.type) for c in db.query(Category).all()}
 
     plan = {kind: Decimal(0) for kind in EXPENSE_TYPES}
     for row in db.query(Budget).filter(Budget.month == month_date).all():
@@ -361,8 +355,8 @@ def trends(
 
     cats = db.query(Category).all()
     cat_map = {c.id: c for c in cats}
-    exclude_cat_ids = {c.id for c in cats if _cat_type(c) == "exclude"}
-    savings_cat_ids = {cid for cid, c in cat_map.items() if _cat_type(c) == "savings"}
+    exclude_cat_ids = {c.id for c in cats if c.type == CategoryType.exclude}
+    savings_cat_ids = {cid for cid, c in cat_map.items() if c.type == CategoryType.savings}
 
     series: list[dict] = []
     for k in range(months - 1, -1, -1):
@@ -376,15 +370,13 @@ def trends(
         total_income = sum(income_totals.values())
 
         expense_breakdown = {
-            cid: actual
-            for cid, actual in spend_totals.items()
-            if cid in cat_map and _cat_type(cat_map[cid]) in EXPENSE_TYPES
+            cid: actual for cid, actual in spend_totals.items() if cid in cat_map and cat_map[cid].type in EXPENSE_TYPES
         }
         needs_cents = money.to_cents(
-            sum(v for cid, v in expense_breakdown.items() if _cat_type(cat_map[cid]) == "needs")
+            sum(v for cid, v in expense_breakdown.items() if cat_map[cid].type == CategoryType.needs)
         )
         wants_cents = money.to_cents(
-            sum(v for cid, v in expense_breakdown.items() if _cat_type(cat_map[cid]) == "wants")
+            sum(v for cid, v in expense_breakdown.items() if cat_map[cid].type == CategoryType.wants)
         )
         savings_cents = money.to_cents(sum(v for cid, v in spend_totals.items() if cid in savings_cat_ids))
 

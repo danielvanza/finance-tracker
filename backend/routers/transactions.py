@@ -30,10 +30,6 @@ class TransactionPatchV2(TransactionPatch):
     remember: bool = False
 
 
-def _cat_type(category: Category) -> str:
-    return category.type.value if hasattr(category.type, "value") else str(category.type)
-
-
 def _label(d: date, start_day: MonthStarts) -> str:
     year, mo = label_month_for_date(d, start_day)
     return f"{year}-{mo:02d}"
@@ -48,13 +44,11 @@ def _to_out(tx: Transaction, start_day: MonthStarts | None = None) -> dict:
         date=tx.date,
         amount=tx.amount,
         description=tx.description,
-        source=tx.source.value if hasattr(tx.source, "value") else str(tx.source),
+        source=str(tx.source),
         category_id=tx.category_id,
         category_name=tx.category.name if tx.category else None,
         confirmed=tx.confirmed,
-        categorised_by=(tx.categorised_by.value if hasattr(tx.categorised_by, "value") else str(tx.categorised_by))
-        if tx.categorised_by
-        else None,
+        categorised_by=str(tx.categorised_by) if tx.categorised_by else None,
         ai_confidence=tx.ai_confidence,
         is_refund=tx.is_refund,
         set_aside_id=tx.set_aside_id,
@@ -85,11 +79,11 @@ def _validate_refund(amount: Decimal, categories: list[Category]):
     if amount <= 0:
         raise HTTPException(status_code=422, detail="Only an incoming (positive) amount can be marked as a refund")
     for cat in categories:
-        if _cat_type(cat) not in EXPENSE_TYPES:
+        if cat.type not in EXPENSE_TYPES:
             raise HTTPException(
                 status_code=422,
                 detail=f"A refund must reduce an expense category (needs/wants/savings), "
-                f"but '{cat.name}' is {_cat_type(cat)}",
+                f"but '{cat.name}' is {cat.type}",
             )
 
 
@@ -113,12 +107,12 @@ def _apply_splits(tx: Transaction, splits: list[SplitPartIn], db: Session):
         _require_category(s.category_id, db)
         if s.is_refund:
             part_cat = _require_category(s.category_id, db)
-            if _cat_type(part_cat) not in EXPENSE_TYPES:
+            if part_cat.type not in EXPENSE_TYPES:
                 raise HTTPException(
                     status_code=422,
                     detail=(
                         f"A refund part must reduce an expense category (needs/wants/savings), "
-                        f"but '{part_cat.name}' is {_cat_type(part_cat)}"
+                        f"but '{part_cat.name}' is {part_cat.type}"
                     ),
                 )
     tx.splits = [TransactionSplit(category_id=s.category_id, amount=s.amount, is_refund=s.is_refund) for s in splits]
@@ -280,8 +274,7 @@ def delete_transaction(tx_id: int, db: Session = Depends(get_db)):
     tx = db.get(Transaction, tx_id)
     if not tx:
         raise HTTPException(404)
-    source = tx.source.value if hasattr(tx.source, "value") else str(tx.source)
-    if source != "manual":
+    if tx.source != TransactionSource.manual:
         raise HTTPException(
             status_code=422, detail="Only manual transactions can be deleted; imported rows are immutable"
         )

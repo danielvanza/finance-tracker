@@ -7,7 +7,7 @@ def is_sign_compatible(amount, category: Category) -> bool:
     """Money coming in can be income or taken from savings, money going out only spending or saving; an exclude
     category takes both.
     """
-    cat_type = category.type.value if hasattr(category.type, "value") else str(category.type)
+    cat_type = str(category.type)
     if cat_type == "exclude":
         return True
     if amount > 0:

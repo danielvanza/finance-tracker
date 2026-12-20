@@ -30,10 +30,6 @@ def _strip_markdown_fences(text: str) -> str:
     return stripped.strip()
 
 
-def _type(category: Category) -> str:
-    return category.type.value if hasattr(category.type, "value") else str(category.type)
-
-
 @dataclass
 class Guess:
     """Claude's sorting of one payment. `sure` means it counts without a person looking; when it is not
@@ -126,9 +122,9 @@ def batch_categorise_with_ai(transactions: list, db: Session, cli_only: bool = F
 
     all_categories = db.query(Category).all()
     cat_by_name = {c.name: c for c in all_categories}
-    spending = [c for c in all_categories if _type(c) in ("needs", "wants", "savings")]
-    incoming_fits = [c for c in all_categories if _type(c) in ("income", "savings", "exclude")]
-    outgoing_fits = [c for c in all_categories if _type(c) in ("needs", "wants", "savings", "exclude")]
+    spending = [c for c in all_categories if c.type in ("needs", "wants", "savings")]
+    incoming_fits = [c for c in all_categories if c.type in ("income", "savings", "exclude")]
+    outgoing_fits = [c for c in all_categories if c.type in ("needs", "wants", "savings", "exclude")]
 
     try:
         complete = _completer()

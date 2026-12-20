@@ -9,7 +9,7 @@ savings: it counts as a refund part there, lowering what was saved.
 
 from decimal import Decimal
 
-from models import Category, Transaction
+from models import Category, CategoryType, Transaction
 
 
 def effective_parts(tx: Transaction) -> list[tuple[int | None, Decimal, bool]]:
@@ -37,8 +37,7 @@ def taken_from_savings(category: Category | None, amount: Decimal) -> bool:
     """Money coming in on a savings category: taken back out of savings."""
     if category is None or amount <= 0:
         return False
-    kind = category.type.value if hasattr(category.type, "value") else str(category.type)
-    return kind == "savings"
+    return category.type == CategoryType.savings
 
 
 def spend_contribution(amount: Decimal, is_refund: bool) -> Decimal:

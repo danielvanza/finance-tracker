@@ -42,6 +42,7 @@ from models import (
     SetAside,
     Setting,
     Transaction,
+    TransactionSource,
     TransactionSplit,
 )
 from routers import budget as budget_router
@@ -190,7 +191,7 @@ def _update_transaction(db: Session, a: dict):
     tx = _get(db, Transaction, a.get("id"), "transaction")
     bank_detail = {k: a[k] for k in ("date", "amount_cents", "description") if k in a}
     if bank_detail:
-        is_manual = (tx.source.value if hasattr(tx.source, "value") else tx.source) == "manual"
+        is_manual = tx.source == TransactionSource.manual
         if not is_manual:
             raise ActionError("Only a manually added entry can have its date, amount or description changed")
         if tx.splits:
@@ -310,7 +311,7 @@ def _confirm_guesses(db: Session, a: dict):
 def _merge(db: Session, a: dict):
     manual = _get(db, Transaction, a.get("manual_id"), "manual entry")
     bank = _get(db, Transaction, a.get("bank_id"), "bank row")
-    if (manual.source.value if hasattr(manual.source, "value") else manual.source) != "manual":
+    if manual.source != TransactionSource.manual:
         raise ActionError("Only a manually added entry can be merged away")
     if manual.amount != bank.amount:
         raise ActionError("These two rows no longer have the same amount")
@@ -673,7 +674,7 @@ def _set_setting(db: Session, a: dict):
 
 
 def _is_manual(tx: Transaction) -> bool:
-    return (tx.source.value if hasattr(tx.source, "value") else tx.source) == "manual"
+    return tx.source == TransactionSource.manual
 
 
 def _delete_transaction(db: Session, a: dict):

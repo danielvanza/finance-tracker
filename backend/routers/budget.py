@@ -33,9 +33,7 @@ def planned_for(db: Session, month_date: date) -> dict[int, Decimal]:
             newest[row.category_id] = row.month
             planned[row.category_id] = row.planned_amount
     return {
-        c.id: planned.get(c.id, starting.get(c.id, Decimal(0)))
-        for c in db.query(Category).all()
-        if (c.type.value if hasattr(c.type, "value") else str(c.type)) in BUDGETED
+        c.id: planned.get(c.id, starting.get(c.id, Decimal(0))) for c in db.query(Category).all() if c.type in BUDGETED
     }
 
 
@@ -62,11 +60,7 @@ def get_budget(month: str = Query(...), db: Session = Depends(get_db)):
 
     start_date, end_date = spend_service.financial_month_bounds(db, year, mo)
 
-    skip_cat_ids = {
-        c.id
-        for c in db.query(Category).all()
-        if (c.type.value if hasattr(c.type, "value") else str(c.type)) in ("income", "exclude")
-    }
+    skip_cat_ids = {c.id for c in db.query(Category).all() if c.type in ("income", "exclude")}
 
     parts = spend_service.confirmed_parts_in_range(db, start_date, end_date)
     actual_by_cat = spend_service.spend_totals_by_category(parts, skip_cat_ids)
@@ -76,15 +70,14 @@ def get_budget(month: str = Query(...), db: Session = Depends(get_db)):
     for row in rows:
         actual = actual_by_cat.get(row.category_id, Decimal(0))
         cat = row.category
-        cat_type = cat.type.value if hasattr(cat.type, "value") else str(cat.type)
-        if cat_type not in BUDGETED:
+        if cat.type not in BUDGETED:
             continue
         result.append(
             {
                 "id": row.id,
                 "category_id": row.category_id,
                 "category_name": cat.name,
-                "category_type": cat_type,
+                "category_type": str(cat.type),
                 "month": row.month,
                 "planned_amount_cents": money.to_cents(row.planned_amount),
                 "actual_amount_cents": money.to_cents(actual),

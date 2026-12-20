@@ -1,0 +1,153 @@
+/* The first-run tour: the page dimmed except a cut-out around the element, and a card beside it. */
+.tour {
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  pointer-events: none;
+  font-feature-settings: 'tnum' 1;
+}
+
+.tour-scrim {
+  position: absolute;
+  inset: 0;
+  background: var(--scrim);
+  opacity: 0;
+  transition: opacity 260ms var(--ease-out);
+  pointer-events: auto;
+}
+
+.tour-scrim.is-on {
+  opacity: 1;
+}
+
+.tour-spot {
+  position: absolute;
+  border-radius: var(--r-row);
+  box-shadow:
+    0 0 0 100vmax var(--scrim),
+    0 0 0 2px var(--card);
+  transition:
+    top 360ms var(--ease-out),
+    left 360ms var(--ease-out),
+    width 360ms var(--ease-out),
+    height 360ms var(--ease-out);
+}
+
+.tour-card {
+  position: absolute;
+  inset: auto;
+  margin: 0;
+  border: 0;
+  max-height: none;
+  max-width: calc(100% - 2rem);
+  padding: 1.05rem 1.15rem 0.9rem;
+  border-radius: var(--r-card);
+  background: var(--card);
+  box-shadow: var(--float-pop);
+  color: var(--text);
+  pointer-events: auto;
+  outline: none;
+  transition:
+    top 360ms var(--ease-out),
+    left 360ms var(--ease-out);
+}
+
+.tour-spot.is-moving,
+.tour-card.is-moving {
+  transition: none;
+}
+
+.tour-card h2 {
+  margin-bottom: 0.3rem;
+  font-size: 1.15rem;
+  font-weight: 700;
+  line-height: 1.25;
+  letter-spacing: -0.01em;
+  color: var(--ink);
+}
+
+.tour-card h2.tour-big {
+  font-size: 1.45rem;
+  letter-spacing: -0.02em;
+}
+
+.tour-card p {
+  font-size: 1rem;
+  line-height: 1.45;
+}
+
+.tour-card .tour-meta {
+  margin-top: 0.5rem;
+  font-size: 0.85rem;
+  color: var(--quiet);
+}
+
+.tour-mark {
+  display: grid;
+  place-items: center;
+  width: 48px;
+  height: 48px;
+  margin-bottom: 0.8rem;
+  border-radius: var(--r-row);
+  background: var(--accent);
+  color: var(--on-accent);
+}
+
+.tour-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-block: -0.5rem 0;
+}
+
+.tour-count {
+  font-size: 0.85rem;
+  font-weight: 600;
+  color: var(--quiet);
+}
+
+.tour-top .btn {
+  margin-right: -0.6rem;
+  color: var(--quiet);
+}
+
+.tour-track {
+  height: 3px;
+  margin-bottom: 0.75rem;
+  border-radius: 3px;
+  background: var(--sunk);
+  overflow: hidden;
+}
+
+.tour-track i {
+  display: block;
+  height: 100%;
+  border-radius: 3px;
+  background: var(--accent);
+  transition: width 360ms var(--ease-out);
+}
+
+.tour-actions {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin-top: 0.9rem;
+}
+
+.tour-gap {
+  flex: 1;
+}
+
+.tour-actions .btn-quiet {
+  color: var(--quiet);
+  padding-inline: 0.6rem;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tour-scrim,
+  .tour-spot,
+  .tour-card,
+  .tour-track i {
+    transition: none;
+  }
+}

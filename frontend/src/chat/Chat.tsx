@@ -64,7 +64,13 @@ export default function Chat() {
   return (
     <>
       {!open && (
-        <button type="button" className="chat-fab" aria-label="Open chat" onClick={() => setOpen(true)}>
+        <button
+          type="button"
+          className="chat-fab"
+          aria-label="Open chat"
+          data-tour="chat"
+          onClick={() => setOpen(true)}
+        >
           <MessageCircle size={22} aria-hidden="true" />
         </button>
       )}

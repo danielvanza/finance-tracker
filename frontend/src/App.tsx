@@ -13,6 +13,7 @@ import Chat from './chat/Chat'
 import { AddChip, AddRow, FindButtons, ImportEntries } from './components/shell/Entries'
 import { scrollToTop, useOpenAtTop } from './components/shell/scroll'
 import { useShellTools } from './components/shell/useShellTools'
+import { TourProvider } from './components/tour/TourProvider'
 
 const queryClient = new QueryClient()
 
@@ -110,7 +111,7 @@ function Shell() {
         <FindButtons onOpen={openFind} />
         <AddChip onOpen={openAdd} />
         <ImportEntries />
-        <nav className="tabbar" aria-label="Main" ref={nav}>
+        <nav className="tabbar" aria-label="Main" data-tour="nav" ref={nav}>
           <span className="tab-well" ref={well} aria-hidden="true" />
           {TABS.map((t) => (
             <Link
@@ -163,7 +164,9 @@ export default function App() {
     <QueryClientProvider client={queryClient}>
       <ThemeProvider>
         <BrowserRouter basename={import.meta.env.BASE_URL.replace(/\/$/, '') || '/'}>
-          <Shell />
+          <TourProvider>
+            <Shell />
+          </TourProvider>
         </BrowserRouter>
       </ThemeProvider>
     </QueryClientProvider>

@@ -96,7 +96,7 @@ A floating pill tab bar with the three places (Overview, Money, Plan) on a phone
 ### Areas
 | id | Covers (routes) | Owns (files under frontend/src) |
 | --- | --- | --- |
-| shell | every route: side rail, tab bar, find, add, import | App.tsx, daylight.tsx, theme.ts, press.ts, components/shell/*, styles/shell.css, styles/press.css |
+| shell | every route: side rail, tab bar, find, add, import, first-run tour | App.tsx, daylight.tsx, theme.ts, press.ts, components/shell/*, components/tour/*, styles/shell.css, styles/press.css, styles/tour.css |
 | month | `/` (Overview) | pages/Month.tsx, pages/month/*, pages/overview/*, styles/overview.css, styles/month.css |
 | recurring | sheet opened from Month | components/recurring/*, styles/recurring.css |
 | reports | `/report`, CSV chip, all transactions as CSV | components/reports/*, styles/reports.css |

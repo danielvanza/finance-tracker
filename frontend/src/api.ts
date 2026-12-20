@@ -206,4 +206,8 @@ export const api = {
 
   clearMonthStart: (year: number, month: number): Promise<import('./types').MonthStart[]> =>
     apiFetch(`${BASE}/settings/month-starts/${year}/${month}`, { method: 'DELETE' }),
+
+  getTour: (): Promise<{ seen: boolean }> => apiFetch(`${BASE}/tour`, { method: 'GET' }),
+
+  markTourSeen: (): Promise<{ seen: boolean }> => apiFetch(`${BASE}/tour`, { method: 'PUT' }),
 }

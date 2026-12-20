@@ -164,6 +164,7 @@ ROUTER_PREFIXES = [
     "/set-asides",
     "/recurring",
     "/chat",
+    "/tour",
 ]
 
 

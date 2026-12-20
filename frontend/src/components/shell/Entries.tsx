@@ -27,7 +27,14 @@ export function FindButtons({ onOpen }: { onOpen: () => void }) {
 
 export function AddChip({ onOpen }: { onOpen: () => void }) {
   return (
-    <button type="button" className="add-chip" aria-label="Add transaction" aria-keyshortcuts="N" onClick={onOpen}>
+    <button
+      type="button"
+      className="add-chip"
+      aria-label="Add transaction"
+      aria-keyshortcuts="N"
+      data-tour="add"
+      onClick={onOpen}
+    >
       <Plus size={18} aria-hidden="true" />
     </button>
   )
@@ -35,7 +42,7 @@ export function AddChip({ onOpen }: { onOpen: () => void }) {
 
 export function AddRow({ onOpen }: { onOpen: () => void }) {
   return (
-    <button type="button" className="btn add-row" aria-keyshortcuts="N" onClick={onOpen}>
+    <button type="button" className="btn add-row" aria-keyshortcuts="N" data-tour="add" onClick={onOpen}>
       <Plus size={16} aria-hidden="true" />
       <span>Add transaction</span>
       <kbd className="kbd">N</kbd>
@@ -47,10 +54,10 @@ export function AddRow({ onOpen }: { onOpen: () => void }) {
 export function ImportEntries() {
   return (
     <>
-      <Link to="/import" className="import-chip" aria-label="Import a bank file">
+      <Link to="/import" className="import-chip" aria-label="Import a bank file" data-tour="import">
         <Upload size={18} aria-hidden="true" />
       </Link>
-      <Link to="/import" className="btn btn-primary import-row">
+      <Link to="/import" className="btn btn-primary import-row" data-tour="import">
         <Upload size={16} aria-hidden="true" />
         <span>Import bank file</span>
       </Link>

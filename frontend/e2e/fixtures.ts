@@ -222,6 +222,8 @@ export class App {
         { timeout: 30_000 },
       )
       .toBe(200)
+    // The first-run tour dims the page for whoever has not seen it; these specs are about something else.
+    await fetch(`${this.base}/api/tour`, { method: 'PUT' })
   }
 
   async stop() {

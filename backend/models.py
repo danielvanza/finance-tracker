@@ -204,6 +204,16 @@ class MonthStart(Base):
     start_date = Column(Date, nullable=False)
 
 
+class TourSeen(Base):
+    """A person who has finished or skipped the first-run tour. `person` is who the sign-in proxy says is signed
+    in (`routers.tour.person`), lower-cased; empty when it does not say.
+    """
+
+    __tablename__ = "tour_seen"
+    person = Column(String, primary_key=True)
+    seen_at = Column(DateTime, nullable=False)  # the household's time (clock.now())
+
+
 class RemovedBankRow(Base):
     """An imported bank row a person had removed (a duplicate, a wrong row). A later import of the same
     file counts it as already here, so it does not come back. Undoing the removal drops this row.

@@ -70,7 +70,7 @@ export default function Groups({
   ).slice(0, 3)
 
   return (
-    <section className="ov-card ov-groups" aria-labelledby="groups">
+    <section className="ov-card ov-groups" aria-labelledby="groups" data-tour="split">
       <h2 id="groups">Needs, wants and savings</h2>
       <ul className="ov-group-list">
         {KINDS.map(({ type, label }) => {

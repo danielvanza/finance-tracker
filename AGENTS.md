@@ -16,7 +16,7 @@ A sibling of life-dashboard, served at `/finances` behind its sign-in. Read [PRO
 backend/
   main.py              App entry point, CORS, startup, router registration
   db.py                SQLAlchemy engine + session config (SQLite)
-  models.py            ORM models: Category, Transaction, Rule, AskShop, Budget, SetAside, IgnoredBill, AddedBill, BillChange, RemovedBankRow, AppliedChange, Reminder, Export, MonthStart (the chat keeps its own store)
+  models.py            ORM models: Category, Transaction, Rule, AskShop, Budget, SetAside, IgnoredBill, AddedBill, BillChange, RemovedBankRow, AppliedChange, Reminder, Export, MonthStart, TourSeen (the chat keeps its own store)
   schemas.py           Pydantic schemas for request/response validation
   seed.py              Default categories + budget templates (idempotent)
   importers/           ing.py: the one parser, for English and Dutch ING exports (base.py holds the hashing)
@@ -32,7 +32,7 @@ backend/
   runtime_settings.py  Settings that a background thread or the clock reads (nudges, quiet_hours, sort_model): the setting wins, the environment is the default; a 30-second cache on a session of its own that falls back to the default on any database error
   assistant/           The chat, on the shared bot kit (docs/bot.md): bot.py (finance's Bot: tools, card kinds, file/photo/voice handlers, buttons, history, starters), web.py (web_lookup: a sandboxed Claude run with only WebSearch/WebFetch), questions.py (questions about unsure payments, unasked messages), actions.py (what it can change, preview + apply), prompts.py (system prompt), queries.py (read-only views and the Month page overview), source.py (read-only search of the app's code), charts.py (draws charts from query results), figures.py (wording helpers)
   telegram_bot.py      The Telegram bot, its own process: bot-kit's Telegram front (botkit.telegram) with finance's settings, layouts and words: one group, two people
-  routers/             API route handlers (imports, transactions, budget, set_asides, rules, dashboard, categories, recurring, goals, settings, exports); the chat is botkit's router at /chat
+  routers/             API route handlers (imports, transactions, budget, set_asides, rules, dashboard, categories, recurring, goals, settings, exports, tour); the chat is botkit's router at /chat
   tests/               pytest test suite
   data/finance.db      SQLite database (auto-created, gitignored)
 
@@ -44,6 +44,7 @@ frontend/
   src/theme.ts, daylight.tsx, press.ts   Day/night and clay press, as in life-dashboard
   src/pages/            Month (+ month/), Transactions (+ transactions/), Trends, Setup, Rules, Settings, Import
   src/chat/             Chat.tsx (the round button and the panel/sheet around bot-kit's Bubble), kinds.tsx (finance's message kinds and card extras)
+  src/components/tour/  The first-run tour: steps.ts (the approved words), TourProvider (first sign-in, Replay), TourOverlay and TourCard
   src/components/       ReviewCard, CategorySelect, CategoryManager, SetAsides, TargetSplit, ImportLink, Split*, AddTransactionModal, ErrorBanner
   src/tests/            vitest test suite
 ```

@@ -89,7 +89,7 @@ With neither, rules still sort and everything else waits in the review list.
 
 ## Deployment
 
-The app has no sign-in of its own, so it runs on loopback behind something that signs people in. Here that is the life dashboard, which serves it at `/finances`.
+The app has no sign-in of its own, so it runs on loopback behind something that signs people in. Here that is the life dashboard, which serves it at `/finances`. Which person is signed in comes from the `X-Finances-User` header that proxy sets (it never passes on one a browser sent); the first-run tour is remembered per person by it, and without it everyone counts as one person.
 
 - `deploy/deploy.sh` builds this checkout's HEAD into `~/apps/household-finance/releases/<sha>` and switches the `household-finance` systemd user unit to it, rolling back if `/api/health` does not answer.
 - `deploy/household-finance.service` runs `backend/serve.py` (API under `/api`, built UI at `/`) on `127.0.0.1:18600`. The database lives outside the releases, at `~/.local/share/household-finance/finance.db`.

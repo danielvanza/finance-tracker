@@ -12,4 +12,5 @@ export const SETUP_SECTIONS = [
   { id: 'own-accounts', label: 'Own accounts' },
   { id: 'month-start', label: 'Start day' },
   { id: 'your-data', label: 'Your data' },
+  { id: 'tour', label: 'Tour' },
 ]

@@ -1,0 +1,74 @@
+#!/usr/bin/env bash
+# Lints what is staged, not the working tree: the index is checked out into <git dir>/pre-commit-tree and the
+# tools run there. Staged backend/*.py get ruff format --check and ruff check; staged frontend/ ts, tsx, js, mjs,
+# css and html files get oxfmt --check, staged ts, tsx and js files also oxlint and eslint, and a staged ts or
+# tsx file runs the TypeScript type check (tsconfig.app.json and tsconfig.node.json, incremental: the build info
+# is kept in the git dir). Tests stay in `make check`.
+# Install once per clone: git config core.hooksPath .githooks
+# Tools come from backend/.venv and frontend/node_modules of this checkout, else of the main checkout.
+set -euo pipefail
+root=$(git rev-parse --show-toplevel)
+main=$(git worktree list --porcelain | sed -n '1s/^worktree //p')
+cd "$root"
+
+python=() frontend=() linted=() typed=0
+while IFS= read -r -d '' file; do
+  case $file in
+    backend/*.py) python+=("${file#backend/}") ;;
+    frontend/*.ts | frontend/*.tsx | frontend/*.js | frontend/*.mjs)
+      frontend+=("${file#frontend/}")
+      linted+=("${file#frontend/}")
+      ;;
+    frontend/*.css | frontend/*.html) frontend+=("${file#frontend/}") ;;
+  esac
+  case $file in
+    frontend/*.ts | frontend/*.tsx) typed=1 ;;
+  esac
+done < <(git diff --cached --name-only --diff-filter=ACMR -z)
+
+if ((${#python[@]} + ${#frontend[@]} == 0)); then
+  exit 0
+fi
+
+tool() {
+  for base in "$root" "$main"; do
+    if [ -x "$base/$1" ]; then
+      printf '%s\n' "$base/$1"
+      return
+    fi
+  done
+  printf 'pre-commit: %s is not installed in this checkout or the main one; run ./dev.sh setup.\n' "$1" >&2
+  exit 1
+}
+
+gitdir=$(git rev-parse --absolute-git-dir)
+tree=$gitdir/pre-commit-tree
+rm -rf "$tree"
+trap 'rm -rf "$tree"' EXIT
+git checkout-index --all --prefix="$tree/"
+
+if ((${#python[@]})); then
+  ruff=$(tool backend/.venv/bin/ruff)
+  (
+    cd "$tree/backend"
+    "$ruff" format --check --force-exclude "${python[@]}"
+    "$ruff" check --force-exclude "${python[@]}"
+  )
+fi
+
+if ((${#frontend[@]})); then
+  modules=$(dirname "$(dirname "$(tool frontend/node_modules/.bin/oxlint)")")
+  ln -s "$modules" "$tree/frontend/node_modules"
+  (
+    cd "$tree/frontend"
+    node_modules/.bin/oxfmt --check "${frontend[@]}"
+    if ((${#linted[@]})); then
+      node_modules/.bin/oxlint "${linted[@]}"
+      node_modules/.bin/eslint --no-warn-ignored "${linted[@]}"
+    fi
+    if ((typed)); then
+      node_modules/.bin/tsc -p tsconfig.app.json --noEmit --incremental --tsBuildInfoFile "$gitdir/pre-commit-app.tsbuildinfo"
+      node_modules/.bin/tsc -p tsconfig.node.json --noEmit --incremental --tsBuildInfoFile "$gitdir/pre-commit-node.tsbuildinfo"
+    fi
+  )
+fi

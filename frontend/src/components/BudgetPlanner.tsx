@@ -38,13 +38,10 @@ export default function BudgetPlanner() {
   const [error, setError] = useState('')
   const [ahead, setAhead] = useState(false)
   const [opened, setOpened] = useState<Record<string, boolean>>({})
-  // Typed notes by key: `m` this month's note, `l` last month's note, `c<category id>` a category's.
   const [noteDrafts, setNoteDrafts] = useState<Record<string, string>>({})
   const [shown, setShown] = useState<Record<number, boolean>>({})
   const [editingLast, setEditingLast] = useState(false)
-  // Categories whose last-month note is open for editing (its draft key is `p<category id>`).
   const [editingRows, setEditingRows] = useState<Record<number, boolean>>({})
-  // The category whose note field was just opened with "Add a note" and should take focus.
   const focusNext = useRef<number | null>(null)
 
   const paceQuery = useQuery({ queryKey: ['pace', 'current'], queryFn: () => api.getPace() })

@@ -27,4 +27,4 @@ Only these: (1) a doc comment on a public name: what it does for a caller (input
 - Upgrading the bot kit: replace the two files in `vendor/` and their paths in `backend/pyproject.toml` and `frontend/package.json`.
 
 ## Ship
-"ship" from Daniel authorizes merging the agreed work, pushing, and deploying with no further question: after the merge, pull `~/code/household-finance` and run its `deploy/deploy.sh` (it releases that checkout's HEAD, which must be origin/main; it switches the service and rolls back if unhealthy). Then remove the worktree. A conflict, failed check or failed deploy stops delivery: fix it if small, otherwise report what shipped.
+"ship" from Daniel authorizes merging the agreed work, pushing, and deploying with no further question: after the merge, run `deploy/deploy.sh` from a checkout whose HEAD is origin/main (it releases that checkout's HEAD, switches the service and rolls back if unhealthy); `~/code/household-finance` often sits on another branch with work in it, so use the worktree you merged from. Then remove the worktree. A conflict, failed check or failed deploy stops delivery: fix it if small, otherwise report what shipped.

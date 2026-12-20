@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { useQueries, useQuery, useQueryClient } from '@tanstack/react-query'
-import { ChevronRight, Plus, StickyNote } from 'lucide-react'
+import { ChevronRight, Pencil, Plus, StickyNote } from 'lucide-react'
 import { api } from '../api'
 import { centsToInputString, formatEuros, parseToCents } from '../money'
 import { dayLabel } from '../dates'
@@ -42,6 +42,8 @@ export default function BudgetPlanner() {
   const [noteDrafts, setNoteDrafts] = useState<Record<string, string>>({})
   const [shown, setShown] = useState<Record<number, boolean>>({})
   const [editingLast, setEditingLast] = useState(false)
+  // Categories whose last-month note is open for editing (its draft key is `p<category id>`).
+  const [editingRows, setEditingRows] = useState<Record<number, boolean>>({})
   // The category whose note field was just opened with "Add a note" and should take focus.
   const focusNext = useRef<number | null>(null)
 
@@ -132,6 +134,7 @@ export default function BudgetPlanner() {
     { key: 'm', month, categoryId: null as number | null },
     { key: 'l', month: last, categoryId: null as number | null },
     ...rows.map((r) => ({ key: `c${r.categoryId}`, month, categoryId: r.categoryId as number | null })),
+    ...rows.map((r) => ({ key: `p${r.categoryId}`, month: last, categoryId: r.categoryId as number | null })),
   ]
   const changedNotes = noteKeys.filter(
     (n) => noteDrafts[n.key] !== undefined && noteDrafts[n.key].trim() !== noteText(notes, n.month, n.categoryId),
@@ -150,6 +153,7 @@ export default function BudgetPlanner() {
     setNoteDrafts({})
     setShown({})
     setEditingLast(false)
+    setEditingRows({})
   }
   const edit = (id: number, raw: string) => {
     setDrafts((d) => ({ ...d, [id]: raw }))
@@ -350,140 +354,166 @@ export default function BudgetPlanner() {
         />
       )}
       {loaded && rows.length === 0 && <p className="empty">No categories to plan yet.</p>}
-      {loaded && rows.length > 0 && (
-        <div className="bud-cols" aria-hidden="true">
-          <span>Category</span>
-          <span>Notes</span>
-          <span>Planned</span>
-        </div>
-      )}
-      {loaded &&
-        KINDS.map((k) => {
-          const group = values.filter((x) => x.r.kind === k.kind)
-          if (group.length === 0) return null
-          const noteworthy = group.some(({ r }) => {
-            const before = lastMonth(r, lastBudget, lastFinished)
+      <div className="bud-rows">
+        {loaded && rows.length > 0 && (
+          <div className="bud-cols" aria-hidden="true">
+            <span>Category</span>
+            <span>Notes</span>
+            <span>Planned</span>
+          </div>
+        )}
+        {loaded &&
+          KINDS.map((k) => {
+            const group = values.filter((x) => x.r.kind === k.kind)
+            if (group.length === 0) return null
+            const noteworthy = group.some(({ r }) => {
+              const before = lastMonth(r, lastBudget, lastFinished)
+              return (
+                (before?.overCents ?? 0) > 0 ||
+                noteText(notes, last, r.categoryId) ||
+                noteText(notes, month, r.categoryId) ||
+                noteDrafts[`c${r.categoryId}`] !== undefined ||
+                noteDrafts[`p${r.categoryId}`] !== undefined
+              )
+            })
+            const isOpen = opened[k.kind] ?? (noteworthy || group.some((x) => x.v === null))
             return (
-              (before?.overCents ?? 0) > 0 ||
-              noteText(notes, last, r.categoryId) ||
-              noteText(notes, month, r.categoryId) ||
-              noteDrafts[`c${r.categoryId}`] !== undefined
+              <div className="bud-group" key={k.kind}>
+                <h3>
+                  <button
+                    type="button"
+                    className="bud-fold"
+                    aria-expanded={isOpen}
+                    aria-controls={`bud-list-${k.kind}`}
+                    onClick={() => setOpened((o) => ({ ...o, [k.kind]: !isOpen }))}
+                  >
+                    <ChevronRight size={15} aria-hidden="true" />
+                    <span>{k.label}</span>
+                    <small>
+                      {group.length} {group.length === 1 ? 'category' : 'categories'}
+                    </small>
+                    <span className="num">{formatEuros(kindTotal(k.kind))} planned</span>
+                  </button>
+                </h3>
+                <ul id={`bud-list-${k.kind}`} hidden={!isOpen}>
+                  {group.map(({ r, v }) => {
+                    const avg = averages.get(r.id)
+                    const was = v !== null && v !== r.savedCents ? `was ${formatEuros(r.savedCents)}` : ''
+                    const average = avg === undefined ? '' : `averages ${formatEuros(avg)}`
+                    const before = lastMonth(r, lastBudget, lastFinished)
+                    const lastNote = noteText(notes, last, r.categoryId)
+                    const key = `c${r.categoryId}`
+                    const mine = noteValue(key, noteText(notes, month, r.categoryId))
+                    const showField =
+                      Boolean(lastNote || mine) || shown[r.categoryId] === true || noteDrafts[key] !== undefined
+                    return (
+                      <li className="bud-row" key={r.id}>
+                        <label className="bud-name" htmlFor={`plan-${r.id}`}>
+                          {r.name}
+                          {(before || was || average) && (
+                            <small>
+                              {before && (
+                                <>
+                                  {r.kind === 'savings' ? 'Saved' : 'Spent'} {formatEuros(before.spentCents)} last month
+                                  {before.overCents > 0 && (
+                                    <>
+                                      {' · '}
+                                      <span className={before.marked ? 'bud-over is-over' : 'bud-over is-watch'}>
+                                        {formatEuros(before.overCents)} more than planned
+                                      </span>
+                                    </>
+                                  )}
+                                </>
+                              )}
+                              {[was, average].filter(Boolean).map((part, i) => (
+                                <span key={part}>
+                                  {before || i > 0 ? ' · ' : ''}
+                                  {part}
+                                </span>
+                              ))}
+                            </small>
+                          )}
+                        </label>
+                        <input
+                          id={`plan-${r.id}`}
+                          className="field field-num"
+                          inputMode="decimal"
+                          aria-label={`${r.name} planned amount`}
+                          aria-invalid={v === null || undefined}
+                          value={drafts[r.id] ?? centsToInputString(r.savedCents)}
+                          onChange={(e) => edit(r.id, e.target.value)}
+                        />
+                        <div className="bud-notes">
+                          {lastNote && (
+                            <div className="bud-last-note">
+                              <StickyNote size={15} aria-hidden="true" />
+                              {editingRows[r.categoryId] ? (
+                                <textarea
+                                  className="field bud-note-field"
+                                  rows={1}
+                                  maxLength={MAX_NOTE}
+                                  aria-label={`${r.name} note for ${monthWord(last)}`}
+                                  value={noteValue(`p${r.categoryId}`, lastNote)}
+                                  onChange={(e) => editNote(`p${r.categoryId}`, e.target.value)}
+                                />
+                              ) : (
+                                <>
+                                  <span>
+                                    <span className="bud-last-month">{monthWord(last)}:</span> {lastNote}
+                                  </span>
+                                  <button
+                                    type="button"
+                                    className="bud-edit"
+                                    aria-label={`Edit ${r.name} note for ${monthWord(last)}`}
+                                    onClick={() => setEditingRows((o) => ({ ...o, [r.categoryId]: true }))}
+                                  >
+                                    <Pencil size={14} aria-hidden="true" />
+                                    Edit
+                                  </button>
+                                </>
+                              )}
+                            </div>
+                          )}
+                          {showField ? (
+                            <textarea
+                              className="field bud-note-field"
+                              rows={1}
+                              maxLength={MAX_NOTE}
+                              aria-label={`${r.name} note for ${monthWord(month)}`}
+                              placeholder={`Note for ${monthWord(month)}`}
+                              value={mine}
+                              onChange={(e) => editNote(key, e.target.value)}
+                              ref={(el) => {
+                                if (el && focusNext.current === r.categoryId) {
+                                  el.focus()
+                                  focusNext.current = null
+                                }
+                              }}
+                            />
+                          ) : (
+                            <button
+                              type="button"
+                              className="bud-add"
+                              aria-label={`Add a note for ${r.name}`}
+                              onClick={() => {
+                                focusNext.current = r.categoryId
+                                setShown((o) => ({ ...o, [r.categoryId]: true }))
+                              }}
+                            >
+                              <Plus size={15} aria-hidden="true" />
+                              Add a note
+                            </button>
+                          )}
+                        </div>
+                      </li>
+                    )
+                  })}
+                </ul>
+              </div>
             )
-          })
-          const isOpen = opened[k.kind] ?? (noteworthy || group.some((x) => x.v === null))
-          return (
-            <div className="bud-group" key={k.kind}>
-              <h3>
-                <button
-                  type="button"
-                  className="bud-fold"
-                  aria-expanded={isOpen}
-                  aria-controls={`bud-list-${k.kind}`}
-                  onClick={() => setOpened((o) => ({ ...o, [k.kind]: !isOpen }))}
-                >
-                  <ChevronRight size={15} aria-hidden="true" />
-                  <span>{k.label}</span>
-                  <small>
-                    {group.length} {group.length === 1 ? 'category' : 'categories'}
-                  </small>
-                  <span className="num">{formatEuros(kindTotal(k.kind))} planned</span>
-                </button>
-              </h3>
-              <ul id={`bud-list-${k.kind}`} hidden={!isOpen}>
-                {group.map(({ r, v }) => {
-                  const avg = averages.get(r.id)
-                  const was = v !== null && v !== r.savedCents ? `was ${formatEuros(r.savedCents)}` : ''
-                  const average = avg === undefined ? '' : `averages ${formatEuros(avg)}`
-                  const before = lastMonth(r, lastBudget, lastFinished)
-                  const lastNote = noteText(notes, last, r.categoryId)
-                  const key = `c${r.categoryId}`
-                  const mine = noteValue(key, noteText(notes, month, r.categoryId))
-                  const showField =
-                    Boolean(lastNote || mine) || shown[r.categoryId] === true || noteDrafts[key] !== undefined
-                  return (
-                    <li className="bud-row" key={r.id}>
-                      <label className="bud-name" htmlFor={`plan-${r.id}`}>
-                        {r.name}
-                        {(before || was || average) && (
-                          <small>
-                            {before && (
-                              <>
-                                {r.kind === 'savings' ? 'Saved' : 'Spent'} {formatEuros(before.spentCents)} last month
-                                {before.overCents > 0 && (
-                                  <>
-                                    {' · '}
-                                    <span className={before.marked ? 'bud-over is-over' : 'bud-over is-watch'}>
-                                      {formatEuros(before.overCents)} more than planned
-                                    </span>
-                                  </>
-                                )}
-                              </>
-                            )}
-                            {[was, average].filter(Boolean).map((part, i) => (
-                              <span key={part}>
-                                {before || i > 0 ? ' · ' : ''}
-                                {part}
-                              </span>
-                            ))}
-                          </small>
-                        )}
-                      </label>
-                      <input
-                        id={`plan-${r.id}`}
-                        className="field field-num"
-                        inputMode="decimal"
-                        aria-label={`${r.name} planned amount`}
-                        aria-invalid={v === null || undefined}
-                        value={drafts[r.id] ?? centsToInputString(r.savedCents)}
-                        onChange={(e) => edit(r.id, e.target.value)}
-                      />
-                      <div className="bud-notes">
-                        {lastNote && (
-                          <p className="bud-last-note">
-                            <StickyNote size={15} aria-hidden="true" />
-                            <span>
-                              <span className="bud-last-month">{monthWord(last)}:</span> {lastNote}
-                            </span>
-                          </p>
-                        )}
-                        {showField ? (
-                          <textarea
-                            className="field bud-note-field"
-                            rows={1}
-                            maxLength={MAX_NOTE}
-                            aria-label={`${r.name} note for ${monthWord(month)}`}
-                            placeholder={`Note for ${monthWord(month)}`}
-                            value={mine}
-                            onChange={(e) => editNote(key, e.target.value)}
-                            ref={(el) => {
-                              if (el && focusNext.current === r.categoryId) {
-                                el.focus()
-                                focusNext.current = null
-                              }
-                            }}
-                          />
-                        ) : (
-                          <button
-                            type="button"
-                            className="bud-add"
-                            aria-label={`Add a note for ${r.name}`}
-                            onClick={() => {
-                              focusNext.current = r.categoryId
-                              setShown((o) => ({ ...o, [r.categoryId]: true }))
-                            }}
-                          >
-                            <Plus size={15} aria-hidden="true" />
-                            Add a note
-                          </button>
-                        )}
-                      </div>
-                    </li>
-                  )
-                })}
-              </ul>
-            </div>
-          )
-        })}
+          })}
+      </div>
+
       {error && (
         <p role="alert" className="setup-error">
           {error}

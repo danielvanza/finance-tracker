@@ -27,6 +27,7 @@ import {
   savedStatus,
   saving,
   shutdown,
+  stored,
   wipeNotes,
 } from './plan-notes/kit'
 import { shot } from './fixtures'
@@ -129,8 +130,8 @@ test('R-005: a note alone opens a group that is otherwise quiet', async () => {
   await putNote(MONTH, await idOf(saving), '')
 })
 
-test('R-003: on desktop the row is three columns: name and spent, notes, amount', async () => {
-  await openPlan(DESKTOP)
+test('R-003: when the list has room the row is three columns: name and spent, notes, amount', async () => {
+  await openPlan({ width: 900, height: 900 })
   await openAllGroups()
   await Promise.all(
     [pets, energy].map(async (name) => {
@@ -146,12 +147,38 @@ test('R-003: on desktop the row is three columns: name and spent, notes, amount'
   const [lastLine, thisField] = await Promise.all([box(row(pets).locator('.bud-last-note')), box(field(pets))])
   expect(thisField.y).toBeGreaterThan(lastLine.y + lastLine.height - 1)
   await row(pets).scrollIntoViewIfNeeded()
-  await shot(page(), 'plan-notes-rows-desktop')
-  await page().setViewportSize({ width: 900, height: 900 })
-  await page().goto(`${app.base}/setup`)
-  await openAllGroups()
-  await row(pets).scrollIntoViewIfNeeded()
   await shot(page(), 'plan-notes-rows-wide-panel')
+})
+
+test('R-003: beside Categories (a narrow list) the row stacks so the name keeps its room', async () => {
+  await openPlan(DESKTOP)
+  await openAllGroups()
+  const [label, notes] = await Promise.all([box(row(pets).locator('.bud-name')), box(row(pets).locator('.bud-notes'))])
+  expect(notes.y).toBeGreaterThan(label.y + label.height - 1)
+  expect(label.width).toBeGreaterThan(200)
+  await row(pets).scrollIntoViewIfNeeded()
+  await shot(page(), 'plan-notes-rows-desktop')
+})
+
+test('R-001: last month note on a row can be edited, saved with the plan, and leaves this month alone', async () => {
+  await openPlan()
+  await page()
+    .getByRole('button', { name: `Edit ${pets} note for October` })
+    .click()
+  const edit = page().getByRole('textbox', { name: `${pets} note for October` })
+  await expect(edit).toHaveValue('Dog surgery, one-off')
+  await edit.fill('Dog surgery, one-off. Insurance paid half.')
+  await expect(barText()).toContainText('1 note')
+  await saveButton().click()
+  await expect(savedStatus()).toHaveText(/Saved/u)
+  const pet = await idOf(pets)
+  expect(stored().find((r) => r[0] === pet && r[1] === '2026-10-01')?.[2]).toBe(
+    'Dog surgery, one-off. Insurance paid half.',
+  )
+  expect(stored().some((r) => r[0] === pet && r[1] === '2026-11-01')).toBe(false)
+  await openPlan()
+  await expect(row(pets).locator('.bud-last-note')).toContainText('Insurance paid half.')
+  await putNote(LAST, pet, 'Dog surgery, one-off')
 })
 
 test('R-003: no spent figure when last month is still running, its note still shows', async () => {

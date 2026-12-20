@@ -17,8 +17,7 @@ Screenshots: `evidence/` (phone, desktop 1280, wide panel 900, night). Files: `e
 | R-007 | verified | chat spec (scripted model): card, preview, Apply, Undo card, month note, clear, refusal, lookup returns notes / none; real spec (real Claude): answers from notes, says none, makes the card |
 
 ## Notes
-- Interpretation: last month's category notes are read-only text on Plan (as in the mockup); this month's are editable. Last month's month note has the Edit link. Chat can write any month.
+- Decisions (user, after the first review): last month's category note has an Edit link on its row (R-001), saved with the plan; the row uses three columns only when the list itself is at least 600px wide (container query), so beside Categories (about 470px) it stacks like on a phone; the earlier-notes well still goes side by side from 720px viewport.
 - Savings rows say "Saved €X last month" and never show an overrun (the Needs-you rule counts needs and wants only).
-- Rows and the earlier-notes well switch to the desktop layout at 720px viewport width. Beside Categories (1100px to about 1500px) the Budget panel is only about 470px, so the columns are tight there; the 880px panel of the mockup occurs below 1100px and on very wide screens (screenshots `plan-notes-rows-wide-panel.png`).
-- Existing `just-works-controlled` spec fails at R-012 on a checkbox label ("Remember this shop for next time") that does not exist anywhere in `src`; that is not touched by this feature.
+- Existing `just-works-controlled` spec fails at R-012 on a stale checkbox label (the app says "Remember {shop} for next time"); not touched by this feature (confirmed by the first reviewer).
 - Touched existing tests only to keep them passing: `test_migrations.py` table list, `test_contract_seams.py` prefix list, `BudgetPlanner.test.tsx` mock, `contracts/api-contracts.json`.

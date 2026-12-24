@@ -6,7 +6,7 @@ import { parseSplit } from './budget/plan'
 
 const LABELS = ['Needs', 'Wants', 'Savings']
 
-/** Setup > Target split: the share of income the household aims to put to needs, wants and savings. */
+/** Plan > Target split: the share of income the household aims to put to needs, wants and savings. */
 export default function TargetSplit() {
   const { data: settings } = useQuery({ queryKey: ['settings'], queryFn: api.getSettings })
   return settings ? <SplitForm saved={settings.target_split} /> : null
@@ -40,8 +40,8 @@ function SplitForm({ saved: savedSplit }: { saved: string | undefined }) {
       <h2 id="target-split-title">Target split</h2>
       <div className="panel setup-panel">
         <p className="setup-note">
-          How you aim to divide your income between needs, wants and savings, in percent. The Month page and the budget
-          above measure against it. It starts at 50/30/20; set what fits your household.
+          How you aim to divide your income between needs, wants and savings, in percent. Overview and Budget measure
+          against it. It starts at 50/30/20; set what fits your household.
         </p>
         <div className="setup-split">
           {LABELS.map((label, i) => (
@@ -58,6 +58,7 @@ function SplitForm({ saved: savedSplit }: { saved: string | undefined }) {
                   setParts(parts.map((p, j) => (j === i ? e.target.value : p)))
                   setSaved(false)
                 }}
+                onFocus={(e) => e.target.select()}
               />
             </div>
           ))}

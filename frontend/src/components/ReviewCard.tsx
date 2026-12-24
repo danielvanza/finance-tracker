@@ -1,10 +1,10 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Check, ChevronLeft } from 'lucide-react'
-import { dayLabel } from '../dates'
 import type { Category, ReviewOption, ReviewTransaction, SplitInput } from '../types'
 import { parseToCents, centsToInputString } from '../money'
-import { Amount } from '../pages/overview/Amount'
+import ReviewPayment from '../pages/transactions/ReviewPayment'
 import { merchantFor } from './merchants/merchantKey'
+import { dialogOpen } from './shell/keys'
 import CategorySelect from './CategorySelect'
 import SplitEditor from './SplitEditor'
 import { splitRowsValid, type SplitRow } from './splitRows'
@@ -41,7 +41,7 @@ function keyIsFree(e: KeyboardEvent) {
   if (e.metaKey || e.ctrlKey || e.altKey || e.defaultPrevented) return false
   const t = e.target as HTMLElement | null
   if (t?.closest('input, textarea, select, [contenteditable="true"], [role="listbox"], [role="combobox"]')) return false
-  return !document.querySelector('[aria-modal="true"]')
+  return !dialogOpen()
 }
 
 function optionsOf(tx: ReviewTransaction): ReviewOption[] {
@@ -59,13 +59,6 @@ export default function ReviewCard({ transaction: tx, categories, onConfirm, onS
   const [busy, setBusy] = useState(false)
   const [remember, setRemember] = useState(false)
   const cardRef = useRef<HTMLDivElement>(null)
-  const alive = useRef(true)
-  useEffect(
-    () => () => {
-      alive.current = false
-    },
-    [],
-  )
 
   useEffect(() => {
     if (!focusFirst) return
@@ -97,7 +90,7 @@ export default function ReviewCard({ transaction: tx, categories, onConfirm, onS
   )
 
   const [selectedCategory, setSelectedCategory] = useState<number | null>(
-    tx.category_id ?? (isPositive ? (filteredCategories[0]?.id ?? null) : null),
+    filteredCategories.some((c) => c.id === tx.category_id) ? tx.category_id : null,
   )
   const [splitRows, setSplitRows] = useState<SplitRow[]>(() =>
     tx.splits.length > 0
@@ -111,21 +104,27 @@ export default function ReviewCard({ transaction: tx, categories, onConfirm, onS
   const changeKind = (k: PositiveKind) => {
     if (k === kind) return
     setKind(k)
-    setSelectedCategory(forKind(k)[0]?.id ?? null)
+    const fit = forKind(k)
+    if (fit.some((c) => c.id === selectedCategory)) return
+    setSelectedCategory(fit.length === 1 ? fit[0].id : null)
   }
+
+  const pressed = useRef<HTMLElement | null>(null)
+  useEffect(() => {
+    if (!busy && document.activeElement === document.body) pressed.current?.focus()
+  }, [busy])
 
   const answer = async (decision: ReviewDecision, option: number | null = null) => {
     if (busy) return
+    pressed.current = document.activeElement instanceof HTMLButtonElement ? document.activeElement : null
     setBusy(true)
     setChosen(option)
     try {
       await onConfirm(tx.id, decision)
     } catch {
     } finally {
-      if (alive.current) {
-        setBusy(false)
-        setChosen(null)
-      }
+      setBusy(false)
+      setChosen(null)
     }
   }
 
@@ -159,7 +158,8 @@ export default function ReviewCard({ transaction: tx, categories, onConfirm, onS
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const k = keys.current
-      if (k.mode !== 'pick' || k.busy || !keyIsFree(e)) return
+      const onScreen = cardRef.current?.checkVisibility?.() ?? true
+      if (k.mode !== 'pick' || k.busy || !onScreen || !keyIsFree(e)) return
       const n = KEYS.indexOf(e.key)
       if (n >= 0 && n < options.length) {
         e.preventDefault()
@@ -173,21 +173,16 @@ export default function ReviewCard({ transaction: tx, categories, onConfirm, onS
     return () => document.removeEventListener('keydown', onKey)
   }, [options.length])
 
-  const showRemember = mode !== 'split' && !(mode === 'other' && isRefund)
+  const canRemember = {
+    pick: options.some((o) => !o.refund),
+    other: !isRefund,
+    split: false,
+  }[mode]
+  const orRefund = mode === 'pick' && options.some((o) => o.refund)
 
   return (
     <div className={`panel rev${busy ? ' is-saving' : ''}`} ref={cardRef}>
-      <div className="rev-pay">
-        <p className="rev-desc">{tx.description}</p>
-        <p className={`rev-amount${isPositive ? ' is-in' : ''}`}>
-          <span aria-hidden="true">{isPositive ? '+' : '−'}</span>
-          <Amount cents={tx.amount_cents} />
-        </p>
-        <p className="rev-meta">
-          <span className="num">{dayLabel(tx.date)}</span>
-          <span>{tx.source.toUpperCase()}</span>
-        </p>
-      </div>
+      <ReviewPayment tx={tx} />
 
       {mode === 'pick' && (
         <>
@@ -247,7 +242,9 @@ export default function ReviewCard({ transaction: tx, categories, onConfirm, onS
           )}
 
           <div className="form-row">
-            <span className="lab">{mode === 'split' ? 'Split into parts' : 'Category'}</span>
+            <span className="lab" id={`rev-cat-${tx.id}`}>
+              {mode === 'split' ? 'Split into parts' : 'Category'}
+            </span>
             {mode === 'split' ? (
               <SplitEditor
                 totalAmount={tx.amount_cents}
@@ -257,7 +254,12 @@ export default function ReviewCard({ transaction: tx, categories, onConfirm, onS
                 seededRefunds={tx.splits.map((s) => s.is_refund)}
               />
             ) : (
-              <CategorySelect categories={filteredCategories} value={selectedCategory} onChange={setSelectedCategory} />
+              <CategorySelect
+                categories={filteredCategories}
+                value={selectedCategory}
+                onChange={setSelectedCategory}
+                labelledBy={`rev-cat-${tx.id}`}
+              />
             )}
           </div>
 
@@ -279,10 +281,12 @@ export default function ReviewCard({ transaction: tx, categories, onConfirm, onS
         </div>
       )}
 
-      {showRemember && (
+      {tx.can_remember && canRemember && (
         <label className="rev-remember">
           <input type="checkbox" role="switch" checked={remember} onChange={(e) => setRemember(e.target.checked)} />
-          <span>Remember {shop} for next time</span>
+          <span>
+            Remember {shop} {orRefund ? 'unless it is a refund' : 'for next time'}
+          </span>
         </label>
       )}
     </div>

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { Check, ChevronDown } from 'lucide-react'
 
@@ -20,7 +20,7 @@ interface Props {
   title?: string
 }
 
-/** A filter chip that opens a short list: the source filter, in the same row as the other chips. */
+/** A filter chip that opens a short list: the month and source filters, in the same row as the other chips. */
 export default function ChipMenu({
   label,
   options,
@@ -33,9 +33,11 @@ export default function ChipMenu({
 }: Props) {
   const [open, setOpen] = useState(false)
   const [hi, setHi] = useState(0)
-  const [pos, setPos] = useState<{ top: number; left: number; width: number } | null>(null)
+  const [pos, setPos] = useState<{ top: number; left: number; width: number; height: number } | null>(null)
   const triggerRef = useRef<HTMLButtonElement>(null)
   const panelRef = useRef<HTMLDivElement>(null)
+  const listRef = useRef<HTMLDivElement>(null)
+  const listId = useId()
 
   const chosen = options.find((o) => o.value === value)
   const active = value !== neutral
@@ -48,11 +50,9 @@ export default function ChipMenu({
       const left = Math.max(8, Math.min(r.left, window.innerWidth - width - 8))
       const need = options.length * 46 + 16
       const below = window.innerHeight - r.bottom - 14
-      setPos(
-        below >= need || below >= r.top
-          ? { top: r.bottom + 6, left, width }
-          : { top: Math.max(8, r.top - 6 - need), left, width },
-      )
+      const above = r.top - 14
+      const height = Math.min(need, Math.max(below, above))
+      setPos({ top: below >= need || below >= above ? r.bottom + 6 : r.top - 6 - height, left, width, height })
     }
     place()
     const outside = (e: MouseEvent) => {
@@ -68,6 +68,14 @@ export default function ChipMenu({
       window.removeEventListener('scroll', place, true)
     }
   }, [open, options])
+
+  const shown = open && pos !== null
+  useEffect(() => {
+    if (shown) listRef.current?.focus({ preventScroll: true })
+  }, [shown])
+  useEffect(() => {
+    if (shown) listRef.current?.children[hi]?.scrollIntoView?.({ block: 'nearest' })
+  }, [shown, hi])
 
   const openMenu = () => {
     setHi(
@@ -99,9 +107,12 @@ export default function ChipMenu({
     } else if (e.key === 'ArrowUp') {
       e.preventDefault()
       setHi((i) => (i - 1 + options.length) % options.length)
-    } else if (e.key === 'Enter') {
+    } else if (e.key === 'Enter' || e.key === ' ') {
       e.preventDefault()
       choose(options[hi].value)
+    } else if (e.key === 'Tab') {
+      setOpen(false)
+      triggerRef.current?.focus()
     } else if (e.key === 'Escape') {
       e.preventDefault()
       setOpen(false)
@@ -117,6 +128,7 @@ export default function ChipMenu({
         aria-pressed={active}
         aria-haspopup="listbox"
         aria-expanded={open}
+        aria-controls={open ? listId : undefined}
         aria-label={trigger ? label : undefined}
         title={title}
         onClick={() => (open ? setOpen(false) : openMenu())}
@@ -132,10 +144,20 @@ export default function ChipMenu({
         pos &&
         createPortal(
           <div ref={panelRef} className="cs-panel" style={{ top: pos.top, left: pos.left, width: pos.width }}>
-            <div role="listbox" aria-label={label} className="cs-list">
+            <div
+              ref={listRef}
+              id={listId}
+              role="listbox"
+              tabIndex={-1}
+              aria-activedescendant={`${listId}-${hi}`}
+              aria-label={label}
+              className="cs-list"
+              style={{ maxHeight: pos.height }}
+            >
               {options.map((o, i) => (
                 <div
                   key={o.value}
+                  id={`${listId}-${i}`}
                   role="option"
                   aria-selected={o.value === value}
                   className={`cs-opt${i === hi ? ' is-hi' : ''}${o.value === value ? ' is-sel' : ''}`}

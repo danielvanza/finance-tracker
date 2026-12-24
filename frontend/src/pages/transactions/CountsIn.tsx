@@ -1,11 +1,7 @@
 import { dayLabel } from '../../dates'
 import type { Transaction } from '../../types'
 import ChipMenu from './ChipMenu'
-
-const monthName = (label: string, month: 'long' | 'short' = 'long') => {
-  const [y, m] = label.split('-').map(Number)
-  return new Date(y, m - 1, 15).toLocaleDateString('en-GB', { month })
-}
+import { monthName } from './monthName'
 
 const shiftMonth = (label: string, by: number) => {
   const [y, m] = label.split('-').map(Number)
@@ -43,7 +39,7 @@ export default function CountsIn({
       trigger={
         <>
           {date}
-          {tx.counts_in && <span className="tx-tag">counts in {monthName(tx.counts_in, 'short')}</span>}
+          {tx.counts_in && <span className="tx-tag">counts in {monthName(tx.counts_in, { short: true })}</span>}
         </>
       }
     />

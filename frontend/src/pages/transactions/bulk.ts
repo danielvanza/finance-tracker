@@ -1,72 +1,82 @@
 import { api } from '../../api'
-import type { Category, Transaction } from '../../types'
+import { describeApiError } from '../../components/apiError'
+import type { AnsweredTransaction, Category, Transaction } from '../../types'
+import { changesOf, type Change } from './changes'
 
-/** What a bulk action did: rows saved, rows still ticked, and a plain sentence for each reason a row was left. */
+type Patch = Parameters<typeof api.patchTransaction>[1]
+
+/** What saving several payments did. */
 export interface BulkOutcome {
-  done: number[]
-  left: number[]
-  notes: string[]
+  /** the payments that were saved */
+  saved: AnsweredTransaction[]
+  /** every payment that changed, the ones that followed an answer included */
+  changes: Change[]
+  /** why the others were left, one sentence each; empty when all were saved */
+  problem: string
 }
 
-async function settle(
+/** Whether Confirm can do anything for a waiting payment: it has a category or parts. */
+export const canConfirm = (tx: Transaction) => tx.category_id !== null || tx.splits.length > 0
+
+/** The patch that sorts a payment into one category; money coming in under a spending category is a refund. */
+export const intoCategory = (tx: Transaction, category: Category): Patch => ({
+  category_id: category.id,
+  is_refund: tx.amount_cents > 0 && ['needs', 'wants', 'savings'].includes(category.type),
+  confirmed: true,
+})
+
+const failures = (results: PromiseSettledResult<unknown>[]) =>
+  results.filter((r): r is PromiseRejectedResult => r.status === 'rejected')
+
+function whyLeft(results: PromiseSettledResult<unknown>[]): string {
+  const failed = failures(results)
+  if (failed.length === 0) return ''
+  const why = describeApiError(failed[0].reason)
+  return failed.length === results.length ? `Nothing was saved. ${why}` : `${failed.length} not saved. ${why}`
+}
+
+async function patchEach(
   rows: Transaction[],
-  job: (tx: Transaction) => Promise<unknown>,
-): Promise<{ ok: number[]; failed: number[] }> {
-  const results = await Promise.allSettled(rows.map((tx) => job(tx)))
-  const ok: number[] = []
-  const failed: number[] = []
-  results.forEach((r, i) => (r.status === 'fulfilled' ? ok : failed).push(rows[i].id))
-  return { ok, failed }
+  before: Transaction[],
+  patch: (tx: Transaction) => Patch,
+): Promise<BulkOutcome> {
+  const results = await Promise.allSettled(rows.map((tx) => api.patchTransaction(tx.id, patch(tx))))
+  const saved = results.flatMap((r) => (r.status === 'fulfilled' ? [r.value] : []))
+  const changes = new Map(saved.flatMap((tx) => changesOf(before, tx)).map((c) => [c.was.id, c]))
+  for (const now of saved) {
+    const change = changes.get(now.id)
+    if (change) change.now = now
+  }
+  return { saved, changes: [...changes.values()], problem: whyLeft(results) }
 }
 
-/** Confirm with the category each row already has. Rows with none yet are left for Category. No bulk endpoint: one PATCH per row. */
-export async function confirmRows(rows: Transaction[]): Promise<BulkOutcome> {
-  const ready = rows.filter((t) => t.category_id != null || t.splits.length > 0)
-  const bare = rows.filter((t) => !ready.includes(t))
-  const { ok, failed } = await settle(ready, (t) =>
-    api.patchTransaction(
-      t.id,
-      t.splits.length > 0 ? { confirmed: true } : { category_id: t.category_id!, confirmed: true },
-    ),
+/** Confirms each payment with the category or parts it already has. `before` is the whole list as it was. */
+export const confirmRows = (rows: Transaction[], before: Transaction[]) =>
+  patchEach(rows, before, (t) =>
+    t.splits.length > 0 || t.category_id === null
+      ? { confirmed: true }
+      : { category_id: t.category_id, confirmed: true },
   )
-  const notes =
-    bare.length > 0
-      ? [`${bare.length} ${bare.length === 1 ? 'has' : 'have'} no category yet: choose one with Category.`]
-      : []
-  return { done: ok, left: [...failed, ...bare.map((t) => t.id)], notes }
-}
 
-/** Set one category and confirm. Money coming in under a spending category is a refund, as in the review card. Split rows are left alone. */
-export async function categoriseRows(rows: Transaction[], category: Category): Promise<BulkOutcome> {
+/** Sorts payments into one category; split ones are left alone. `before` is the whole list as it was. */
+export async function categoriseRows(
+  rows: Transaction[],
+  before: Transaction[],
+  category: Category,
+): Promise<BulkOutcome> {
   const plain = rows.filter((t) => t.splits.length === 0)
-  const split = rows.filter((t) => t.splits.length > 0)
-  const { ok, failed } = await settle(plain, (t) =>
-    api.patchTransaction(t.id, {
-      category_id: category.id,
-      is_refund: t.amount_cents > 0 && ['needs', 'wants', 'savings'].includes(category.type),
-      confirmed: true,
-    }),
-  )
-  const notes =
-    split.length > 0 ? [`${split.length} ${split.length === 1 ? 'is' : 'are'} split: change those with Split.`] : []
-  return { done: ok, left: [...failed, ...split.map((t) => t.id)], notes }
+  const split = rows.length - plain.length
+  const outcome = await patchEach(plain, before, (t) => intoCategory(t, category))
+  if (split === 0) return outcome
+  const left = split === 1 ? '1 is split: change it with Split.' : `${split} are split: change those with Split.`
+  return { ...outcome, problem: `${outcome.problem} ${left}`.trim() }
 }
 
-export async function deleteRows(rows: Transaction[]): Promise<BulkOutcome> {
-  const { ok, failed } = await settle(rows, (t) => api.deleteTransaction(t.id))
-  return { done: ok, left: failed, notes: [] }
-}
-
-/** The banner for a partly failed action; null when every row was saved. */
-export function describeOutcome(total: number, o: BulkOutcome): { title: string; message: string } | null {
-  if (o.left.length === 0) return null
-  const left = o.left.length
+/** Deletes payments added by hand; answers why some were left, or an empty text. */
+export async function deleteRows(rows: Transaction[]): Promise<{ deleted: number[]; problem: string }> {
+  const results = await Promise.allSettled(rows.map((t) => api.deleteTransaction(t.id)))
   return {
-    title: `${o.done.length} of ${total} saved`,
-    message: [
-      `The other ${left} didn't save and ${left === 1 ? 'is' : 'are'} still selected.`,
-      ...o.notes,
-      'Try again.',
-    ].join(' '),
+    deleted: rows.filter((_, i) => results[i].status === 'fulfilled').map((t) => t.id),
+    problem: whyLeft(results),
   }
 }

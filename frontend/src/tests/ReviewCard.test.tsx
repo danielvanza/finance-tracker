@@ -31,6 +31,7 @@ const wrap = (ui: React.ReactElement) =>
 
 const withOptions: ReviewTransaction = {
   ...mockTx,
+  can_remember: true,
   options: [
     { category_id: 5, label: 'Recreation & Entertainment', refund: false },
     { category_id: 1, label: 'Food - Essential', refund: false },
@@ -70,15 +71,31 @@ test('remembers the shop only when the switch is on', () => {
   expect(onConfirm).toHaveBeenCalledWith(mockTx.id, { category_id: 1, is_refund: false, remember: true })
 })
 
+test('offers no rule for a payment that no rule can be made for', () => {
+  const tx = { ...withOptions, can_remember: false }
+  wrap(<ReviewCard transaction={tx} categories={mockCategories} onConfirm={vi.fn()} onSkip={vi.fn()} />)
+  expect(screen.queryByRole('switch')).toBeNull()
+})
+
+test('shows what the payer typed', () => {
+  const tx = { ...withOptions, note: 'etentje vrijdag' }
+  wrap(<ReviewCard transaction={tx} categories={mockCategories} onConfirm={vi.fn()} onSkip={vi.fn()} />)
+  expect(screen.getByText('“etentje vrijdag”')).toBeInTheDocument()
+})
+
 test('a refund option answers as a refund and makes no rule', () => {
   const onConfirm = vi.fn()
   const back: ReviewTransaction = {
     ...mockTx,
     amount_cents: 1200,
-    options: [{ category_id: 5, label: 'Refund: Recreation & Entertainment', refund: true }],
+    can_remember: true,
+    options: [
+      { category_id: 5, label: 'Refund: Recreation & Entertainment', refund: true },
+      { category_id: 9, label: 'Salary', refund: false },
+    ],
   }
   wrap(<ReviewCard transaction={back} categories={mockCategories} onConfirm={onConfirm} onSkip={vi.fn()} />)
-  fireEvent.click(screen.getByRole('switch'))
+  fireEvent.click(screen.getByRole('switch', { name: 'Remember Bol.com unless it is a refund' }))
   fireEvent.click(screen.getByRole('button', { name: /^Refund: Recreation/ }))
   expect(onConfirm).toHaveBeenCalledWith(mockTx.id, { category_id: 5, is_refund: true })
 })
@@ -196,7 +213,8 @@ describe('ReviewCard incoming-money choice', () => {
     wrap(<ReviewCard transaction={incomeTx} categories={allCategories} onConfirm={onConfirm} onSkip={vi.fn()} />)
     fireEvent.click(screen.getByRole('button', { name: 'Something else…' }))
     fireEvent.click(screen.getByRole('radio', { name: 'Refund' }))
-    fireEvent.click(screen.getByRole('button', { name: /food/i }))
+    expect(screen.getByRole('button', { name: /confirm refund/i })).toBeDisabled()
+    fireEvent.click(screen.getByRole('button', { name: /select category/i }))
     const optionTexts = screen.getAllByRole('option').map((o) => o.textContent)
     expect(optionTexts).toContain('Food')
     expect(optionTexts).toContain('Fun')

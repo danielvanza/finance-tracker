@@ -1,6 +1,8 @@
+/** The longest category name the app takes (the backend refuses more). */
+export const MAX_CATEGORY_NAME = 40
+
 /**
- * The sections in grid order (the Position Rule: setup.css places them by number). The ids are given to
- * the sections by index, so a section added or moved here also moves in the grid. Find links to them
+ * The sections of Plan in order; Setup.tsx says which column of setup.css each one is in. Find links to them
  * as `/setup#id` (components/shell/keys.ts).
  */
 export const SETUP_SECTIONS = [

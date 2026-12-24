@@ -47,12 +47,10 @@ describe('Setup jump row', () => {
     show()
     const links = screen.getAllByRole('link')
     expect(links.map((l) => l.getAttribute('href'))).toEqual(SETUP_SECTIONS.map((s) => `#${s.id}`))
-    const titles = [...document.querySelectorAll('.setup-sections > .section')].map(
-      (s) => s.querySelector('h2')?.textContent,
-    )
+    const titles = [...document.querySelectorAll('.setup-slot')].map((s) => s.querySelector('h2')?.textContent)
     expect(titles).toHaveLength(SETUP_SECTIONS.length)
     SETUP_SECTIONS.forEach((s, i) =>
-      expect(document.querySelector(`#${s.id}`)).toBe(document.querySelectorAll('.setup-sections > .section')[i]),
+      expect(document.querySelector(`#${s.id}`)).toBe(document.querySelectorAll('.setup-slot')[i]),
     )
     expect(document.querySelector('#target-split')).toHaveTextContent('Target split')
     expect(document.querySelector('#month-start')).toHaveTextContent('Financial month start day')
@@ -63,6 +61,7 @@ describe('Setup jump row', () => {
     fireEvent.click(screen.getByRole('link', { name: 'Target split' }))
     expect(scrolled).toEqual([document.querySelector('#target-split')])
     expect(screen.getByTestId('hash')).toHaveTextContent('#target-split')
+    expect(screen.getByRole('heading', { name: 'Target split' })).toHaveFocus()
     fireEvent.click(screen.getByRole('link', { name: 'Target split' }))
     expect(scrolled).toHaveLength(2)
   })

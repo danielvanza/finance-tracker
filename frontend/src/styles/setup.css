@@ -1,11 +1,30 @@
-.setup-sections {
+html:has(.setup-sections) {
+  scroll-padding-top: calc(5.2rem + env(safe-area-inset-top));
+}
+
+/* Three columns of sections (Setup.tsx), under each other until there is room. */
+.setup-sections,
+.setup-col {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-content: start;
   gap: 2.2rem;
 }
 
-.setup-sections > .section {
+.setup-slot {
+  container-type: inline-size;
+}
+
+.setup-slot:empty {
+  display: none;
+}
+
+.setup-slot > .section {
   margin-top: 0;
-  min-width: 0;
+}
+
+.setup-slot > .section > h2:focus {
+  outline: none;
 }
 
 .setup-panel > * + * {
@@ -15,6 +34,7 @@
 .setup-note {
   font-size: 0.85rem;
   color: var(--text);
+  text-wrap: pretty;
 }
 
 .setup-skeleton {
@@ -30,6 +50,10 @@
   color: var(--error);
 }
 
+.setup-form-error {
+  grid-column: 1 / -1;
+}
+
 .setup-saved {
   font-size: 0.85rem;
   color: var(--moss);
@@ -37,10 +61,6 @@
 
 .setup-saved:empty {
   display: none;
-}
-
-.setup-sections > .section {
-  scroll-margin-top: 5.2rem;
 }
 
 .setup-jump {
@@ -116,9 +136,44 @@
   cursor: grab;
 }
 
+@media (pointer: coarse) {
+  .setup-grip {
+    display: none;
+  }
+}
+
+.setup-cat.is-drop-before {
+  box-shadow: 0 -2px 0 var(--accent);
+}
+
+.setup-cat.is-drop-after {
+  box-shadow: 0 2px 0 var(--accent);
+}
+
+.setup-cat-name {
+  flex: 1;
+  min-width: 0;
+  font-size: 0.9rem;
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+
+.setup-cat .btn[aria-disabled='true'] {
+  color: var(--muted);
+  background: transparent;
+  box-shadow: var(--flat-sm);
+  cursor: default;
+}
+
+.setup-cat-problem {
+  flex: 1 1 100%;
+  padding-bottom: 0.4rem;
+}
+
 .setup-name {
   flex: 1 1 4.5rem;
   min-width: 0;
+  text-overflow: ellipsis;
   min-height: 2.25rem;
   padding: 0.3rem 0.6rem;
   border: 0;
@@ -183,28 +238,12 @@
   color: var(--quiet);
 }
 
+.setup-adj-text small span {
+  display: block;
+}
+
 .setup-adj.is-paused .setup-adj-text strong {
   color: var(--quiet);
-}
-
-.setup-amount {
-  position: relative;
-  flex: 1 1 7rem;
-  max-width: 9rem;
-}
-
-.setup-amount span {
-  position: absolute;
-  top: 50%;
-  left: 0.7rem;
-  transform: translateY(-50%);
-  font-size: 0.85rem;
-  color: var(--quiet);
-  pointer-events: none;
-}
-
-.setup-amount .field {
-  padding-left: 1.6rem;
 }
 
 .setup-start {
@@ -227,6 +266,14 @@
   align-self: center;
 }
 
+.setup-ask {
+  display: grid;
+  flex: 1 1 100%;
+  gap: 0.6rem;
+  font-size: 0.9rem;
+  color: var(--ink);
+}
+
 .setup-example {
   flex: 1 1 12rem;
   align-self: center;
@@ -240,15 +287,11 @@
   white-space: nowrap;
 }
 
-.setup-sections > * {
-  container-type: inline-size;
-}
-
 @container (min-width: 26rem) {
   .setup-adj {
     display: grid;
-    grid-template-columns: minmax(0, 1fr) auto auto;
-    grid-template-areas: 'name pause del' 'meta meta meta';
+    grid-template-columns: minmax(0, 1fr) auto auto auto;
+    grid-template-areas: 'name pause edit del' 'meta meta meta meta';
     gap: 0.15rem 0.6rem;
   }
 
@@ -265,13 +308,12 @@
     line-height: 1.4;
   }
 
-  .setup-amount {
-    grid-area: amount;
-    max-width: none;
+  .setup-adj > .btn:not(.setup-icon, .setup-edit) {
+    grid-area: pause;
   }
 
-  .setup-adj > .btn:not(.setup-icon) {
-    grid-area: pause;
+  .setup-adj > .setup-edit {
+    grid-area: edit;
   }
 
   .setup-adj > .setup-icon {
@@ -300,17 +342,26 @@
 @media (min-width: 1100px) {
   .setup-sections {
     grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
-    grid-template-rows: repeat(8, auto) 1fr;
-    align-items: start;
+    grid-template-rows: auto 1fr;
   }
 
-  .setup-sections > * {
-    grid-column: 1;
+  .setup-col:nth-child(1) {
+    grid-row: 1 / span 2;
   }
 
-  .setup-sections > :nth-child(3) {
+  .setup-col:nth-child(n + 2) {
     grid-column: 2;
-    grid-row: 1 / span 9;
+  }
+}
+
+@media (min-width: 1100px) and (max-width: 1679.98px) {
+  :root[data-chat-docked] .setup-sections {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: none;
+  }
+
+  :root[data-chat-docked] .setup-col {
+    grid-area: auto;
   }
 }
 
@@ -321,27 +372,11 @@
 
   :root:not([data-chat-docked]) .setup-sections {
     grid-template-columns: minmax(0, 1.5fr) minmax(0, 1.2fr) minmax(0, 1fr);
-    grid-template-rows: repeat(6, auto);
+    grid-template-rows: none;
   }
 
-  :root:not([data-chat-docked]) .setup-sections > :nth-child(1) {
-    grid-column: 1;
-    grid-row: 1 / span 2;
-  }
-
-  :root:not([data-chat-docked]) .setup-sections > :nth-child(2) {
-    grid-column: 1;
-    grid-row: 3 / span 2;
-  }
-
-  :root:not([data-chat-docked]) .setup-sections > :nth-child(3) {
-    grid-column: 2;
-    grid-row: 1 / span 6;
-  }
-
-  :root:not([data-chat-docked]) .setup-sections > :nth-child(n + 4) {
-    grid-column: 3;
-    grid-row: auto;
+  :root:not([data-chat-docked]) .setup-col {
+    grid-area: auto;
   }
 }
 
@@ -352,31 +387,19 @@
 
   :root[data-chat-docked] .setup-sections {
     grid-template-columns: minmax(0, 1.5fr) minmax(0, 1.2fr) minmax(0, 1fr);
-    grid-template-rows: repeat(6, auto);
+    grid-template-rows: none;
   }
 
-  :root[data-chat-docked] .setup-sections > :nth-child(1) {
-    grid-column: 1;
-    grid-row: 1 / span 2;
-  }
-
-  :root[data-chat-docked] .setup-sections > :nth-child(2) {
-    grid-column: 1;
-    grid-row: 3 / span 2;
-  }
-
-  :root[data-chat-docked] .setup-sections > :nth-child(3) {
-    grid-column: 2;
-    grid-row: 1 / span 6;
-  }
-
-  :root[data-chat-docked] .setup-sections > :nth-child(n + 4) {
-    grid-column: 3;
-    grid-row: auto;
+  :root[data-chat-docked] .setup-col {
+    grid-area: auto;
   }
 }
 
 @media (min-width: 721px) {
+  .cat-skeleton {
+    height: 80rem;
+  }
+
   .rules-table th:nth-child(2) {
     width: 40%;
   }
@@ -437,6 +460,15 @@
 
 .setup-rule-form .cs-trigger {
   min-height: var(--tap);
+}
+
+.bud-skeleton {
+  height: max(100svh, 90rem);
+}
+
+.setup-panel[aria-busy='true'] {
+  opacity: 0.6;
+  transition: opacity 0.18s;
 }
 
 .bud-balance {
@@ -509,6 +541,7 @@
 
 .bud-fold {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 0.5rem;
   width: 100%;
@@ -527,7 +560,7 @@
 }
 
 .bud-fold span:first-of-type {
-  flex: 1;
+  flex: 1 1 5rem;
 }
 
 .bud-fold small {
@@ -569,18 +602,20 @@
 @media (max-width: 1099px) {
   .cat-toggle {
     display: inline-flex;
+    white-space: normal;
   }
 
   .cat-panel:not(.is-open) .setup-group,
   .cat-panel:not(.is-open) .setup-add-form,
-  .cat-panel:not(.is-open) > .btn:not(.cat-toggle) {
+  .cat-panel:not(.is-open) > .btn,
+  .cat-panel:not(.is-open) .cat-order {
     display: none;
   }
 }
 
 .bud-row {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 7.5rem;
+  grid-template-columns: minmax(0, 1fr) min(7.5rem, 48%);
   grid-template-areas:
     'name amount'
     'notes notes';
@@ -592,8 +627,10 @@
 
 .bud-name {
   grid-area: name;
+  min-width: 0;
   font-size: 0.9rem;
   color: var(--ink);
+  overflow-wrap: anywhere;
 }
 
 .bud-row > .field-num {
@@ -604,6 +641,18 @@
   display: block;
   font-size: 0.8rem;
   color: var(--quiet);
+}
+
+.bud-name .setup-error {
+  color: var(--error);
+}
+
+.bud-name small > span {
+  white-space: nowrap;
+}
+
+.bud-figures {
+  display: block;
 }
 
 .bud-over {
@@ -695,6 +744,22 @@
 
 .bud-add {
   justify-self: start;
+  margin-block: -0.6rem;
+}
+
+.bud-changed {
+  display: grid;
+  gap: 0.6rem;
+  margin-top: 0.4rem;
+  padding: 0.7rem 0.8rem;
+  border-radius: var(--r-chip);
+  background: var(--watch-soft);
+}
+
+.bud-changed p {
+  font-size: 0.85rem;
+  color: var(--ink);
+  overflow-wrap: anywhere;
 }
 
 .bud-cols {
@@ -822,7 +887,6 @@
   position: sticky;
   bottom: var(--chat-fab-bottom);
   z-index: 5;
-  flex-wrap: nowrap;
   gap: 0.4rem;
   margin-inline: -0.6rem;
   padding: 0.5rem;
@@ -845,6 +909,22 @@
   font-size: 0.85rem;
   line-height: 1.25;
   color: var(--ink);
+}
+
+.bud-actions .setup-error {
+  flex: 1 1 100%;
+}
+
+.bud-actions.is-bar .setup-error {
+  padding: 0.2rem 0.4rem 0;
+}
+
+.bud-sum .bud-edit {
+  color: var(--error);
+  justify-self: start;
+  margin-block: -0.7rem;
+  font-weight: 600;
+  text-align: left;
 }
 
 .bud-sum small {
@@ -945,7 +1025,7 @@
 
 @media (min-width: 560px) {
   .setup-split .form-row {
-    width: 6.5rem;
+    width: 5.5rem;
   }
 
   .setup-split .setup-own-name {

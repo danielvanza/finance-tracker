@@ -7,46 +7,46 @@ interface Props {
   data: ImportConfirmResponse
   bank: string
   /** Set while picking up after a gap: the next bank still behind, or null when they are all in. */
-  catchup: { next: string | null; toReview: number } | null
+  catchup: { next: string | null; toSort: number } | null
   headingRef: React.Ref<HTMLHeadingElement>
   onAgain: (bank?: string) => void
 }
 
 /** What was added, what needs a look, then the next step. The full count folds away. */
 export default function Result({ data, bank, catchup, headingRef, onAgain }: Props) {
-  const review = data.doubtful + data.uncategorised
+  const toSort = data.doubtful + data.uncategorised
   const sorted = data.categorised_by_rule + data.categorised_by_ai
-  const added = `${plural(data.imported, 'transaction')}${data.skipped_duplicates ? `, ${data.skipped_duplicates} already in` : ''}`
+  const added = `${plural(data.imported, 'payment')}${data.skipped_duplicates ? `, ${data.skipped_duplicates} already in` : ''}`
 
   const line =
-    review > 0 ? (
+    toSort > 0 ? (
       <>
         {sorted > 0 && (
           <>
-            <strong>{plural(sorted, 'row')}</strong> sorted and counted,{' '}
+            <strong>{plural(sorted, 'payment')}</strong> sorted and counted,{' '}
           </>
         )}
-        <strong>{review}</strong> {review === 1 ? 'needs' : 'need'} your answer.
+        <strong>{toSort}</strong> {toSort === 1 ? 'needs' : 'need'} your answer.
       </>
     ) : (
       <>
-        All <strong>{data.imported}</strong> sorted and counted. Nothing to review.
+        All <strong>{data.imported}</strong> sorted and counted. Nothing to sort.
       </>
     )
 
-  const backlog = catchup && catchup.toReview > 0 ? catchup.toReview : review
+  const backlog = catchup && catchup.toSort > 0 ? catchup.toSort : toSort
   const next = catchup?.next ?? null
   const primary = next ? (
     <button type="button" className="btn btn-primary" onClick={() => onAgain(next)}>
       Next: {BANKS[next]}
     </button>
   ) : backlog > 0 ? (
-    <Link to="/transactions" className="btn btn-primary">
-      Review {plural(backlog, 'transaction')}
+    <Link to="/transactions?review=1" className="btn btn-primary">
+      Sort {plural(backlog, 'payment')}
     </Link>
   ) : (
     <Link to="/" className="btn btn-primary">
-      See the month
+      See Overview
     </Link>
   )
 
@@ -60,9 +60,9 @@ export default function Result({ data, bank, catchup, headingRef, onAgain }: Pro
       <div className="import-done-actions">
         {primary}
         {next ? (
-          review > 0 && (
-            <Link to="/transactions" className="btn">
-              Review first
+          toSort > 0 && (
+            <Link to="/transactions?review=1" className="btn">
+              Sort first
             </Link>
           )
         ) : (
@@ -79,7 +79,7 @@ export default function Result({ data, bank, catchup, headingRef, onAgain }: Pro
             <dd>{data.imported}</dd>
           </div>
           <div>
-            <dt>Skipped duplicates</dt>
+            <dt>Already here</dt>
             <dd>{data.skipped_duplicates}</dd>
           </div>
           <div>

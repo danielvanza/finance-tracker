@@ -1,11 +1,14 @@
 import { useState } from 'react'
-import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { useQuery } from '@tanstack/react-query'
 import { X } from 'lucide-react'
 import { api } from '../api'
-import type { Category, Rule } from '../types'
-import { describeApiError } from '../components/apiError'
-
+import type { AskShop, Category, Rule } from '../types'
+import { useNotice } from '../components/notice/useNotice'
 import { findSuggestions, type Suggestion } from './ruleSuggestions'
+import { useRun } from './setup/useRun'
+import { plural } from '../plural'
+
+export type NewRule = Pick<Rule, 'pattern' | 'category_id'>
 
 const STORE = 'finances.dismissed-rule-suggestions'
 const loadDismissed = (): Set<string> => {
@@ -16,42 +19,47 @@ const loadDismissed = (): Set<string> => {
   }
 }
 
+interface Props {
+  rules: Rule[]
+  askShops: AskShop[]
+  categories: Category[]
+  onAdded: (rule: NewRule) => void
+}
+
 /** A quiet offer above the Add rule form. It shows nothing when there is nothing to suggest. */
-
-export default function RuleSuggestions({ rules, categories }: { rules: Rule[]; categories: Category[] }) {
-  const qc = useQueryClient()
+export default function RuleSuggestions({ rules, askShops, categories, onAdded }: Props) {
+  const notify = useNotice()
+  const { busy, error, run } = useRun()
   const [dismissed, setDismissed] = useState(loadDismissed)
-  const [error, setError] = useState('')
-  const confirmedQuery = useQuery({
-    queryKey: ['transactions', 'suggest-confirmed'],
-    queryFn: () => api.getTransactions({ confirmed: 'true' }),
-  })
-  const reviewQuery = useQuery({
-    queryKey: ['transactions', 'suggest-review'],
-    queryFn: () => api.getTransactions({ confirmed: 'false' }),
+  const { data: payments = [] } = useQuery({
+    queryKey: ['transactions', 'all'],
+    queryFn: () => api.getTransactions(),
   })
 
-  const suggestions = findSuggestions(confirmedQuery.data ?? [], reviewQuery.data ?? [], rules, dismissed)
+  const suggestions = findSuggestions(payments, [...rules, ...askShops], dismissed)
   if (suggestions.length === 0) return null
 
-  const dismiss = (pattern: string) => {
-    const next = new Set(dismissed).add(pattern)
+  const keep = (next: Set<string>) => {
     setDismissed(next)
     try {
       localStorage.setItem(STORE, JSON.stringify([...next]))
-    } catch {
-      // setItem throws when storage is full or blocked: https://developer.mozilla.org/en-US/docs/Web/API/Storage/setItem#exceptions
-    }
+    } catch {}
+  }
+  const dismiss = (pattern: string) => {
+    keep(new Set(dismissed).add(pattern))
+    notify({
+      text: `${pattern} is not suggested again.`,
+      undo: () => {
+        const back = loadDismissed()
+        back.delete(pattern)
+        keep(back)
+        return Promise.resolve()
+      },
+    })
   }
   const add = async (s: Suggestion) => {
-    setError('')
-    try {
-      await api.createRule({ pattern: s.pattern, category_id: s.categoryId })
-    } catch (e) {
-      setError(describeApiError(e))
-      return
-    }
-    qc.invalidateQueries({ queryKey: ['rules'] })
+    const rule = { pattern: s.pattern, category_id: s.categoryId }
+    if (await run(() => api.createRule(rule))) onAdded(rule)
   }
 
   return (
@@ -67,11 +75,11 @@ export default function RuleSuggestions({ rules, categories }: { rules: Rule[]; 
               <code className="setup-code">{s.pattern}</code>
               <small>
                 {categories.find((c) => c.id === s.categoryId)?.name ?? 'Category'} · chosen {s.count} times
-                {s.inReview > 0 && ` · ${s.inReview} in review would match`}
+                {s.waiting > 0 && ` · fits ${plural(s.waiting, 'payment')} to sort`}
               </small>
             </div>
             <div className="rs-actions">
-              <button type="button" className="btn btn-sm" onClick={() => add(s)}>
+              <button type="button" className="btn btn-sm" disabled={busy} onClick={() => void add(s)}>
                 Add rule
               </button>
               <button

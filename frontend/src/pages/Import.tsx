@@ -2,7 +2,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { ChevronLeft, FileText, LoaderCircle, Upload } from 'lucide-react'
-import { api } from '../api'
+import { ApiError, api } from '../api'
 import type { ImportConfirmResponse, ImportPreviewResponse, Pace } from '../types'
 import { dayLabel } from '../dates'
 import ErrorBanner from '../components/ErrorBanner'
@@ -10,16 +10,13 @@ import { describeApiError } from '../components/apiError'
 import Catchup from './import/Catchup'
 import Preview from './import/Preview'
 import Result from './import/Result'
-import { BANKS } from './import/bank'
 import { showPanel } from './import/panel'
 import { catchupPath, catchupProgress } from './import/catchup'
 
-const describeFailure = (e: unknown) => {
-  const text = describeApiError(e)
-  if (/^Server error \d+\.$/.test(text)) return 'The server could not read that file. Try again in a moment.'
-  return text.replace(/^Server error \d+: /, '')
-}
+const isRefused = (e: unknown) =>
+  e instanceof ApiError && e.status >= 400 && e.status < 500 && e.status !== 401 && e.status !== 403
 
+/** The Import page: pick an ING file, see what is new in it, bring it in. */
 export default function Import() {
   const qc = useQueryClient()
   const [file, setFile] = useState<File | null>(null)
@@ -28,13 +25,15 @@ export default function Import() {
   const [imported, setImported] = useState<string[]>([])
   const [busy, setBusy] = useState<'preview' | 'confirm' | null>(null)
   const [dragOver, setDragOver] = useState(false)
-  const [error, setError] = useState('')
+  const [error, setError] = useState<{ title: string; text: string } | null>(null)
   const resultHeading = useRef<HTMLHeadingElement>(null)
   const alertBox = useRef<HTMLDivElement>(null)
   const fileInput = useRef<HTMLInputElement>(null)
   const focusFileNext = useRef(false)
 
-  const { data: pace } = useQuery({ queryKey: ['pace', 'current'], queryFn: () => api.getPace() })
+  const paceQuery = useQuery({ queryKey: ['pace', 'current'], queryFn: () => api.getPace() })
+  const pace = paceQuery.data
+  const isFirstLook = paceQuery.isLoading && paceQuery.failureCount === 0
   const [snapshot, setSnapshot] = useState<Pace | null>(null)
   if (pace && !snapshot) setSnapshot(pace)
   const path = snapshot ? catchupPath(snapshot) : null
@@ -56,7 +55,7 @@ export default function Import() {
 
   const choose = (next: File | null) => {
     if (!next && fileInput.current) fileInput.current.value = ''
-    setError('')
+    setError(null)
     setFile(next)
     setPreview(null)
     setResult(null)
@@ -88,7 +87,13 @@ export default function Import() {
       depth = 0
       setDragOver(false)
       const dropped = e.dataTransfer?.files[0]
-      if (dropped && /\.csv$/i.test(dropped.name)) chooseDropped.current(dropped)
+      if (!dropped) return
+      if (/\.csv$/i.test(dropped.name)) chooseDropped.current(dropped)
+      else
+        setError({
+          title: `${dropped.name} can't be used`,
+          text: 'That is not a CSV file. In ING, choose CSV when you export.',
+        })
     }
     window.addEventListener('dragenter', enter)
     window.addEventListener('dragover', over)
@@ -105,13 +110,17 @@ export default function Import() {
   const handlePreview = async () => {
     if (!file) return
     setBusy('preview')
-    setError('')
+    setError(null)
     try {
       const data = await api.previewImport(file)
       setPreview(data)
       setResult(null)
     } catch (e) {
-      setError(describeFailure(e))
+      if (isRefused(e)) choose(null)
+      setError({
+        title: isRefused(e) ? `${file.name} can't be used` : 'That file could not be read',
+        text: describeApiError(e),
+      })
     } finally {
       setBusy(null)
     }
@@ -120,7 +129,7 @@ export default function Import() {
   const handleConfirm = async () => {
     if (!file) return
     setBusy('confirm')
-    setError('')
+    setError(null)
     try {
       const data = await api.confirmImport(file)
       void qc.invalidateQueries({ queryKey: ['pace'] })
@@ -129,7 +138,10 @@ export default function Import() {
       setPreview(null)
       setFile(null)
     } catch (e) {
-      setError(describeFailure(e))
+      setError({
+        title: "The import didn't finish",
+        text: `${describeApiError(e)} You can press Import again: payments that are already in are skipped.`,
+      })
     } finally {
       setBusy(null)
     }
@@ -139,7 +151,7 @@ export default function Import() {
     focusFileNext.current = true
     setFile(null)
     setPreview(null)
-    setError('')
+    setError(null)
     setResult(null)
   }
 
@@ -158,7 +170,8 @@ export default function Import() {
 
       {path && <Catchup path={path} pace={pace} imported={imported} />}
 
-      {!result && (
+      {!result && isFirstLook && <span className="skeleton import-skeleton" aria-busy="true" aria-label="Loading" />}
+      {!result && !isFirstLook && (
         <div className="import-steps">
           <section className="panel import-step">
             <h2>
@@ -169,8 +182,8 @@ export default function Import() {
               {pace?.newest_bank_date && (
                 <>
                   {' '}
-                  Bank data runs to <strong className="num">{dayLabel(pace.newest_bank_date)}</strong>; rows already in
-                  are skipped.
+                  Bank data runs to <strong className="num">{dayLabel(pace.newest_bank_date)}</strong>; payments already
+                  in are skipped.
                 </>
               )}
             </p>
@@ -180,9 +193,7 @@ export default function Import() {
                 <>
                   <FileText size={20} aria-hidden="true" />
                   <strong>{file.name}</strong>
-                  <span className="muted num">
-                    {String(Math.round(file.size / 102.4) / 10)} KB · {BANKS[source]}
-                  </span>
+                  <span className="muted num">{String(Math.round(file.size / 102.4) / 10)} KB</span>
                 </>
               ) : (
                 <>
@@ -224,7 +235,7 @@ export default function Import() {
 
       {error && (
         <div ref={alertBox} className="import-alert">
-          <ErrorBanner title="Couldn't process that file" message={error} onDismiss={() => setError('')} />
+          <ErrorBanner title={error.title} message={error.text} onDismiss={() => setError(null)} />
         </div>
       )}
 
@@ -244,6 +255,7 @@ export default function Import() {
           onAnother={() => {
             choose(null)
             fileInput.current?.focus()
+            fileInput.current?.click()
           }}
         />
       )}
@@ -252,7 +264,7 @@ export default function Import() {
         <Result
           data={result.data}
           bank={result.bank}
-          catchup={progress && { next: progress.next, toReview: pace?.to_review ?? 0 }}
+          catchup={progress && { next: progress.next, toSort: pace?.to_review ?? 0 }}
           headingRef={resultHeading}
           onAgain={another}
         />

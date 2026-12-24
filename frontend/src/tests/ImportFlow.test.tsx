@@ -80,15 +80,15 @@ describe('the preview', () => {
     return user
   }
 
-  it('says how far the bank data runs, and that rows already in are skipped', async () => {
+  it('says how far the bank data runs, and that payments already in are skipped', async () => {
     vi.mocked(api.getPace).mockResolvedValue(pace('2026-11-08'))
     mount()
     expect(await screen.findByText(/Bank data runs to/)).toHaveTextContent(
-      'Bank data runs to 8 Nov; rows already in are skipped.',
+      'Bank data runs to 8 Nov; payments already in are skipped.',
     )
   })
 
-  it('leads with what to do, puts new rows first and folds the ones already in', async () => {
+  it('leads with what to do, puts new payments first and folds the ones already in', async () => {
     await previewWith([
       row('2026-11-03', -1099, 'Spotify', true),
       row('2026-11-09', -2340, 'Albert Heijn', false),
@@ -96,19 +96,33 @@ describe('the preview', () => {
     ])
     expect(await screen.findByRole('heading', { name: '2 new to add' })).toBeInTheDocument()
     expect(screen.getByText(/1 already in\. The file covers 3 – 9 Nov\./)).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Import 2 new transactions' })).toBeEnabled()
-    const fold = screen.getByText('Show the 1 row already in').closest('details')!
+    expect(screen.getByRole('button', { name: 'Import 2 new payments' })).toBeEnabled()
+    const fold = screen.getByText('Show the 1 payment already in').closest('details')!
     expect(fold).not.toHaveAttribute('open')
     expect(within(fold).getByText('Spotify')).toBeInTheDocument()
     expect(screen.getAllByText(/^-€|^\+€/).every((c) => c.classList.contains('import-amount'))).toBe(true)
     expect(api.previewImport).toHaveBeenLastCalledWith(expect.any(File))
   })
 
+  it('warns when days are missing between the bank data and the file, and still offers the import', async () => {
+    await previewWith([row('2026-11-12', -2340, 'Albert Heijn', false)])
+    expect(
+      await screen.findByText(/ING data runs to 8 Nov and this file starts 12 Nov\. .*export from 8 Nov\./),
+    ).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Import 1 new payment' })).toBeEnabled()
+  })
+
+  it('does not warn when the file starts the day after the bank data ends', async () => {
+    await previewWith([row('2026-11-09', -2340, 'Albert Heijn', false)])
+    await screen.findByRole('heading', { name: '1 new to add' })
+    expect(screen.queryByText(/this file starts/)).not.toBeInTheDocument()
+  })
+
   it('says so when everything is already in, and offers another file', async () => {
     await previewWith([row('2026-11-07', -1099, 'Spotify', true), row('2026-11-08', -500, 'Jumbo', true)])
     expect(await screen.findByRole('heading', { name: 'Nothing new in this file' })).toBeInTheDocument()
     expect(
-      screen.getByText(/All 2 rows are already in\. The file covers 7 – 8 Nov and ING already reaches 8 Nov\./),
+      screen.getByText(/All 2 payments are already in\. The file covers 7 – 8 Nov and ING already reaches 8 Nov\./),
     ).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Choose another file' })).toBeEnabled()
     expect(screen.queryByRole('button', { name: /^import/i })).not.toBeInTheDocument()
@@ -116,7 +130,7 @@ describe('the preview', () => {
 
   it('says a file that is not an ING export is not one, and offers no other bank', async () => {
     await previewWith([], 'Type,Product,Started Date,Completed Date,Description,Amount\n')
-    expect(await screen.findByRole('heading', { name: 'No ING rows in this file' })).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { name: 'No ING payments in this file' })).toBeInTheDocument()
     expect(
       await screen.findByText(/This does not look like an ING export\. Only ING files can be imported\./),
     ).toBeInTheDocument()
@@ -126,7 +140,7 @@ describe('the preview', () => {
 
   it('says an ING file with no payments in it has none, in English or Dutch', async () => {
     await previewWith([], '"Datum";"Naam / Omschrijving";"Rekening"\n')
-    expect(await screen.findByRole('heading', { name: 'No ING rows in this file' })).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { name: 'No ING payments in this file' })).toBeInTheDocument()
     expect(await screen.findByText(/The file has the right columns but no payments in it\./)).toBeInTheDocument()
   })
 })
@@ -145,7 +159,7 @@ describe('after an import', () => {
     await screen.findByText(/Bank data runs to/)
     pick()
     await user.click(screen.getByRole('button', { name: /preview import/i }))
-    await user.click(await screen.findByRole('button', { name: /import 1 new transaction/i }))
+    await user.click(await screen.findByRole('button', { name: /import 1 new payment/i }))
     return user
   }
 
@@ -153,11 +167,13 @@ describe('after an import', () => {
     await importOne(pace('2026-11-08'), pace('2026-11-09'))
     const heading = await screen.findByRole('heading', { name: 'Import finished' })
     await waitFor(() => expect(heading).toHaveFocus())
-    expect(screen.getByText('Added 14 transactions, 3 already in')).toBeInTheDocument()
-    expect(screen.getByText(/sorted and counted,/)).toHaveTextContent('10 rows sorted and counted, 4 need your answer.')
+    expect(screen.getByText('Added 14 payments, 3 already in')).toBeInTheDocument()
+    expect(screen.getByText(/sorted and counted,/)).toHaveTextContent(
+      '10 payments sorted and counted, 4 need your answer.',
+    )
     expect(screen.queryByLabelText(/ING file/i)).not.toBeInTheDocument()
     expect(screen.getByText('The full count').closest('details')).not.toHaveAttribute('open')
-    expect(screen.getByRole('link', { name: 'Review 4 transactions' })).toHaveAttribute('href', '/transactions')
+    expect(screen.getByRole('link', { name: 'Sort 4 payments' })).toHaveAttribute('href', '/transactions?review=1')
     await waitFor(() => expect(vi.mocked(api.getPace).mock.calls.length).toBeGreaterThan(1))
     expect(api.confirmImport).toHaveBeenLastCalledWith(expect.any(File))
   })
@@ -175,23 +191,19 @@ describe('picking up after a gap', () => {
     vi.mocked(api.getPace).mockResolvedValue(pace('2026-11-03'))
     mount()
     await screen.findByText(/Bank data runs to/)
-    expect(screen.queryByText('Picking up')).not.toBeInTheDocument()
+    expect(screen.queryByText(/Catch up/)).not.toBeInTheDocument()
   })
 
-  it('lists the bank behind, the review and the month', async () => {
+  it('lists the bank behind, the payments to sort and Overview', async () => {
     vi.mocked(api.getPace).mockResolvedValue(pace('2026-10-28', { status: 'gap', to_review: 12 }))
     mount()
-    expect(await screen.findByText('From 28 Oct')).toBeInTheDocument()
+    expect(await screen.findByText('Catch up from 28 Oct')).toBeInTheDocument()
     const steps = within(screen.getByRole('list')).getAllByRole('listitem')
-    expect(steps.map((li) => li.textContent)).toEqual([
-      '1INGto 28 Oct',
-      '2Review12 to look at',
-      '3The monthwhere you stand',
-    ])
+    expect(steps.map((li) => li.textContent)).toEqual(['1INGto 28 Oct', '2Sort12 payments', '3Overviewwhere you stand'])
     expect(steps[0]).toHaveAttribute('aria-current', 'step')
   })
 
-  it('moves on to the review once the file is in', async () => {
+  it('moves on to sorting once the file is in', async () => {
     const behind = pace('2026-10-28', { status: 'gap', to_review: 12 })
     vi.mocked(api.getPace).mockResolvedValue(behind)
     vi.mocked(api.previewImport).mockResolvedValue({
@@ -202,13 +214,13 @@ describe('picking up after a gap', () => {
     vi.mocked(api.confirmImport).mockResolvedValue(confirmed)
     const user = userEvent.setup()
     mount()
-    await screen.findByText('From 28 Oct')
+    await screen.findByText('Catch up from 28 Oct')
     pick()
     await user.click(screen.getByRole('button', { name: /preview import/i }))
-    await user.click(await screen.findByRole('button', { name: /import 1 new transaction/i }))
+    await user.click(await screen.findByRole('button', { name: /import 1 new payment/i }))
     expect(await screen.findByRole('heading', { name: 'ING added' })).toBeInTheDocument()
     expect(screen.getByText('Almost there')).toBeInTheDocument()
-    expect(screen.getByRole('link', { name: 'Review 12 transactions' })).toHaveAttribute('href', '/transactions')
+    expect(screen.getByRole('link', { name: 'Sort 12 payments' })).toHaveAttribute('href', '/transactions?review=1')
   })
 
   it('says there are no bank files yet instead of guessing', async () => {

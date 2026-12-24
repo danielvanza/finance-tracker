@@ -30,6 +30,8 @@ function renderWithClient(ui: React.ReactElement) {
   return render(<QueryClientProvider client={qc}>{ui}</QueryClientProvider>)
 }
 
+const names = () => screen.getAllByRole('button', { name: /^Move .* up$/ }).map((b) => b.getAttribute('aria-label'))
+
 describe('CategoryManager', () => {
   beforeEach(() => {
     vi.clearAllMocks()
@@ -69,7 +71,7 @@ describe('CategoryManager', () => {
     fireEvent.click(screen.getByText('Add category'))
     fireEvent.click(screen.getByText('Add category'))
 
-    expect(await screen.findByText('Name is required')).toBeTruthy()
+    expect(await screen.findByText('Give the category a name.')).toBeTruthy()
     expect(api.createCategory).not.toHaveBeenCalled()
   })
 
@@ -96,6 +98,7 @@ describe('CategoryManager', () => {
     fireEvent.blur(input)
 
     expect(await screen.findByText(/'Utilities' already exists/)).toBeTruthy()
+    expect(input).toHaveValue('Food - Essential')
   })
 
   it('shows the server duplicate-name error inline when createCategory rejects', async () => {
@@ -158,16 +161,55 @@ describe('CategoryManager', () => {
   it('reorders within a group via drag-and-drop', async () => {
     const { api } = await import('../api')
     renderWithClient(<CategoryManager />)
-    const dragHandle = await screen.findByLabelText('Reorder Utilities')
+    const draggedInput = await screen.findByDisplayValue('Utilities')
     const targetInput = screen.getByDisplayValue('Food - Essential')
 
     const dataTransfer = {}
-    fireEvent.dragStart(dragHandle.closest('div')!, { dataTransfer })
+    fireEvent.dragStart(draggedInput.closest('div')!, { dataTransfer })
     fireEvent.dragOver(targetInput.closest('div')!, { dataTransfer })
     fireEvent.drop(targetInput.closest('div')!, { dataTransfer })
 
     await waitFor(() => {
       expect(api.reorderCategories).toHaveBeenCalledWith([2, 1])
     })
+  })
+
+  it('moves a category with the arrows, and keeps the order that was there when saving fails', async () => {
+    const { api } = await import('../api')
+    renderWithClient(<CategoryManager />)
+    fireEvent.click(await screen.findByRole('button', { name: 'Change the order' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Move Food - Essential up' }))
+    expect(api.reorderCategories).not.toHaveBeenCalled()
+    vi.mocked(api.reorderCategories).mockRejectedValueOnce(new ApiError(500, 'Broken', null))
+    fireEvent.click(screen.getByRole('button', { name: 'Move Food - Essential down' }))
+    await waitFor(() => expect(api.reorderCategories).toHaveBeenCalledWith([2, 1]))
+    await waitFor(() => expect(names()[0]).toBe('Move Food - Essential up'))
+  })
+
+  it('changes what a used category counts as only after a yes', async () => {
+    const { api } = await import('../api')
+    const inUse = new ApiError(409, 'In use', null)
+    const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false)
+    vi.mocked(api.patchCategory).mockRejectedValueOnce(inUse).mockRejectedValueOnce(inUse)
+    renderWithClient(<CategoryManager />)
+    const kind = await screen.findByLabelText('Utilities counts as')
+    fireEvent.change(kind, { target: { value: 'wants' } })
+    await waitFor(() => expect(confirm).toHaveBeenCalledTimes(1))
+    expect(api.patchCategory).toHaveBeenCalledTimes(1)
+    confirm.mockReturnValue(true)
+    fireEvent.change(kind, { target: { value: 'wants' } })
+    await waitFor(() => expect(api.patchCategory).toHaveBeenLastCalledWith(2, { type: 'wants', force: true }))
+  })
+
+  it('adds a category once when the button is pressed twice', async () => {
+    const { api } = await import('../api')
+    renderWithClient(<CategoryManager />)
+    fireEvent.click(await screen.findByText('Add category'))
+    fireEvent.change(screen.getByPlaceholderText('e.g. Pet Care'), { target: { value: 'Pet Care' } })
+    const add = screen.getByText('Add category')
+    fireEvent.click(add)
+    fireEvent.click(add)
+    await waitFor(() => expect(screen.queryByPlaceholderText('e.g. Pet Care')).not.toBeInTheDocument())
+    expect(api.createCategory).toHaveBeenCalledTimes(1)
   })
 })

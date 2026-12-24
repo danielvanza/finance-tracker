@@ -29,7 +29,7 @@ export const TOUR_STEPS: TourStep[] = [
   {
     at: 'pace',
     title: 'Are we on track?',
-    body: "The dashed line is the plan; the solid line is what you've spent so far. Green means under the plan, amber means a little over.",
+    body: "The dashed line is the plan; the solid line is what you've spent so far. Green means under the plan, amber means over it.",
   },
   {
     at: 'needs',

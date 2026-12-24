@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { render, screen } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import Month from '../pages/Month'
@@ -45,18 +45,7 @@ vi.mock('../api', () => ({
     getBudget: vi.fn(() => Promise.resolve([])),
     getCategories: vi.fn(() => Promise.resolve([])),
     getTransactions: vi.fn(() => Promise.resolve([])),
-    getDashboard: vi.fn(() =>
-      Promise.resolve({
-        month: '2026-11',
-        total_income_cents: 586026,
-        total_expenses_cents: 342000,
-        total_savings_cents: 40000,
-        left_over_cents: 204026,
-        category_breakdown: [],
-        income_breakdown: [{ category_id: 18, category_name: 'Retained Salary', amount_cents: 586026 }],
-        needs_wants_savings: { needs_cents: 0, wants_cents: 0, savings_cents: 0 },
-      }),
-    ),
+    getSettings: vi.fn(() => Promise.resolve({ target_split: '50/30/20' })),
   },
   BASE: '/api',
   apiFetch: vi.fn(() => Promise.resolve({ status: 'none', items: [] })),
@@ -135,7 +124,7 @@ describe('Month', () => {
       free: null,
       money_in_cents: 0,
       ordinary_day: null,
-      newest_bank_date: null,
+      newest_bank_date: '2026-08-12',
       last_import_by_bank: [
         { source: 'ing', last_date: '2026-08-12' },
         { source: 'manual', last_date: null },
@@ -145,8 +134,28 @@ describe('Month', () => {
     expect(await screen.findByRole('heading', { level: 1, name: "Can't tell yet" })).toBeInTheDocument()
     expect(screen.getByText(/stops on 12 Aug/)).toBeInTheDocument()
     expect(screen.getByRole('link', { name: 'Import a bank file' })).toHaveAttribute('href', '/import')
-    expect(screen.getByText('4 months')).toBeInTheDocument()
+    expect(screen.getByText('13 Aug to today')).toBeInTheDocument()
     expect(screen.queryByText(/ left$/)).toBeNull()
+  })
+
+  it('starts a new month without calling anything missing, and leads to how the last one ended', async () => {
+    show({
+      ...okPace,
+      status: 'gap',
+      day_number: 1,
+      daily: [],
+      data_through: null,
+      pace_delta_cents: null,
+      newest_bank_date: '2026-10-23',
+      last_import_by_bank: [{ source: 'ing', last_date: '2026-10-23' }],
+      behind_months: ['2026-11'],
+    })
+    expect(
+      await screen.findByText('A new month started on 24 Oct. Import a bank file to see what is free to spend.'),
+    ).toBeInTheDocument()
+    expect(screen.queryByText('Missing')).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: 'See how last month ended' }))
+    await waitFor(() => expect(api.getPace).toHaveBeenLastCalledWith('2026-10'))
   })
 
   it('tells a first run it needs a bank file', async () => {

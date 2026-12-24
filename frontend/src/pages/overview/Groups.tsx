@@ -1,7 +1,9 @@
 import { Link } from 'react-router-dom'
 import { formatEuros } from '../../money'
-import type { BudgetRow, Category, Pace } from '../../types'
-import { categoryStatus } from '../month/projection'
+import type { BudgetRow, Pace } from '../../types'
+import { categoryStatus, plannedByNow, todayMark } from '../month/projection'
+import { paymentsLink } from './figures'
+import PartFailed from './PartFailed'
 
 const KINDS = [
   { type: 'needs', label: 'Needs' },
@@ -11,11 +13,17 @@ const KINDS = [
 
 type Tone = 'ok' | 'watch' | 'over'
 
-function toneOf(actual: number, plan: number, elapsed: number | null, saving: boolean): Tone {
-  if (plan <= 0) return 'ok'
-  if (!saving && actual > plan) return 'over'
-  if (!saving && elapsed !== null && actual / plan > elapsed + 0.1) return 'watch'
-  return 'ok'
+function toneOf(actual: number, plan: number, byNow: number | null, saving: boolean): Tone {
+  if (plan <= 0 || saving) return 'ok'
+  if (actual > plan) return 'over'
+  return byNow !== null && actual - byNow > plan / 10 ? 'watch' : 'ok'
+}
+
+function wordsFor(left: number, saving: boolean, isCurrent: boolean) {
+  const amount = formatEuros(Math.abs(left))
+  if (saving) return left <= 0 ? 'All saved' : isCurrent ? `${amount} to go` : `${amount} short of the plan`
+  if (left < 0) return `${amount} over`
+  return isCurrent ? `${amount} left` : `${amount} under`
 }
 
 function Bar({ actual, plan, tone, today }: { actual: number; plan: number; tone: Tone; today: number | null }) {
@@ -23,7 +31,7 @@ function Bar({ actual, plan, tone, today }: { actual: number; plan: number; tone
   return (
     <span className={`ov-meter is-${tone}`} aria-hidden="true">
       <i style={{ width: `${pct}%` }} />
-      {today !== null && <b style={{ left: `${today * 100}%` }} />}
+      {today !== null && <b style={{ left: `${today}%` }} />}
     </span>
   )
 }
@@ -35,24 +43,24 @@ function Bar({ actual, plan, tone, today }: { actual: number; plan: number; tone
 export default function Groups({
   pace,
   rows,
-  categories,
   payments,
   elapsed,
+  failed,
 }: {
   pace: Pace
   rows: BudgetRow[]
-  categories: Category[]
   payments: Record<number, number> | null
   elapsed: number | null
+  /** The payments did not load, so what is heading over plan is not known. */
+  failed?: { busy: boolean; onRetry: () => void }
 }) {
-  const typeOf = new Map(categories.map((c) => [c.id, c.type]))
-  const today =
-    pace.month === pace.current_month && pace.day_number !== null ? (pace.day_number - 0.5) / pace.days_total : null
+  const isCurrent = pace.month === pace.current_month
+  const today = todayMark(pace)
+  const rowsOf = (type: string) => rows.filter((r) => r.category_type === type)
   const heading = KINDS.flatMap(({ type }) =>
     type === 'savings'
       ? []
-      : rows
-          .filter((r) => typeOf.get(r.category_id) === type && r.planned_amount_cents > 0)
+      : rowsOf(type)
           .map((r) => {
             const status = payments
               ? categoryStatus(
@@ -60,6 +68,7 @@ export default function Groups({
                   r.planned_amount_cents,
                   payments[r.category_id] ?? 0,
                   elapsed,
+                  plannedByNow(pace, r, elapsed ?? 0),
                 )
               : null
             return status?.kind === 'ahead' ? { r, type, note: `heading for ${formatEuros(status.endCents)}` } : null
@@ -75,21 +84,17 @@ export default function Groups({
           const actual = pace.actual_cents[type]
           const plan = pace.plan_cents[type]
           const saving = type === 'savings'
-          const tone = toneOf(actual, plan, elapsed, saving)
-          const left = plan - actual
-          const words = saving
-            ? left > 0
-              ? `${formatEuros(left)} to go`
-              : 'All saved'
-            : left >= 0
-              ? `${formatEuros(left)} left`
-              : `${formatEuros(-left)} over`
+          const byNow =
+            elapsed === null || rows.length === 0
+              ? null
+              : rowsOf(type).reduce((sum, r) => sum + plannedByNow(pace, r, elapsed), 0)
+          const tone = toneOf(actual, plan, byNow, saving)
           const looks = heading.filter((h) => h.type === type)
           return (
             <li key={type} className="ov-group">
               <div className="ov-group-head">
                 <span className="ov-group-name">{label}</span>
-                <span className={`ov-group-left is-${tone}`}>{words}</span>
+                <span className={`ov-group-left is-${tone}`}>{wordsFor(plan - actual, saving, isCurrent)}</span>
               </div>
               <Bar actual={actual} plan={plan} tone={tone} today={today} />
               <small className="ov-group-of num">
@@ -99,7 +104,7 @@ export default function Groups({
                 <ul className="ov-looks">
                   {looks.map(({ r, note }) => (
                     <li key={r.category_id}>
-                      <Link to={`/transactions?category=${r.category_id}&month=1`}>
+                      <Link to={paymentsLink(r.category_id, pace.month, isCurrent)}>
                         <span>{r.category_name}</span>
                         <span className="ov-look-note is-watch">{note}</span>
                       </Link>
@@ -111,6 +116,7 @@ export default function Groups({
           )
         })}
       </ul>
+      {failed && <PartFailed text="What is heading over plan didn't load." {...failed} />}
     </section>
   )
 }

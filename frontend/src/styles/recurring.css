@@ -5,6 +5,12 @@
   text-align: left;
 }
 
+.rc-entry .ov-missing {
+  flex: 1;
+  min-height: 0;
+  padding: 0;
+}
+
 .rc-entry-t {
   display: flex;
   flex-direction: column;
@@ -20,7 +26,12 @@
 }
 
 .rc-sheet .tx-sheet-head {
-  margin-bottom: 0;
+  position: sticky;
+  top: -1.3rem;
+  z-index: 1;
+  margin: -1.3rem -1.25rem 0;
+  padding: 1.3rem 1.25rem 0.6rem;
+  background: var(--card);
 }
 
 .rc-lead {
@@ -28,6 +39,10 @@
   font: 650 2.2rem/1.1 var(--sans);
   letter-spacing: -0.01em;
   color: var(--ink);
+}
+
+.rc-lead:focus {
+  outline: none;
 }
 
 .rc-sub {

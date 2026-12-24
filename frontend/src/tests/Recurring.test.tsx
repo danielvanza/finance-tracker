@@ -2,7 +2,9 @@ import '@testing-library/jest-dom'
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
+import { MemoryRouter, useLocation } from 'react-router-dom'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import NoticeProvider from '../components/notice/NoticeProvider'
 import RecurringLink from '../components/recurring/RecurringLink'
 import RecurringSheet from '../components/recurring/RecurringSheet'
 import type { Recurring, RecurringItem } from '../components/recurring/types'
@@ -125,10 +127,10 @@ const show = (data = normal, onClose = vi.fn()) => {
 describe('RecurringSheet', () => {
   it('says what is still to pay, then the groups', () => {
     show()
-    const dialog = screen.getByRole('dialog', { name: 'Recurring payments' })
-    expect(within(dialog).getByText('€75 still to pay')).toBeInTheDocument()
+    const dialog = screen.getByRole('dialog', { name: 'Fixed bills' })
+    expect(within(dialog).getByText('€75 in fixed bills to pay')).toBeInTheDocument()
     expect(
-      within(dialog).getByText('Two payments before 23 Nov. Everything else this month is already paid.'),
+      within(dialog).getByText('Two payments before 23 Nov. Every other fixed bill this month is already paid.'),
     ).toBeInTheDocument()
     expect(
       within(dialog)
@@ -172,7 +174,7 @@ describe('RecurringSheet', () => {
   it('says so when nothing more is to pay', () => {
     show(quiet)
     expect(screen.getByText('Nothing more to pay')).toBeInTheDocument()
-    expect(screen.getByText('Every repeating payment due before 23 Nov is already paid.')).toBeInTheDocument()
+    expect(screen.getByText('Every fixed bill due before 23 Nov is already paid.')).toBeInTheDocument()
     expect(screen.queryByRole('heading', { name: 'Still to pay' })).toBeNull()
   })
 
@@ -183,7 +185,7 @@ describe('RecurringSheet', () => {
     expect(screen.getByRole('button', { name: /Ziggo internet/ })).toHaveTextContent('Expected 12 Nov')
     expect(screen.getByRole('heading', { name: 'Paid up to 28 Oct' })).toBeInTheDocument()
     expect(screen.queryByRole('heading', { name: 'Stopped?' })).toBeNull()
-    expect(screen.queryByText(/still to pay/)).toBeNull()
+    expect(screen.queryByText(/bills to pay/)).toBeNull()
     expect(document.body.textContent).not.toMatch(/missed|late|overdue/i)
   })
 
@@ -220,6 +222,22 @@ describe('RecurringSheet', () => {
     )
   })
 
+  it('lists a bill that is due in a later month', () => {
+    const boiler = item({
+      key: 'added-3',
+      name: 'Boiler service',
+      amount_cents: 12000,
+      last_date: null,
+      next_date: '2027-03-05',
+      state: 'later',
+      cadence: 'yearly',
+      added: true,
+    })
+    show({ ...base, items: [mortgage, boiler] })
+    expect(screen.getByRole('heading', { name: 'Later' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /Boiler service/ })).toHaveTextContent('5 Mar · yearly · added by hand')
+  })
+
   it('closes with the button, the scrim and Escape, and starts on the close button', async () => {
     const onClose = show()
     expect(screen.getByRole('button', { name: 'Close' })).toHaveFocus()
@@ -244,11 +262,20 @@ const respond = (body: Recurring | number) => {
   return fetchMock
 }
 
-const showLink = () => {
+function Address() {
+  return <output data-testid="address">{useLocation().search}</output>
+}
+
+const showLink = (at = '/') => {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   render(
     <QueryClientProvider client={qc}>
-      <RecurringLink month="2026-11" />
+      <MemoryRouter initialEntries={[at]}>
+        <NoticeProvider>
+          <RecurringLink month="2026-11" />
+          <Address />
+        </NoticeProvider>
+      </MemoryRouter>
     </QueryClientProvider>,
   )
 }
@@ -257,35 +284,69 @@ describe('RecurringLink', () => {
   beforeEach(() => vi.clearAllMocks())
   afterEach(() => vi.unstubAllGlobals())
 
-  it('asks for its own month and summarises what is still to pay', async () => {
+  it('asks for its own month and counts the bills, without a second amount', async () => {
     const fetchMock = respond(normal)
     showLink()
-    const link = await screen.findByRole('button', { name: /€75 still to pay/ })
-    expect(link).toHaveTextContent('Ziggo 12 Nov, Basic-Fit 15 Nov')
+    const link = await screen.findByRole('button', { name: /Fixed bills/ })
+    expect(link).toHaveTextContent('2 to come, 4 paid this month')
+    expect(link).not.toHaveTextContent('€')
     expect(link).toHaveClass('link-row')
     expect(fetchMock).toHaveBeenCalledWith(expect.stringMatching(/\/api\/recurring\?month=2026-11$/), expect.anything())
+  })
+
+  it('opens the sheet when the address asks for it, also with the bank files behind', async () => {
+    respond(gap)
+    showLink('/?open=recurring')
+    expect(await screen.findByRole('dialog', { name: 'Fixed bills' })).toBeInTheDocument()
+    await waitFor(() => expect(screen.getByTestId('address')).toBeEmptyDOMElement())
+  })
+
+  it('leaves a bill out with a line and Undo, and says when that failed', async () => {
+    const fetchMock = respond(normal)
+    showLink('/?open=recurring')
+    await userEvent.click(await screen.findByRole('button', { name: /Ziggo internet/ }))
+    await userEvent.click(screen.getByRole('button', { name: 'Not a fixed bill' }))
+    expect(await screen.findByText('Ziggo internet no longer counts as a fixed bill.')).toBeInTheDocument()
+    expect(screen.getByText('€75 in fixed bills to pay')).toHaveFocus()
+    await userEvent.click(screen.getByRole('button', { name: 'Undo' }))
+    expect(fetchMock).toHaveBeenCalledWith(
+      expect.stringMatching(/ignored\/ziggo%20internet$/),
+      expect.objectContaining({ method: 'DELETE' }),
+    )
+    respond(500)
+    await userEvent.click(screen.getByRole('button', { name: 'Not a fixed bill' }))
+    expect(await screen.findByText(/^Ziggo internet still counts as a fixed bill\./)).toBeInTheDocument()
   })
 
   it('opens the sheet and gives focus back on close', async () => {
     respond(normal)
     showLink()
-    const link = await screen.findByRole('button', { name: /still to pay/ })
+    const link = await screen.findByRole('button', { name: /Fixed bills/ })
     await userEvent.click(link)
-    expect(screen.getByRole('dialog', { name: 'Recurring payments' })).toBeInTheDocument()
+    expect(screen.getByRole('dialog', { name: 'Fixed bills' })).toBeInTheDocument()
     await userEvent.keyboard('{Escape}')
     expect(screen.queryByRole('dialog')).toBeNull()
     await waitFor(() => expect(link).toHaveFocus())
   })
 
+  it('still opens the bills when the bank files are behind, as expected ones', async () => {
+    respond(gap)
+    showLink()
+    const link = await screen.findByRole('button', { name: /Fixed bills/ })
+    expect(link).toHaveTextContent('Expected, not confirmed')
+    await userEvent.click(link)
+    expect(screen.getByText("Can't tell yet")).toBeInTheDocument()
+  })
+
   it('goes quiet when everything is paid', async () => {
     respond(quiet)
     showLink()
-    const link = await screen.findByRole('button', { name: /Nothing more to pay/ })
-    expect(link).toHaveTextContent('Recurring payments · 4 paid this month')
+    const link = await screen.findByRole('button', { name: /Fixed bills/ })
+    expect(link).toHaveTextContent('All 4 paid this month')
   })
 
   it.each([
-    ['bank files behind', gap],
+    ['bank files behind and no bills', { ...gap, items: [] }],
     ['nothing repeating', none],
   ])('is hidden when %s', async (_n, data) => {
     const fetchMock = respond(data)
@@ -295,19 +356,12 @@ describe('RecurringLink', () => {
     expect(screen.queryByRole('button')).toBeNull()
   })
 
-  it('is hidden for a month that is already over', async () => {
-    const fetchMock = respond({ ...normal, end_date: '2026-10-23' })
+  it('says so when the request fails, and tries again', async () => {
+    respond(500)
     showLink()
-    await waitFor(() => expect(fetchMock).toHaveBeenCalled())
-    await new Promise((r) => setTimeout(r, 20))
-    expect(screen.queryByRole('button')).toBeNull()
-  })
-
-  it('is hidden when the request fails', async () => {
-    const fetchMock = respond(500)
-    showLink()
-    await waitFor(() => expect(fetchMock).toHaveBeenCalled())
-    await new Promise((r) => setTimeout(r, 20))
-    expect(screen.queryByRole('button')).toBeNull()
+    expect(await screen.findByText("Fixed bills didn't load.")).toBeInTheDocument()
+    respond(normal)
+    await userEvent.click(screen.getByRole('button', { name: 'Try again' }))
+    expect(await screen.findByText('2 to come, 4 paid this month')).toBeInTheDocument()
   })
 })

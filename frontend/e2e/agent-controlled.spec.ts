@@ -278,7 +278,7 @@ test.describe.serial('the finance agent, in controlled conditions', () => {
     expect(app.dump(), 'a card changed something before Apply').toEqual(before)
     const cards = page.locator('.bk-card[data-state="open"]')
     await expect(cards).toHaveCount(4)
-    await expect(cards.nth(3)).toContainText('Savings goal “Holiday”')
+    await expect(cards.nth(3)).toContainText('New savings goal “Holiday”')
     await expect(cards.nth(3)).toContainText('€1.500,00')
     await shot(page, 'agent-four-cards')
 
@@ -387,7 +387,7 @@ test.describe.serial('the finance agent, in controlled conditions', () => {
     await expect(card.locator('.hf-batch > li').first()).toBeHidden()
     await card.locator('.hf-all > summary').click()
     await expect(card.locator('.hf-batch > li').filter({ hasText: 'Sample Batch Shop Number' })).toHaveCount(85)
-    await expect(card.locator('.hf-batch > li').first()).toContainText('Reviewed: No → Yes')
+    await expect(card.locator('.hf-batch > li').first()).toContainText('Confirmed as it stands')
     await shot(page, 'agent-batch-85-desktop')
 
     const count = stub.sent.length
@@ -436,8 +436,8 @@ test.describe.serial('the finance agent, in controlled conditions', () => {
     expect(replies.map((r: any) => r.kind)).toEqual(['card'])
     const told = replies[0].card.says.split('\n')
     expect(told[0]).toContain('- make_change (error): No card was shown, because the app would not take this:')
-    expect(told[0]).toContain(`Row ${manual.id}`)
-    expect(told[0]).toContain('is not a guess waiting for review')
+    expect(told[0]).toContain(`Payment ${manual.id}`)
+    expect(told[0]).toContain('is not a guess waiting to be sorted')
     expect(told[1]).toMatch(/^- make_change: The card is shown/)
     const card = replies[0].card
     expect(card.data.changes.filter((c: any) => c.payment)).toHaveLength(3)
@@ -711,7 +711,7 @@ test.describe.serial('the finance agent, in controlled conditions', () => {
     stub.document(DANIEL, 'again.csv', csv)
     const summary = await stub.reply_after(sent, (m) => m.text.startsWith('ING import'))
     expect(summary.text).toBe(
-      "ING import: nothing new. All 1 payments were here already.\n1 payment already here got the bank's note.",
+      "ING import: nothing new. The one payment in it was here already.\n1 payment already here got the bank's note.",
     )
     expect(await noteSeen('Still the flight tickets.')).toEqual(['Geld terug voor vliegtickets', 'marker'])
   })

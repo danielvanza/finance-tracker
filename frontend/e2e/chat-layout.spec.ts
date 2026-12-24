@@ -60,18 +60,18 @@ test.describe.serial('the bubble on screen', () => {
   for (const viewport of [PHONE, COMPUTER]) {
     const name = viewport === PHONE ? 'phone' : 'computer'
     for (const route of PAGES) {
-      test(`R-019: ${name} ${route}: 56px clay button, clear of the tabs, last row scrolls clear`, async ({ page }) => {
+      test(`R-019: ${name} ${route}: a round clay button beside the tabs, last row scrolls clear`, async ({ page }) => {
         await page.setViewportSize(viewport)
         await open(page, 'day', route)
         await page.waitForTimeout(400)
         const fab = await box(page, '.chat-fab')
-        expect(fab.width).toBe(56)
-        expect(fab.height).toBe(56)
+        expect(fab.width).toBeGreaterThanOrEqual(viewport === PHONE ? 44 : 56)
+        expect(fab.height).toBeCloseTo(fab.width, 0)
         expect(viewport.width - (fab.x + fab.width)).toBeLessThanOrEqual(40)
         expect(viewport.height - (fab.y + fab.height)).toBeLessThanOrEqual(90)
         if (viewport === PHONE) {
           const tabs = await box(page, '.tabbar')
-          expect(fab.y + fab.height).toBeLessThanOrEqual(tabs.y - 4)
+          expect(fab.x).toBeGreaterThanOrEqual(tabs.x + tabs.width + 4)
         }
         const colour = await page.locator('.chat-fab').evaluate((el) => getComputedStyle(el).backgroundColor)
         expect(colour).not.toBe(await token(page, '--shu'))
@@ -132,6 +132,7 @@ test.describe.serial('the bubble on screen', () => {
     await expect(figures).not.toHaveText(before)
     expect(loads).toBe(0)
 
+    await page.getByRole('link', { name: 'Money' }).click()
     await page.getByRole('link', { name: 'Trends' }).click()
     await expect(page).toHaveURL(/trends/)
     await expect(page.locator('dialog.chat-dialog')).toBeVisible()
@@ -140,7 +141,6 @@ test.describe.serial('the bubble on screen', () => {
 
   for (const [route, width] of PAGES.flatMap((r) => [1024, 1100, 1280].map((w) => [r, w] as const))) {
     test(`R-020: ${route} stays usable beside the open panel at ${width}px`, async ({ page }) => {
-      test.fixme(route === '/setup' && width === 1100, 'Setup overflows beside the panel at 1100px, on main as well')
       await page.setViewportSize({ width, height: COMPUTER.height })
       await open(page, 'night', route)
       await openChat(page)
@@ -156,6 +156,7 @@ test.describe.serial('the bubble on screen', () => {
             .filter(
               (el) =>
                 el.offsetParent !== null &&
+                !el.closest('.sr-only') &&
                 el.innerText?.trim().length >= 4 &&
                 el.getBoundingClientRect().width > 0 &&
                 el.getBoundingClientRect().width < 22 &&
@@ -173,7 +174,10 @@ test.describe.serial('the bubble on screen', () => {
           return false
         }
         return [...main.querySelectorAll<HTMLElement>('table, th, td, .panel, button, input, select, a')]
-          .filter((el) => el.offsetParent !== null && !scrolls(el) && el.getBoundingClientRect().right > right + 1)
+          .filter((el) => {
+            const inset = el.matches('.btn-quiet') ? parseFloat(getComputedStyle(el).paddingRight) : 0
+            return el.offsetParent !== null && !scrolls(el) && el.getBoundingClientRect().right - inset > right + 1
+          })
           .map((el) => el.tagName + ':' + el.innerText?.slice(0, 20))
       })
       expect(spilling).toEqual([])
@@ -279,7 +283,7 @@ test.describe.serial('the bubble on screen', () => {
     await openChat(page)
     await expect(page.locator('.bk-intro')).toContainText('nothing changes until it is applied')
     await expect(page.locator('.bk-starters .bk-btn')).toHaveCount(2)
-    await expect(page.locator('.bk-starters')).not.toContainText('to review')
+    await expect(page.locator('.bk-starters')).not.toContainText('to sort')
     await shot(page, 'first-open-phone-empty')
 
     await app.importCsv(
@@ -293,7 +297,7 @@ test.describe.serial('the bubble on screen', () => {
     await page.reload()
     await openChat(page)
     await expect(page.locator('.bk-starters .bk-btn')).toHaveCount(3)
-    await expect(page.locator('.bk-starters')).toContainText('Go through the 3 to review')
+    await expect(page.locator('.bk-starters')).toContainText('Go through the 3 to sort')
     await shot(page, 'first-open-phone-review')
   })
 

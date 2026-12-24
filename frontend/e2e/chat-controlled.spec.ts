@@ -331,7 +331,7 @@ test.describe.serial('chat in controlled conditions', () => {
     )
     await expect(reply()).toContainText('make_change (error)')
     await expect(reply()).toContainText('No card was shown, because the app would not take this')
-    await expect(reply()).toContainText('Only a manually added entry can have its date, amount or description changed')
+    await expect(reply()).toContainText('Only a payment added by hand can have its date, amount or description changed')
     await expect(pendingCard(page, 'Change it.')).toHaveCount(0)
     expect(app.botValue("SELECT COUNT(*) FROM bot_cards WHERE summary = 'Change it.'")).toEqual([[0]])
     expect(await rowCount()).toBe(before)
@@ -710,7 +710,7 @@ test.describe.serial('chat in controlled conditions', () => {
     await app.settled('bubble')
     const picked = (await app.conversation('bubble')).messages.findLast((m: any) => m.role === 'user')
     expect(picked.payload.choice_id).toBe(twins[0].id)
-    expect(picked.text).toMatch(new RegExp(`^That one: Sample Hand Twin, .+ \\(id ${twins[0].id}\\)$`))
+    expect(picked.text).toMatch(/^That one: Sample Hand Twin, \d+ \w+, [^()]+$/)
   })
 
   async function staleMove(description: string, channel: 'bubble' | 'telegram') {
@@ -1055,8 +1055,9 @@ test.describe.serial('chat in controlled conditions', () => {
     )
     const card = await stub.reply_after(count, isCard)
     const isQuestion = (m: any) =>
-      (m.reply_markup?.inline_keyboard ?? []).flat().some((b: any) => b.text === 'Something else') ||
-      / sorted| Sorted/.test(m.text)
+      (m.reply_markup?.inline_keyboard ?? [])
+        .flat()
+        .some((b: any) => ['Something else', 'Say what it is'].includes(b.text)) || / sorted| Sorted/.test(m.text)
     const parts = () =>
       stub.sent.slice(count).filter((m) => !m.deleted && !isQuestion(m) && !/^(Working on it|Stopping)/.test(m.text))
     expect(parts()).toHaveLength(1)

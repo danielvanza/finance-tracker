@@ -5,7 +5,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import ReportPage from '../components/reports/ReportPage'
 import ReportLink from '../components/reports/ReportLink'
 import YourData from '../components/reports/YourData'
-import { buildReport, footerText, reportText } from '../components/reports/model'
+import { buildReport, footerText, isQuiet, reportText } from '../components/reports/model'
 import { api } from '../api'
 import type { BudgetRow, DashboardSummary, Pace, Transaction } from '../types'
 
@@ -20,7 +20,7 @@ vi.mock('../api', () => ({
 
 const pace = (month: string, over: Partial<Pace> = {}): Pace => ({
   month,
-  current_month: '2026-10',
+  current_month: '2026-11',
   status: 'ok',
   start_date: month === '2026-10' ? '2026-09-24' : '2026-08-24',
   end_date: month === '2026-10' ? '2026-10-23' : '2026-09-23',
@@ -171,9 +171,9 @@ describe('ReportPage', () => {
   it('leads with the verdict and the plan by kind', async () => {
     wire()
     show()
-    expect(await screen.findByRole('heading', { level: 1, name: '€2.219 left' })).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { level: 1, name: '€2.219 left in the plan' })).toBeInTheDocument()
     expect(screen.getByText('€3.131 spent of €5.350 planned. Saved €300 of €400.')).toBeInTheDocument()
-    expect(screen.getByText(/^24 Sept? – 23 Oct 2026/)).toBeInTheDocument()
+    expect(screen.getByText(/^October · 24 Sept? – 23 Oct 2026/)).toBeInTheDocument()
     const plan = screen.getByRole('heading', { name: 'Against the plan' }).closest('section')!
     expect(within(plan).getByText('€2.478 of €3.250')).toBeInTheDocument()
   })
@@ -186,7 +186,7 @@ describe('ReportPage', () => {
     expect(within(needs).getByText('Transportation').closest('li')).toHaveTextContent('€152of €200€58 more')
     expect(within(needs).getByText('Taxes & Mortgage').closest('li')).toHaveTextContent(/same as Sept?/)
     const wants = screen.getByRole('region', { name: 'Wants' })
-    expect(within(wants).getByText('Clothing').closest('li')).toHaveTextContent('€55 over€155 of €100€67 less')
+    expect(within(wants).getByText('Clothing').closest('li')).toHaveTextContent('€155€55 over €100€67 less')
   })
 
   it('says what moved, including a category with nothing this month', async () => {
@@ -203,17 +203,51 @@ describe('ReportPage', () => {
   it('skips the comparison when the month before has no bank data', async () => {
     wire({ priorPace: { status: 'gap' } })
     show()
-    await screen.findByRole('heading', { level: 1, name: '€2.219 left' })
+    await screen.findByRole('heading', { level: 1, name: '€2.219 left in the plan' })
     expect(screen.queryByRole('heading', { name: 'What moved' })).toBeNull()
     expect(screen.queryByText(/same as/)).toBeNull()
     expect(screen.queryByText(/Since/)).toBeNull()
   })
 
-  it('says how many transactions are still to review in the footer', async () => {
+  it.each([
+    ['is still running', { current_month: '2026-10' }],
+    ['is not fully in the bank files yet', { behind_months: ['2026-10'] }],
+  ])('does not compare a month that %s', async (_, over) => {
+    wire()
+    vi.mocked(api.getPace).mockImplementation((m = '2026-10') => Promise.resolve(pace(m, over)))
+    show()
+    await screen.findByRole('region', { name: 'Needs' })
+    expect(screen.queryByRole('heading', { name: /What moved/ })).toBeNull()
+    expect(screen.queryByText(/same as|Since/)).toBeNull()
+  })
+
+  it('says to which day the bank files run while the month is not finished', async () => {
+    wire()
+    vi.mocked(api.getPace).mockImplementation((m = '2026-10') =>
+      Promise.resolve(pace(m, { behind_months: ['2026-10'], data_through: '2026-10-11' })),
+    )
+    show()
+    expect(await screen.findByText(/Bank data runs to 11 Oct\.$/)).toBeInTheDocument()
+  })
+
+  it('keeps the month and its arrows when a read fails, and tries again', async () => {
+    wire()
+    vi.mocked(api.getBudget).mockRejectedValueOnce(new Error('x'))
+    show()
+    const alert = await screen.findByRole('alert')
+    expect(alert).toHaveTextContent("The report didn't load")
+    expect(screen.getByText('October')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Previous month' })).toBeEnabled()
+    fireEvent.click(within(alert).getByRole('button', { name: 'Try again' }))
+    expect(await screen.findByRole('heading', { level: 1, name: '€2.219 left in the plan' })).toBeInTheDocument()
+    expect(screen.queryByRole('alert')).toBeNull()
+  })
+
+  it('says how many payments are still to sort in the footer', async () => {
     wire()
     show()
     expect(
-      await screen.findByText(/from 35 confirmed transactions\. 5 transactions still to review are not counted\./),
+      await screen.findByText(/from 35 confirmed payments\. 5 payments still to sort are not counted\./),
     ).toBeInTheDocument()
     expect(api.getTransactions).toHaveBeenCalledWith({ month: '2026-10' })
   })
@@ -227,22 +261,29 @@ describe('ReportPage', () => {
     expect(await screen.findByRole('heading', { level: 1, name: "Can't tell yet" })).toBeInTheDocument()
     expect(screen.queryByRole('heading', { name: 'Against the plan' })).toBeNull()
     expect(screen.queryByRole('heading', { name: 'The whole month' })).toBeNull()
-    expect(screen.getByText(/Nothing is waiting for review\./)).toBeInTheDocument()
+    expect(screen.getByText(/Nothing is waiting to be sorted\./)).toBeInTheDocument()
   })
 
   it('moves between months through the address', async () => {
     wire()
     show()
-    await screen.findByRole('heading', { level: 1, name: '€2.219 left' })
-    expect(screen.getByRole('button', { name: 'Next month' })).toBeDisabled()
+    await screen.findByRole('heading', { level: 1, name: '€2.219 left in the plan' })
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Next month' })).toBeEnabled())
     fireEvent.click(screen.getByRole('button', { name: 'Previous month' }))
     await waitFor(() => expect(screen.getByTestId('where')).toHaveTextContent('/report?month=2026-09'))
+  })
+
+  it('stops at the current month', async () => {
+    wire()
+    show('/report?month=2026-11')
+    await screen.findByRole('region', { name: 'Needs' })
+    expect(screen.getByRole('button', { name: 'Next month' })).toBeDisabled()
   })
 
   it('shows the current month when the address names none', async () => {
     wire()
     show('/report')
-    await screen.findByRole('heading', { level: 1, name: '€2.219 left' })
+    await screen.findByRole('heading', { level: 1, name: '€2.219 left in the plan' })
     expect(api.getPace).toHaveBeenCalledWith(undefined)
   })
 
@@ -254,9 +295,11 @@ describe('ReportPage', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Copy text' }))
     await waitFor(() => expect(writeText).toHaveBeenCalled())
     const text = writeText.mock.calls[0][0] as string
-    expect(text).toMatch(/^Finances, 24 Sept? – 23 Oct 2026\n€2.219 left\n€3.131 spent of €5.350 planned\./)
-    expect(text).toContain('- Clothing: €55 over (€155 of €100, €67 less)')
-    expect(text).toContain('Income €4.200,00, spent €3.431,03, saved €300,00, net €768,97')
+    expect(text).toMatch(
+      /^Finances, October · 24 Sept? – 23 Oct 2026\n€2.219 left in the plan\n€3.131 spent of €5.350 planned\./,
+    )
+    expect(text).toContain('- Clothing: €155 (€55 over €100, €67 less)')
+    expect(text).toContain('Income €4.200,00, spent €3.131,03, saved €300,00, left over €768,97')
     expect(await screen.findByText('Copied')).toBeInTheDocument()
   })
 
@@ -270,7 +313,7 @@ describe('ReportPage', () => {
 })
 
 describe('report model', () => {
-  it('words the footer for one transaction and for none to review', () => {
+  it('words the footer for one payment and for none to sort', () => {
     const base = buildReport({
       pace: pace('2026-10'),
       budget: [],
@@ -279,7 +322,7 @@ describe('report model', () => {
       transactions: txs(1, 0),
     })
     expect(footerText(base, new Date(2026, 10, 9))).toBe(
-      'Made on 9 Nov 2026 from 1 confirmed transaction. Nothing is waiting for review.',
+      'Made on 9 Nov 2026 from 1 confirmed payment. Nothing is waiting to be sorted.',
     )
     const one = buildReport({
       pace: pace('2026-10'),
@@ -288,7 +331,7 @@ describe('report model', () => {
       previous: undefined,
       transactions: txs(2, 1),
     })
-    expect(footerText(one, new Date(2026, 10, 9))).toContain('1 transaction still to review is not counted.')
+    expect(footerText(one, new Date(2026, 10, 9))).toContain('1 payment still to sort is not counted.')
     const none = buildReport({
       pace: pace('2026-10'),
       budget: [],
@@ -319,7 +362,29 @@ describe('report model', () => {
       previous: undefined,
       transactions: [],
     })
-    expect(r.headline).toBe('€650 over')
+    expect(r.headline).toBe('€650 over the plan')
+  })
+
+  it('says when more came out of savings than went in, and when the month ended short', () => {
+    const r = buildReport({
+      pace: pace('2026-10'),
+      budget: [],
+      summary: summary({ total_savings_cents: -25000, total_expenses_cents: 318103, left_over_cents: -5000 }, [
+        bd(5, 'DEGIRO', 'savings', -25000),
+      ]),
+      previous: undefined,
+      transactions: [],
+    })
+    const text = reportText(r, new Date(2026, 10, 9))
+    expect(text).toContain('- DEGIRO: €250 taken out (no plan)')
+    expect(text).toContain('spent €3.431,03, from savings €250,00, short €50,00')
+  })
+
+  it('folds away only categories with nothing in either month', () => {
+    const quiet = { id: 1, name: 'DEGIRO', kind: 'savings' as const, spent: 0, plan: 0, before: 0 }
+    expect(isQuiet(quiet)).toBe(true)
+    expect(isQuiet({ ...quiet, spent: -25000 })).toBe(false)
+    expect(isQuiet({ ...quiet, before: -25000 })).toBe(false)
   })
 })
 
@@ -340,23 +405,30 @@ describe('ReportLink', () => {
   })
 })
 
+const showData = () =>
+  render(
+    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+      <YourData />
+    </QueryClientProvider>,
+  )
+
 describe('YourData', () => {
-  it('downloads every transaction', async () => {
+  it('downloads every payment', async () => {
     URL.createObjectURL = vi.fn(() => 'blob:x')
     URL.revokeObjectURL = vi.fn()
     const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {})
     vi.mocked(api.getTransactions).mockResolvedValue(txs(2, 0))
-    render(<YourData />)
-    fireEvent.click(screen.getByRole('button', { name: /All transactions/ }))
+    showData()
+    fireEvent.click(screen.getByRole('button', { name: /All payments/ }))
     await waitFor(() => expect(click).toHaveBeenCalled())
     expect(api.getTransactions).toHaveBeenCalledWith()
     click.mockRestore()
   })
 
-  it('says so when the transactions could not be fetched', async () => {
+  it('says so when the payments could not be fetched', async () => {
     vi.mocked(api.getTransactions).mockRejectedValue(new Error('x'))
-    render(<YourData />)
-    fireEvent.click(screen.getByRole('button', { name: /All transactions/ }))
-    expect(await screen.findByRole('alert')).toHaveTextContent('Something went wrong')
+    showData()
+    fireEvent.click(screen.getByRole('button', { name: /All payments/ }))
+    expect(await screen.findByRole('alert')).toHaveTextContent("That didn't work. Try again.")
   })
 })

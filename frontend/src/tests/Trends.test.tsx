@@ -1,47 +1,19 @@
 import { describe, it, expect, vi } from 'vitest'
 import { render, screen } from '@testing-library/react'
+import { MemoryRouter } from 'react-router-dom'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import Movers from '../pages/trends/Movers'
-import WholeMonth from '../pages/trends/WholeMonth'
 import { trendFacts } from '../pages/trends/facts'
-import { earlierMonths, findMovers } from '../pages/trends/movers'
+import { earlierMonths, findMovers, moversHeadline } from '../pages/trends/movers'
 import { api } from '../api'
-import type { DashboardSummary } from '../types'
+import { summary, trendRow } from './trendsData'
 
 vi.mock('../api', () => ({ api: { getDashboard: vi.fn() }, ApiError: class extends Error {} }))
 
-const row = (month: string, needs: number, wants: number, savings: number, income: number, finished = true) => ({
-  month,
-  hasData: needs + wants + savings + income > 0,
-  finished,
-  total_expenses_cents: needs + wants + savings,
-  needs_cents: needs,
-  wants_cents: wants,
-  savings_cents: savings,
-  total_income_cents: income,
-})
-
-const summary = (month: string, cats: Array<[number, string, number]>): DashboardSummary => ({
-  month,
-  total_income_cents: 0,
-  total_expenses_cents: 0,
-  total_savings_cents: 0,
-  left_over_cents: 0,
-  category_breakdown: cats.map(([category_id, category_name, actual_cents]) => ({
-    category_id,
-    category_name,
-    actual_cents,
-    planned_cents: 0,
-    type: 'needs' as const,
-  })),
-  needs_wants_savings: { needs_cents: 0, wants_cents: 0, savings_cents: 0 },
-  income_breakdown: [],
-})
-
 describe('trendFacts', () => {
-  const aug = row('2026-08', 247876, 79309, 30000, 420000)
-  const sep = row('2026-09', 260105, 75738, 30000, 420000)
-  const oct = row('2026-10', 247767, 65336, 30000, 420000)
+  const aug = trendRow('2026-08', 247876, 79309, 30000, 420000)
+  const sep = trendRow('2026-09', 260105, 75738, 30000, 420000)
+  const oct = trendRow('2026-10', 247767, 65336, 30000, 420000)
 
   it('says what was kept and saved against the month before', () => {
     expect(trendFacts([aug, sep, oct])).toEqual([
@@ -51,17 +23,17 @@ describe('trendFacts', () => {
   })
 
   it('says how savings moved when they did', () => {
-    const facts = trendFacts([sep, row('2026-10', 247767, 65336, 45000, 420000)])
+    const facts = trendFacts([sep, trendRow('2026-10', 247767, 65336, 45000, 420000)])
     expect(facts[1].text).toBe('€450 went into savings, up from €300 in September.')
   })
 
   it('has nothing to say about kept without income, and skips savings that are zero in both months', () => {
-    expect(trendFacts([row('2026-09', 100000, 0, 0, 0), row('2026-10', 100000, 0, 0, 0)])).toEqual([])
+    expect(trendFacts([trendRow('2026-09', 100000, 0, 0, 0), trendRow('2026-10', 100000, 0, 0, 0)])).toEqual([])
   })
 
   it('compares finished months only, and says nothing when none is finished', () => {
-    expect(trendFacts([sep, oct, row('2026-11', 1, 1, 1, 540000, false)])[0].text).toContain('in October')
-    expect(trendFacts([row('2026-11', 1, 1, 1, 540000, false)])).toEqual([])
+    expect(trendFacts([sep, oct, trendRow('2026-11', 1, 1, 1, 540000, false)])[0].text).toContain('in October')
+    expect(trendFacts([trendRow('2026-11', 1, 1, 1, 540000, false)])).toEqual([])
   })
 
   it('states the figure without a comparison when it is the only finished month', () => {
@@ -69,7 +41,7 @@ describe('trendFacts', () => {
   })
 
   it('names an overspend instead of a negative share', () => {
-    expect(trendFacts([row('2026-10', 300000, 200000, 0, 400000)])[0].text).toBe(
+    expect(trendFacts([trendRow('2026-10', 300000, 200000, 0, 400000)])[0].text).toBe(
       'Needs and wants came to €1.000 more than income in October.',
     )
   })
@@ -90,14 +62,17 @@ describe('movers', () => {
   it('says nothing for an unfinished month', () => {
     expect(earlierMonths(rows, '2026-11')).toEqual([])
   })
+})
 
-  it('ranks by euro change, ignoring small categories and small moves', () => {
+describe('findMovers', () => {
+  it('ranks by euro change, ignoring small moves and what is small in both', () => {
     const earlier = [
       summary('2026-08', [
         [1, 'Food', 20000],
         [2, 'Fuel', 9000],
         [3, 'Tiny', 1000],
         [4, 'Steady', 30000],
+        [5, 'Coffee', 1500],
       ]),
       summary('2026-09', [
         [1, 'Food', 24000],
@@ -111,11 +86,23 @@ describe('movers', () => {
       [2, 'Fuel', 15000],
       [3, 'Tiny', 9000],
       [4, 'Steady', 31000],
+      [6, 'New roof', 80000],
     ])
     expect(findMovers(current, earlier).map((m) => [m.name, m.delta, m.pct])).toEqual([
+      ['New roof', 80000, null],
       ['Food', -11000, 50],
+      ['Tiny', 8000, 800],
       ['Fuel', 6000, 67],
     ])
+  })
+
+  it('names the biggest change first, then the biggest one the other way', () => {
+    const mover = (name: string, delta: number) => ({ id: 1, name, now: 0, avg: 0, delta, pct: null })
+    expect(moversHeadline([mover('Roof', 800), mover('Food', -500), mover('Fuel', 90)])).toBe(
+      'Roof rose the most, and Food fell the most.',
+    )
+    expect(moversHeadline([mover('Food', -500), mover('Fuel', 90)])).toBe('Food fell the most, and Fuel rose the most.')
+    expect(moversHeadline([mover('Food', -500)])).toBe('Food fell the most.')
   })
 })
 
@@ -130,11 +117,6 @@ describe('Movers', () => {
       ),
     )
     const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })
-    const rows = [
-      { month: '2026-08', hasData: true, finished: true },
-      { month: '2026-09', hasData: true, finished: true },
-      { month: '2026-10', hasData: true, finished: true },
-    ]
     render(
       <QueryClientProvider client={qc}>
         <Movers
@@ -142,17 +124,21 @@ describe('Movers', () => {
           summary={summary('2026-10', [
             [1, 'Food', 11000],
             [2, 'Fuel', 15000],
+            [3, 'Dentist', 9000],
           ])}
-          rows={rows}
+          rows={['2026-08', '2026-09', '2026-10'].map((m) => ({ month: m, hasData: true, finished: true }))}
         />
       </QueryClientProvider>,
+      { wrapper: MemoryRouter },
     )
     expect(await screen.findByRole('heading', { name: 'What moved in October' })).toBeInTheDocument()
-    expect(screen.getByText('Food fell the most, and Fuel rose the most.')).toBeInTheDocument()
+    expect(screen.getByText('Food fell the most, and Dentist rose the most.')).toBeInTheDocument()
     expect(screen.getByText('Against the average of August and September.')).toBeInTheDocument()
     expect(screen.getByText('−€110')).toBeInTheDocument()
     expect(screen.getByText('€110 against €220 on average')).toBeInTheDocument()
     expect(screen.getByText('50% below')).toBeInTheDocument()
+    expect(screen.getByText('new in October')).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: /Food/ })).toHaveAttribute('href', '/transactions?category=1&month=2026-10')
   })
 
   it('renders nothing when the picked month is unfinished', () => {
@@ -165,38 +151,8 @@ describe('Movers', () => {
           rows={[{ month: '2026-11', hasData: true, finished: false }]}
         />
       </QueryClientProvider>,
+      { wrapper: MemoryRouter },
     )
     expect(container).toBeEmptyDOMElement()
-  })
-})
-
-describe('WholeMonth', () => {
-  const month = (over: Partial<DashboardSummary> = {}): DashboardSummary => ({
-    ...summary('2026-11', []),
-    total_income_cents: 586026,
-    total_expenses_cents: 342000,
-    total_savings_cents: 40000,
-    left_over_cents: 204026,
-    income_breakdown: [
-      { category_id: 1, category_name: 'Salary', amount_cents: 546026 },
-      { category_id: 2, category_name: 'Retained Salary', amount_cents: 40000 },
-    ],
-    ...over,
-  })
-
-  it('says what came in and went out, with the four figures from the wire shape', () => {
-    render(<WholeMonth summary={month()} finished />)
-    expect(screen.getByText(/€5\.860 came in and €3\.420 went out\./)).toBeInTheDocument()
-    expect(screen.getByText(/58% of what came in/)).toBeInTheDocument()
-    expect(screen.getByLabelText('€5.860,26')).toBeInTheDocument()
-    expect(screen.getByLabelText('€3.420,00')).toBeInTheDocument()
-    expect(screen.getByLabelText('€2.040,26')).toBeInTheDocument()
-    expect(screen.getByText(/Retained Salary/)).toBeInTheDocument()
-  })
-
-  it('says so far while the month runs, and short when more went out than came in', () => {
-    render(<WholeMonth summary={month({ left_over_cents: -5000 })} finished={false} />)
-    expect(screen.getByText(/^So far /)).toBeInTheDocument()
-    expect(screen.getByText('Short')).toBeInTheDocument()
   })
 })

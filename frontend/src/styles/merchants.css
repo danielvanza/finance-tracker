@@ -25,9 +25,6 @@
 }
 
 .mer-name {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.25rem;
   max-width: 100%;
   font-weight: 700;
   color: var(--ink);
@@ -53,6 +50,19 @@
   color: var(--quiet);
 }
 
+.mer-name-text {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+}
+
+.mer-name-text .mer-go {
+  display: inline;
+  margin-left: 0.25rem;
+  vertical-align: -0.2em;
+}
+
 @media (hover: hover) {
   .mer-open:hover .mer-name-text {
     text-decoration: underline;
@@ -76,16 +86,30 @@
   margin: 0 0 0.7rem;
 }
 
+.mer-waiting {
+  margin-top: 0.7rem;
+}
+
 .mer-skel-row {
   height: 3rem;
   margin: 0.5rem 0;
 }
 
 .mer-row {
+  display: flex;
+  flex-wrap: wrap;
   width: calc(100% + 1.2rem);
   margin: 0 -0.6rem;
   padding: 0.75rem 0.6rem;
   border-radius: var(--r-row);
+}
+
+.mer-row .cat-name {
+  flex: 1 1 8rem;
+}
+
+.mer-row .meter {
+  flex: 1 0 100%;
 }
 
 .mer-row .cat-amount {
@@ -176,7 +200,7 @@
 
 .mer-bars {
   display: grid;
-  grid-template-columns: repeat(6, 1fr);
+  grid-template-columns: repeat(auto-fit, minmax(max(2.4rem, calc((100% - 2.25rem) / 6)), 1fr));
   gap: 0.45rem;
   margin-bottom: 1.1rem;
 }
@@ -188,11 +212,6 @@
   align-items: center;
   gap: 0.3rem;
   min-width: 0;
-}
-
-.mer-col.is-partial .mer-track {
-  outline: 1px dashed var(--dash);
-  outline-offset: -1px;
 }
 
 .mer-amt {
@@ -220,6 +239,14 @@
   background: var(--fill);
 }
 
+.mer-col.is-partial .mer-track i {
+  background: repeating-linear-gradient(
+    135deg,
+    var(--fill) 0 2px,
+    color-mix(in srgb, var(--fill) 45%, var(--card)) 2px 4px
+  );
+}
+
 .mer-sr {
   position: absolute;
   width: 1px;
@@ -227,6 +254,10 @@
   overflow: hidden;
   clip-path: inset(50%);
   white-space: nowrap;
+}
+
+.mer-rule:focus {
+  outline: none;
 }
 
 .mer-cats {

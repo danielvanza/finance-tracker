@@ -25,7 +25,10 @@ export function describeGoal(g: Goal): { says: string; facts: string } {
     case 'on_track':
       return { says: `On track for ${by}`, facts: `${needs} · ${pace}` }
     case 'short':
-      return { says: `${aMonth(roundUp(g.short_cents ?? 0))} short of ${by}`, facts: `${needs} · ${pace}` }
+      return {
+        says: `Needs ${formatEuros(roundUp(g.short_cents ?? 0))} more a month to make ${by}`,
+        facts: `${needs} · ${pace}`,
+      }
     case 'unknown':
       return { says: "Can't tell yet", facts: `${needs} · ${NO_PACE}` }
     case 'late': {
@@ -40,7 +43,7 @@ export function describeGoal(g: Goal): { says: string; facts: string } {
           : g.reach && saving(g)
             ? `Saving about ${aMonth(g.pace_cents!)}, so about ${monthLabel(g.reach)}`
             : 'Nothing added lately'
-      return { says: 'No date set', facts: sentence }
+      return { says: sentence, facts: 'No date set' }
     }
   }
 }

@@ -7,8 +7,8 @@ export interface Mover {
   avg: number
   /** cents against the average, negative when lower */
   delta: number
-  /** whole percent of the average */
-  pct: number
+  /** whole percent of the average; null when nothing was spent on average */
+  pct: number | null
 }
 
 interface MonthRow {
@@ -19,7 +19,7 @@ interface MonthRow {
 
 const EARLIER_MONTHS = 3
 const SHOWN = 4
-const MIN_AVERAGE_CENTS = 2000
+const SMALL_CENTS = 2000
 const MIN_SHARE = 0.15
 
 /** Up to three finished months with spending before the picked one; none when the picked month is unfinished. */
@@ -45,15 +45,18 @@ export function findMovers(current: DashboardSummary, earlier: DashboardSummary[
     const avg = Math.round(earlier.reduce((sum, s) => sum + actual(s, id), 0) / earlier.length)
     const now = actual(current, id)
     const delta = now - avg
-    if (avg < MIN_AVERAGE_CENTS || Math.abs(delta) / avg < MIN_SHARE) continue
-    movers.push({ id, name, now, avg, delta, pct: Math.round((Math.abs(delta) / avg) * 100) })
+    const share = avg > 0 ? Math.abs(delta) / avg : null
+    if (Math.max(avg, now) < SMALL_CENTS || (share !== null && share < MIN_SHARE)) continue
+    movers.push({ id, name, now, avg, delta, pct: share === null ? null : Math.round(share * 100) })
   }
   return movers.sort((a, b) => Math.abs(b.delta) - Math.abs(a.delta)).slice(0, SHOWN)
 }
 
+/** The biggest change first, then the biggest one the other way. */
 export function moversHeadline(movers: Mover[]) {
-  const fell = movers.find((m) => m.delta < 0)
-  const rose = movers.find((m) => m.delta > 0)
-  if (fell && rose) return `${fell.name} fell the most, and ${rose.name} rose the most.`
-  return fell ? `${fell.name} fell the most.` : rose ? `${rose.name} rose the most.` : ''
+  const says = (m: Mover) => `${m.name} ${m.delta < 0 ? 'fell' : 'rose'} the most`
+  const first = movers[0]
+  if (!first) return ''
+  const other = movers.find((m) => m.delta < 0 !== first.delta < 0)
+  return `${says(first)}${other ? `, and ${says(other)}` : ''}.`
 }

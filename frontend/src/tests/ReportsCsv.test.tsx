@@ -61,8 +61,9 @@ describe('toCsv', () => {
     expect(text).toContain(';Food - Essential;ing;yes;no;Food - Essential -20,25 + No category -10,25\r\n')
   })
 
-  it('writes cents under a euro with a leading zero', () => {
+  it('writes two decimals, with a leading zero under a euro', () => {
     expect(toCsv([tx({ amount_cents: -5 })])).toContain(';-0,05;-5;')
+    expect(toCsv([tx({ amount_cents: -1250 })])).toContain(';-12,50;-1250;')
   })
 })
 

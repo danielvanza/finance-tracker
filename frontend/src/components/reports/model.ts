@@ -1,16 +1,15 @@
 import { dayLabel } from '../../dates'
 import { formatCents, formatEuros } from '../../money'
+import { monthName } from '../../pages/trends/months'
 import type { BudgetRow, DashboardSummary, Pace, Transaction } from '../../types'
 import type { Report, ReportGroup, ReportKind, ReportMove, ReportRow } from './types'
 import { plural } from '../../plural'
+import { isFinished, stopsOn } from './bankData'
 
 const KINDS: ReportKind[] = ['needs', 'wants', 'savings']
 const LABELS: Record<ReportKind, string> = { needs: 'Needs', wants: 'Wants', savings: 'Savings' }
 
 const NEGLIGIBLE = 50
-
-const MONTHS = (label: string, style: 'short' | 'long') =>
-  new Date(`${label}-15T12:00:00`).toLocaleDateString('en-GB', { month: style })
 
 export function shiftMonth(label: string, by: number) {
   const [y, m] = label.split('-').map(Number)
@@ -37,10 +36,12 @@ function headline(p: Pace): { headline: string; sentence: string } {
   if (p.status === 'gap') {
     return { headline: "Can't tell yet", sentence: 'No bank files reach this month.' }
   }
+  const lastDay = stopsOn(p)
+  const until = lastDay === null ? '' : ` Bank data runs to ${dayLabel(lastDay)}.`
   if (p.spendable_plan_cents === 0) {
     return {
       headline: `${formatEuros(p.spendable_actual_cents)} spent`,
-      sentence: 'No budget is set for this month yet.',
+      sentence: `No budget is set for this month yet.${until}`,
     }
   }
   const left = p.spendable_plan_cents - p.spendable_actual_cents
@@ -49,8 +50,8 @@ function headline(p: Pace): { headline: string; sentence: string } {
       ? ` Saved ${formatEuros(p.actual_cents.savings)} of ${formatEuros(p.plan_cents.savings)}.`
       : ''
   return {
-    headline: left >= 0 ? `${formatEuros(left)} left` : `${formatEuros(-left)} over`,
-    sentence: `${formatEuros(p.spendable_actual_cents)} spent of ${formatEuros(p.spendable_plan_cents)} planned.${saved}`,
+    headline: left >= 0 ? `${formatEuros(left)} left in the plan` : `${formatEuros(-left)} over the plan`,
+    sentence: `${formatEuros(p.spendable_actual_cents)} spent of ${formatEuros(p.spendable_plan_cents)} planned.${saved}${until}`,
   }
 }
 
@@ -104,7 +105,7 @@ const moves = (rows: ReportRow[], sign: 1 | -1): ReportMove[] =>
 export function buildReport(input: ReportInput): Report {
   const { pace: p, summary } = input
   const known = p.status === 'ok'
-  const comparing = known && input.previous?.pace.status === 'ok'
+  const comparing = known && isFinished(p) && input.previous?.pace.status === 'ok'
   const { rows, gone } = rowsFor(input, comparing)
 
   const groups: ReportGroup[] = KINDS.map((kind) => {
@@ -124,7 +125,7 @@ export function buildReport(input: ReportInput): Report {
 
   return {
     month: p.month,
-    period: `${dayLabel(p.start_date)} – ${dayLabel(p.end_date)} ${p.end_date.slice(0, 4)}`,
+    period: `${monthName(p.month, 'long')} · ${dayLabel(p.start_date)} – ${dayLabel(p.end_date)} ${p.end_date.slice(0, 4)}`,
     dayNote: p.day_number === null ? null : `day ${p.day_number} of ${p.days_total}`,
     status: p.status,
     headline: h,
@@ -133,7 +134,7 @@ export function buildReport(input: ReportInput): Report {
       ? KINDS.map((kind) => ({ kind, label: LABELS[kind], spent: p.actual_cents[kind], plan: p.plan_cents[kind] }))
       : [],
     groups: known ? groups : [],
-    compare: comparing ? { short: MONTHS(prevLabel, 'short'), long: MONTHS(prevLabel, 'long') } : null,
+    compare: comparing ? { short: monthName(prevLabel, 'short'), long: monthName(prevLabel, 'long') } : null,
     more: comparing ? moves(all, 1) : [],
     less: comparing ? moves(all, -1) : [],
     whole:
@@ -141,9 +142,9 @@ export function buildReport(input: ReportInput): Report {
         ? {
             income: summary.total_income_cents,
             incomeLines: summary.income_breakdown.map((i) => ({ name: i.category_name, cents: i.amount_cents })),
-            spent: summary.total_expenses_cents,
+            spent: summary.total_expenses_cents - summary.total_savings_cents,
             saved: summary.total_savings_cents,
-            net: summary.left_over_cents,
+            left: summary.left_over_cents,
           }
         : null,
     counts: input.transactions
@@ -157,11 +158,12 @@ export function buildReport(input: ReportInput): Report {
 
 const OVER = (r: ReportRow) => r.plan > 0 && r.spent - r.plan >= NEGLIGIBLE
 
-export const spentText = (r: ReportRow) => (OVER(r) ? `${formatEuros(r.spent - r.plan)} over` : formatEuros(r.spent))
+export const spentText = (r: ReportRow) =>
+  r.kind === 'savings' && r.spent <= -NEGLIGIBLE ? `${formatEuros(-r.spent)} taken out` : formatEuros(r.spent)
 
 export const planText = (r: ReportRow) => {
   if (r.plan === 0) return 'no plan'
-  return OVER(r) ? `${formatEuros(r.spent)} of ${formatEuros(r.plan)}` : `of ${formatEuros(r.plan)}`
+  return OVER(r) ? `${formatEuros(r.spent - r.plan)} over ${formatEuros(r.plan)}` : `of ${formatEuros(r.plan)}`
 }
 
 export function sinceText(r: ReportRow, short: string) {
@@ -172,7 +174,11 @@ export function sinceText(r: ReportRow, short: string) {
 }
 
 /** Nothing spent here and nothing different from the month before: the rows the report folds into one line. */
-export const isQuiet = (r: ReportRow) => r.spent < NEGLIGIBLE && (r.before === null || r.before < NEGLIGIBLE)
+export const isQuiet = (r: ReportRow) => Math.abs(r.spent) < NEGLIGIBLE && Math.abs(r.before ?? 0) < NEGLIGIBLE
+
+export const savedLabel = (cents: number) => (cents < 0 ? 'From savings' : 'Saved')
+
+export const leftLabel = (cents: number) => (cents < 0 ? 'Short' : 'Left over')
 
 export const moveText = (m: ReportMove) => `${formatEuros(Math.abs(m.diff))} ${m.diff > 0 ? 'more' : 'less'}`
 
@@ -187,10 +193,10 @@ export function footerText(r: Report, today: Date) {
   const made = `Made on ${longDate(today)}`
   if (!r.counts) return `${made}.`
   const { confirmed, toReview } = r.counts
-  const from = `${made} from ${plural(confirmed, 'confirmed transaction')}.`
+  const from = `${made} from ${plural(confirmed, 'confirmed payment')}.`
   return toReview > 0
-    ? `${from} ${plural(toReview, 'transaction')} still to review ${toReview === 1 ? 'is' : 'are'} not counted.`
-    : `${from} Nothing is waiting for review.`
+    ? `${from} ${plural(toReview, 'payment')} still to sort ${toReview === 1 ? 'is' : 'are'} not counted.`
+    : `${from} Nothing is waiting to be sorted.`
 }
 
 /** The report as plain lines, to paste into a chat or a note. */
@@ -214,10 +220,14 @@ export function reportText(r: Report, today: Date): string {
       out.push(`Less than ${r.compare.long}: ${r.less.map((m) => `${m.name} ${moveText(m)}`).join(', ')}`)
   }
   if (r.whole) {
-    out.push(
-      '',
-      `Income ${formatCents(r.whole.income)}, spent ${formatCents(r.whole.spent)}, saved ${formatCents(r.whole.saved)}, net ${formatCents(r.whole.net)}`,
-    )
+    const { income, spent, saved, left } = r.whole
+    const parts = [
+      `Income ${formatCents(income)}`,
+      `spent ${formatCents(spent)}`,
+      `${savedLabel(saved).toLowerCase()} ${formatCents(Math.abs(saved))}`,
+      `${leftLabel(left).toLowerCase()} ${formatCents(Math.abs(left))}`,
+    ]
+    out.push('', parts.join(', '))
   }
   out.push('', footerText(r, today))
   return out.join('\n')

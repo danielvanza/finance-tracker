@@ -72,6 +72,10 @@
   margin-bottom: 0;
 }
 
+.trend-bar + .notice {
+  margin-top: 1rem;
+}
+
 .trend-empty {
   display: grid;
   justify-items: start;
@@ -97,6 +101,7 @@
 
 .trends-grid > .trend-whole {
   grid-column: 1 / -1;
+  container-type: inline-size;
 }
 
 .trend-whole-line {
@@ -174,7 +179,7 @@
 }
 
 @media (min-width: 1024px) {
-  .trend-whole {
+  .trend-whole:not(.is-unknown) {
     display: grid;
     grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
     column-gap: 2.4rem;
@@ -186,10 +191,33 @@
   }
 }
 
+@container (max-width: 15rem) {
+  .trend-whole-ledger {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .trend-whole-ledger > div:nth-child(n) {
+    padding-left: 0;
+    border-left: 0;
+  }
+}
+
+.trend-whole.is-unknown {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+}
+
 .trend-note {
   margin-top: 0.4rem;
   font-size: 0.8rem;
   color: var(--quiet);
+}
+
+.trend-note:first-child {
+  margin-top: 0;
 }
 
 .trend-facts {
@@ -234,6 +262,7 @@
 }
 
 .trend-legend i {
+  forced-color-adjust: none;
   width: 0.65rem;
   height: 0.65rem;
   border-radius: 3px;
@@ -245,8 +274,8 @@
   touch-action: pan-y;
 }
 
-/* recharts makes its plot focusable (accessibilityLayer): https://recharts.github.io/en-US/api/BarChart/ */
-.trend-plot :focus:not(:focus-visible) {
+/* recharts makes its layers focusable: https://github.com/recharts/recharts/blob/main/src/zIndex/ZIndexPortal.tsx */
+.trend-plot :focus {
   outline: none;
 }
 
@@ -275,6 +304,10 @@
   box-shadow: var(--float-pop);
   font-size: 0.8rem;
   color: var(--text);
+}
+
+.trend-plot.is-touched .trend-tip {
+  transform: translateY(calc(-100% - 0.3rem));
 }
 
 .trend-tip > div {
@@ -323,6 +356,7 @@
 
 .trend-figures {
   margin-top: 0.6rem;
+  overflow-x: auto;
 }
 
 .trend-more {
@@ -391,12 +425,13 @@
 .trend-cats {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(min(18rem, 100%), 1fr));
-  gap: 0.6rem 2rem;
+  gap: 0.9rem 2rem;
   margin-top: 1rem;
   list-style: none;
 }
 
 .trend-cats li {
+  position: relative;
   display: flex;
   flex-wrap: wrap;
   gap: 0.35rem 0.6rem;
@@ -409,6 +444,28 @@
   flex: 1 1 8rem;
   min-width: 0;
   overflow-wrap: break-word;
+}
+
+.trend-cat-name[href]::after {
+  content: '';
+  position: absolute;
+  inset: -0.45rem 0;
+}
+
+:is(.trend-cat-name, .mv-name):has(svg) {
+  padding-right: calc(14px + 0.25rem);
+}
+
+:is(.trend-cat-name, .mv-name) svg {
+  display: inline;
+  margin-inline: 0.25rem calc(-14px - 0.25rem);
+  vertical-align: -0.2em;
+  color: var(--muted);
+}
+
+.trend-cats li:has(a:is(:active, .is-pressed)),
+.mv-link:is(:active, .is-pressed) {
+  opacity: 0.7;
 }
 
 .trend-cats li .num:not(.trend-cat-pct) {
@@ -432,10 +489,25 @@
 }
 
 .trend-movers li {
+  border-top: 1px solid var(--line);
+}
+
+.mv-link {
   display: grid;
   gap: 0.15rem;
   padding: 0.65rem 0;
-  border-top: 1px solid var(--line);
+}
+
+@media (hover: hover) {
+  .mv-link:hover {
+    text-decoration: none;
+  }
+
+  .mv-link:hover .mv-name {
+    text-decoration: underline;
+    text-decoration-color: var(--accent);
+    text-underline-offset: 3px;
+  }
 }
 
 .mv-line {

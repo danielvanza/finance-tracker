@@ -4,6 +4,7 @@ import { useQuery } from '@tanstack/react-query'
 import { Check, ChevronLeft, ChevronRight, Copy, Download, Printer } from 'lucide-react'
 import { api } from '../../api'
 import { formatCents, formatEuros } from '../../money'
+import { monthIn, monthName } from '../../pages/trends/months'
 import ErrorBanner from '../ErrorBanner'
 import { describeApiError } from '../apiError'
 import { csvFilename, downloadCsv } from './csv'
@@ -11,12 +12,14 @@ import {
   buildReport,
   footerText,
   isQuiet,
+  leftLabel,
   longDate,
   meterPct,
   moveRange,
   moveText,
   planText,
   reportText,
+  savedLabel,
   shiftMonth,
   sinceText,
   spentText,
@@ -27,8 +30,7 @@ import { plural } from '../../plural'
 
 export default function ReportPage() {
   const [params, setParams] = useSearchParams()
-  const [moved, setMoved] = useState(false)
-  const asked = params.get('month') ?? undefined
+  const asked = monthIn(params)
   const previous = asked ? shiftMonth(asked, -1) : undefined
 
   const paceQuery = useQuery({ queryKey: ['pace', asked ?? 'current'], queryFn: () => api.getPace(asked) })
@@ -46,6 +48,7 @@ export default function ReportPage() {
     queryFn: () => api.getDashboard(before!),
     enabled: !!before,
   })
+  const current = useQuery({ queryKey: ['pace', 'current'], queryFn: () => api.getPace() })
   const prevPace = useQuery({ queryKey: ['pace', before], queryFn: () => api.getPace(before), enabled: !!before })
   const transactions = useQuery({
     queryKey: ['transactions', { month }],
@@ -78,19 +81,9 @@ export default function ReportPage() {
     }
   }, [report])
 
-  const failed = paceQuery.error ?? budget.error ?? summary.error
-  if (failed) return <ErrorBanner title="The report didn't load" message={describeApiError(failed)} />
-  if (!pace || !report) {
-    return (
-      <div aria-busy="true" aria-label="Loading the report">
-        <span className="skeleton month-skel-head" />
-        <span className="skeleton month-skel-plot" />
-      </div>
-    )
-  }
-
-  const isCurrent = pace.month === pace.current_month
-  const go = (m: string) => setParams({ month: m })
+  const failing = [paceQuery, budget, summary].filter((q) => q.error)
+  const shown = month ?? asked
+  const go = (by: number) => shown && setParams({ month: shiftMonth(shown, by) })
 
   return (
     <article className="report">
@@ -99,38 +92,57 @@ export default function ReportPage() {
         <span className="lab">Month report · {longDate(new Date())}</span>
       </div>
 
-      <div className="month-bar">
-        <span className="lab">
-          {report.period}
-          {report.dayNote && <span className="month-day"> · {report.dayNote}</span>}
-        </span>
-        <div className="month-nav">
-          <button
-            type="button"
-            className="btn"
-            aria-label="Previous month"
-            onClick={() => go(shiftMonth(pace.month, -1))}
-          >
-            <ChevronLeft size={16} aria-hidden="true" />
-          </button>
-          <button
-            type="button"
-            className="btn"
-            aria-label="Next month"
-            disabled={isCurrent}
-            onClick={() => go(shiftMonth(pace.month, 1))}
-          >
-            <ChevronRight size={16} aria-hidden="true" />
-          </button>
+      {shown && (
+        <div className="month-bar">
+          <span className="lab">
+            {report?.period ?? monthName(shown, 'long')}
+            {report?.dayNote && <span className="month-day"> · {report.dayNote}</span>}
+          </span>
+          <div className="month-nav">
+            <button type="button" className="btn" aria-label="Previous month" onClick={() => go(-1)}>
+              <ChevronLeft size={16} aria-hidden="true" />
+            </button>
+            <button
+              type="button"
+              className="btn"
+              aria-label="Next month"
+              disabled={!current.data || shown >= current.data.current_month}
+              onClick={() => go(1)}
+            >
+              <ChevronRight size={16} aria-hidden="true" />
+            </button>
+          </div>
         </div>
-      </div>
+      )}
 
+      {failing.length > 0 && (
+        <ErrorBanner
+          title={report ? 'These figures are from before' : "The report didn't load"}
+          message={describeApiError(failing[0].error)}
+          onRetry={() => failing.forEach((q) => void q.refetch())}
+        />
+      )}
+      {!report && failing.length === 0 && (
+        <div aria-busy="true" aria-label="Loading the report">
+          <span className="skeleton month-skel-head" />
+          <span className="skeleton month-skel-plot" />
+        </div>
+      )}
+      {report && <Body report={report} rows={transactions.data} />}
+    </article>
+  )
+}
+
+function Body({ report, rows }: { report: Report; rows: readonly CsvTransaction[] | undefined }) {
+  const [moved, setMoved] = useState(false)
+  return (
+    <>
       <div className="verdict">
         <h1 className={report.status === 'ok' ? undefined : 'is-unknown'}>{report.headline}</h1>
         <p>{report.sentence}</p>
       </div>
 
-      <Actions report={report} rows={transactions.data} />
+      <Actions report={report} rows={rows} />
 
       {report.kinds.length > 0 && (
         <section className="section rep-plan-sec">
@@ -207,19 +219,19 @@ export default function ReportPage() {
               </dd>
             </div>
             <div>
-              <dt className="lab">Saved</dt>
-              <dd>{formatCents(report.whole.saved)}</dd>
+              <dt className="lab">{savedLabel(report.whole.saved)}</dt>
+              <dd>{formatCents(Math.abs(report.whole.saved))}</dd>
             </div>
             <div>
-              <dt className="lab">Net</dt>
-              <dd>{formatCents(report.whole.net)}</dd>
+              <dt className="lab">{leftLabel(report.whole.left)}</dt>
+              <dd>{formatCents(Math.abs(report.whole.left))}</dd>
             </div>
           </dl>
         </section>
       )}
 
       <p className="rep-foot">{footerText(report, new Date())}</p>
-    </article>
+    </>
   )
 }
 
@@ -276,7 +288,7 @@ function Group({ group, since }: { group: ReportGroup; since: string | null }) {
   )
   const live = fold ? group.rows.filter((r) => !isQuiet(r)) : group.rows
   return (
-    <section className="panel rep-group" aria-label={group.label}>
+    <section className={since ? 'panel rep-group' : 'panel rep-group is-alone'} aria-label={group.label}>
       <h3 className="rep-ghead">
         <span>{group.label}</span>
         <span className="rep-gtotal num">
@@ -287,7 +299,7 @@ function Group({ group, since }: { group: ReportGroup; since: string | null }) {
         <span>Category</span>
         <span>Spent</span>
         <span>Plan</span>
-        <span>{since ? `Since ${since}` : ''}</span>
+        {since && <span>Since {since}</span>}
       </div>
       <ul>{live.map((r) => row(r, false))}</ul>
       {fold && (

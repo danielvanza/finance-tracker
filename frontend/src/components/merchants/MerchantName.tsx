@@ -1,10 +1,10 @@
 import { ChevronRight } from 'lucide-react'
-import { merchantFor } from './merchantKey'
+import { merchantFor, saysMore } from './merchantKey'
 import { useMerchantSheet } from './useMerchantSheet'
 import '../../styles/merchants.css'
 
 /**
- * A transaction row's description: the clean shop name with the bank's own text beneath, opening
+ * A payment row's description: the clean shop name, with the bank's own text beneath when it says more, opening
  * the merchant sheet. Put it inside the description cell. Outside a MerchantSheetProvider it
  * renders the plain description.
  */
@@ -22,10 +22,12 @@ export default function MerchantName({ description }: { description: string }) {
       onClick={() => open(description)}
     >
       <span className="mer-name">
-        <span className="mer-name-text">{name}</span>
-        <ChevronRight className="mer-go" size={14} aria-hidden="true" />
+        <span className="mer-name-text">
+          {name}
+          <ChevronRight className="mer-go" size={14} aria-hidden="true" />
+        </span>
       </span>
-      {name.toLowerCase() !== raw.toLowerCase() && <span className="mer-raw">{raw}</span>}
+      {saysMore(raw) && <span className="mer-raw">{raw}</span>}
     </button>
   )
 }

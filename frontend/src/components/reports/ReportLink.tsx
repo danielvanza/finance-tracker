@@ -5,8 +5,7 @@ import '../../styles/reports.css'
 
 /**
  * The "Month report" link-row for Month. Props: `month` is the financial month being shown ("2026-10"); `children`
- * are the link-rows already in that spot (the "to review" row), which stay above it, so both sit in one column.
- * Render it in place of the review row inside `.side-stack`: `<ReportLink month={month}>{reviewRow}</ReportLink>`.
+ * are the link-rows already in that spot, which stay above it, so all sit in one column.
  */
 export default function ReportLink({ month, children }: { month: string; children?: ReactNode }) {
   return (

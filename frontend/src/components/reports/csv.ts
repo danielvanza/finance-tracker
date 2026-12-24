@@ -1,11 +1,13 @@
-import { centsToInputString } from '../../money'
 import type { CsvTransaction } from './types'
 
 const BOM = '\uFEFF'
 const SEPARATOR = ';'
 const HEADER = ['date', 'description', 'amount', 'amount_cents', 'category', 'source', 'confirmed', 'refund', 'split']
 
-const decimalComma = (cents: number) => centsToInputString(cents).replace('.', ',')
+const decimalComma = (cents: number) => {
+  const abs = Math.abs(cents)
+  return `${cents < 0 ? '-' : ''}${Math.trunc(abs / 100)},${String(abs % 100).padStart(2, '0')}`
+}
 
 function field(value: string, isText = true) {
   // safety: text that starts like a formula gets an apostrophe, so a spreadsheet shows it (docs/adr/0001-safety-rules.md, rule 5)
@@ -16,9 +18,9 @@ function field(value: string, isText = true) {
 const line = (cells: string[]) => cells.join(SEPARATOR)
 
 /**
- * Transactions as a CSV text for a Dutch spreadsheet: `;` between fields, a decimal comma, a UTF-8 byte-order
+ * Payments as a CSV text for a Dutch spreadsheet: `;` between fields, a decimal comma, a UTF-8 byte-order
  * mark first and CRLF line ends. `amount` is for reading, `amount_cents` is the same in every locale.
- * A split transaction lists its categories in `category` and each part and amount in `split`.
+ * A split payment lists its categories in `category` and each part and amount in `split`.
  * Text that begins with = + - @ gets a leading apostrophe, so a description can never run as a formula.
  */
 export function toCsv(rows: readonly CsvTransaction[]): string {

@@ -63,7 +63,9 @@ TX_OUT_KEYS = {
     "splits",
     "bank_month",
     "counts_in",
+    "hides_shop",
 }
+REVIEW_KEYS = TX_OUT_KEYS | {"options", "note", "can_remember", "same_shop_ids"}
 SPLIT_OUT_KEYS = {"id", "category_id", "category_name", "amount_cents", "is_refund"}
 SA_OUT_KEYS = {
     "id",
@@ -351,7 +353,7 @@ def test_category_type_change_guard(client):
         ep("category-patch")["path"].format(category_id=created["id"]),
         json={"type": "needs"},
     )
-    assert blocked.status_code == 422
+    assert blocked.status_code == 409
     assert isinstance(blocked.json().get("detail"), str)
 
     forced = client.patch(
@@ -391,7 +393,7 @@ def test_seam_category_delete(client):
 
 def test_seam_category_delete_in_use(client, db):
     r = client.delete(ep("category-delete")["path"].format(category_id=_food(db).id))
-    assert r.status_code == 422
+    assert r.status_code == 409
     detail = r.json().get("detail")
     assert isinstance(detail, str) and detail
 
@@ -504,7 +506,7 @@ def test_seam_transactions_next_review(client):
     assert r.status_code == 200
     body = r.json()
     assert body is not None
-    assert set(body.keys()) == TX_OUT_KEYS | {"options"}
+    assert set(body.keys()) == REVIEW_KEYS
     for o in body["options"]:
         assert set(o.keys()) == {"category_id", "label", "refund"}
     assert isinstance(body["amount_cents"], int)
@@ -515,7 +517,7 @@ def test_seam_transactions_next_review(client):
     nxt = r2.json()
     if nxt is not None:
         assert nxt["id"] != body["id"]
-        assert set(nxt.keys()) == TX_OUT_KEYS | {"options"}
+        assert set(nxt.keys()) == REVIEW_KEYS
 
 
 def test_seam_transaction_create(client, db):
@@ -553,7 +555,7 @@ def test_seam_transaction_patch(client, db):
     )
     assert r.status_code == 200
     tx = r.json()
-    assert set(tx.keys()) == TX_OUT_KEYS
+    assert set(tx.keys()) == TX_OUT_KEYS | {"settled_ids", "rule_made", "can_always_ask"}
     assert tx["confirmed"] is True
     assert tx["category_id"] is None
     assert len(tx["splits"]) == 2

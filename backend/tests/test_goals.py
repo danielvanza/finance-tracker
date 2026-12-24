@@ -135,7 +135,7 @@ def test_put_rejects_a_category_that_is_not_savings(db, client):
 def test_put_rejects_two_goals_in_one_category(db, client):
     r = client.put("/goals", json={"goals": [_goal(db), _goal(db, name="Other")]})
     assert r.status_code == 422
-    assert "One goal" in r.json()["detail"]
+    assert r.json()["detail"] == "That savings category already has a goal."
 
 
 def test_put_rejects_a_sixth_goal(db, client):
@@ -274,3 +274,26 @@ def test_a_damaged_value_reads_as_no_goals(db, client):
     db.add(Setting(key="savings_goals", value="{not json"))
     db.commit()
     assert client.get("/goals").json()["goals"] == []
+
+
+def test_a_new_or_changed_month_cannot_have_passed(db, client):
+    late = _goal(db, by="2026-10")
+    new = {k: v for k, v in late.items() if k != "started"}
+    refused = client.put("/goals", json={"goals": [new]})
+    assert (refused.status_code, refused.json()["detail"]) == (422, "Pick this month or a later one.")
+    assert client.put("/goals", json={"goals": [new | {"by": "2026-11"}]}).status_code == 200
+    assert client.put("/goals", json={"goals": [late]}).status_code == 422
+
+
+def test_an_old_goal_keeps_a_month_that_has_passed(db, client):
+    late = _goal(db, by="2026-10")
+    db.add(
+        Setting(
+            key="savings_goals",
+            value=f'[{{"n":"Trip","c":{late["category_id"]},"t":900,"d":"2026-08-01","b":"2026-10"}}]',
+        )
+    )
+    db.commit()
+    assert _put(client, late | {"name": "Renamed"})[0]["by"] == "2026-10"
+    assert _put(client) == []
+    assert _put(client, late)[0]["by"] == "2026-10"

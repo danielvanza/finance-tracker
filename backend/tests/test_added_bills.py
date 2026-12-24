@@ -200,7 +200,7 @@ def test_a_day_moved_earlier_than_this_months_payment_waits_for_next_month(ctx):
             "/recurring/bills",
             {"name": "Gym", "amount_cents": 100, "day": 3, "category_id": 999},
             422,
-            "Category 999 does not exist",
+            "That category no longer exists. Pick another one.",
         ),
     ],
 )

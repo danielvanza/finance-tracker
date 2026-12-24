@@ -34,7 +34,7 @@ def month_of(month: str) -> date:
     try:
         year, mo = parse_month(month)
     except (TypeError, ValueError):
-        raise HTTPException(status_code=422, detail="month must be in YYYY-MM format") from None
+        raise HTTPException(status_code=422, detail="That is not a month.") from None
     return date(year, mo, 1)
 
 
@@ -46,7 +46,7 @@ def set_note(db: Session, month_date: date, category_id: int | None, text: str) 
     if category_id is not None:
         category = db.get(Category, category_id)
         if category is None:
-            raise HTTPException(status_code=404, detail="That category does not exist")
+            raise HTTPException(status_code=404, detail="That category no longer exists. Pick another one.")
         if category.type.value not in BUDGETED:
             raise HTTPException(status_code=422, detail=f"{category.name} has no plan, so it has no notes")
     note = db.query(PlanNote).filter_by(category_id=category_id, month=month_date).first()

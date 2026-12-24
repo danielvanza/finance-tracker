@@ -119,6 +119,8 @@ class TransactionOut(BaseModel):
     bank_month: str | None = None
     """The financial month ('YYYY-MM') of the bank date, and the month the payment counts in when a person moved it to another one (None: it counts in bank_month)."""
     counts_in: str | None = None
+    hides_shop: bool
+    """a payment service such as Tikkie that does not say which shop was paid"""
 
     @field_validator("amount_cents", mode="before")
     @classmethod

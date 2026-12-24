@@ -8,6 +8,7 @@ from db import get_db
 from main import app
 from models import Budget, Category, Transaction, TransactionSplit
 from routers import dashboard as dashboard_router
+from routers import recurring as recurring_router
 from seed import run_seed
 
 
@@ -101,8 +102,9 @@ def test_pace_counts_needs_and_wants_through_the_last_bank_day(db, client):
     assert body["actual_cents"]["savings"] == 10000
     assert body["spendable_actual_cents"] == 2500
     assert body["to_review"] == 1
-    plan = body["spendable_plan_cents"]
-    assert body["pace_delta_cents"] == 2500 - plan * 3 // body["days_total"]
+    rows = client.get("/budget?month=2026-04").json()
+    spendable = [r["planned_amount_cents"] for r in rows if r["category_type"] != "savings"]
+    assert body["pace_delta_cents"] == 2500 - sum(plan * 3 // body["days_total"] for plan in spendable)
 
 
 def test_refunds_and_splits_net_like_every_other_total(db, client):
@@ -294,3 +296,92 @@ def test_counts_in_refuses_a_month_that_is_not_a_month(db, client):
     tx = _tx(db, date(2026, 3, 25), "-40.00", _cat(db, "Utilities"), key="bad")
     assert client.put(f"/transactions/{tx.id}/counts-in", json={"month": "April"}).status_code == 422
     assert client.put("/transactions/999999/counts-in", json={"month": "2026-04"}).status_code == 404
+
+
+def _bill(db, name, category, euros, days):
+    for when in days:
+        db.add(
+            Transaction(
+                date=when,
+                amount=Decimal(euros),
+                description=name,
+                source="ing",
+                category_id=_cat(db, category).id,
+                confirmed=True,
+                import_hash=f"{name}-{when}",
+            )
+        )
+    db.commit()
+
+
+@pytest.fixture
+def on(monkeypatch):
+    def set_today(today):
+        monkeypatch.setattr(dashboard_router, "_today", lambda: today)
+        monkeypatch.setattr(recurring_router, "_today", lambda: today)
+
+    set_today(date(2026, 4, 8))
+    return set_today
+
+
+def test_the_plan_steps_on_the_day_a_fixed_bill_was_paid_and_is_due(db, client, on):
+    _plan_only(db, client, (2026, 4), {"Taxes & Mortgage": "1310.00", "Utilities": "80.00", "Fun Account": "31.00"})
+    _bill(db, "Mortgage Bank", "Taxes & Mortgage", "-1000.00", [date(2026, m, 26) for m in (1, 2, 3)])
+    _bill(db, "Water Board", "Utilities", "-60.00", [date(2026, 1, 15), date(2026, 2, 15), date(2026, 3, 15)])
+    _tx(db, date(2026, 4, 7), "-1.00", _cat(db, "Clothing"))
+
+    body = client.get("/dashboard/pace").json()
+    line = body["plan_daily"]
+    assert len(line) == body["days_total"] == 31
+    assert line[:3] == [1000 + 64, 2000 + 129, 100000 + 3000 + 193]
+    due = (date(2026, 4, 15) - date(2026, 3, 24)).days
+    assert line[due] - line[due - 1] == 6000 + 1000 + 64
+    assert line[-1] == body["spendable_plan_cents"] == 139000
+    assert body["pace_delta_cents"] == body["spendable_actual_cents"] - line[14]
+
+    by_now = body["plan_by_now_by_category"]
+    assert by_now[str(_cat(db, "Taxes & Mortgage").id)] == 100000 + 15000
+    assert by_now[str(_cat(db, "Fun Account").id)] == 1500
+    assert [bill["state"] for bill in body["free"]["bills"]] == ["due"]
+    on(date(2026, 4, 16))
+    assert [bill["state"] for bill in client.get("/dashboard/pace").json()["free"]["bills"]] == ["expected"]
+
+
+def test_bills_above_their_plan_are_scaled_down_to_it(db, client, on):
+    on(date(2026, 5, 10))
+    _plan_only(db, client, (2026, 4), {"Utilities": "100.01"})
+    _bill(db, "Energy Company", "Utilities", "-90.00", [date(2026, m, 25) for m in (1, 2, 3)])
+    _bill(db, "Water Board", "Utilities", "-60.00", [date(2026, 2, 10), date(2026, 3, 10), date(2026, 4, 10)])
+    line = client.get("/dashboard/pace?month=2026-04").json()["plan_daily"]
+    assert line[:2] == [0, 6000]
+    assert (line[16], line[17], line[-1]) == (6000, 10001, 10001)
+
+
+def test_a_payment_that_is_not_a_fixed_bill_makes_no_step(db, client, on):
+    _plan_only(db, client, (2026, 4), {"Taxes & Mortgage": "310.00"})
+    _bill(db, "Mortgage Bank", "Taxes & Mortgage", "-200.00", [date(2026, m, 26) for m in (1, 2, 3)])
+    client.post("/recurring/ignored", json={"key": "mortgage bank"})
+    assert client.get("/dashboard/pace").json()["plan_daily"] == [1000 * day for day in range(1, 32)]
+
+
+def test_a_bill_moved_to_this_month_steps_on_the_day_it_counts(db, client, on):
+    _plan_only(db, client, (2026, 4), {"Taxes & Mortgage": "1000.00"})
+    _bill(db, "Mortgage Bank", "Taxes & Mortgage", "-1000.00", [date(2026, m, 23) for m in (1, 2, 3)])
+    db.query(Transaction).filter_by(date=date(2026, 3, 23)).one().counts_on = date(2026, 3, 24)
+    db.commit()
+    line = client.get("/dashboard/pace").json()["plan_daily"]
+    assert (line[0], line[-1]) == (50000, 100000)
+
+
+def test_without_bank_data_the_line_is_there_and_the_plan_by_now_is_not(client):
+    body = client.get("/dashboard/pace").json()
+    assert body["plan_daily"][-1] == body["spendable_plan_cents"]
+    assert body["plan_by_now_by_category"] == {}
+
+
+def test_a_month_the_files_cover_to_its_last_day_is_not_behind(db, client, on):
+    on(date(2026, 3, 24))
+    _tx(db, date(2026, 3, 22), "-10.00", _cat(db, "Utilities"))
+    assert client.get("/dashboard/pace").json()["behind_months"] == ["2026-03", "2026-04"]
+    _tx(db, date(2026, 3, 23), "-10.00", _cat(db, "Utilities"))
+    assert client.get("/dashboard/pace").json()["behind_months"] == ["2026-04"]

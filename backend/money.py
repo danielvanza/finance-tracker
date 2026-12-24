@@ -24,3 +24,9 @@ def to_decimal(cents: int) -> Decimal:
     if isinstance(cents, bool) or not isinstance(cents, int):
         raise TypeError("cents must be an int")
     return (Decimal(cents) / 100).quantize(_CENT)
+
+
+def eur(cents: int) -> str:
+    """Integer cents as the app writes an amount: 123456 gives "€1.234,56"."""
+    whole, rest = divmod(abs(cents), 100)
+    return f"{'-' if cents < 0 else ''}€{whole:,}".replace(",", ".") + f",{rest:02d}"

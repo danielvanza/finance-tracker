@@ -36,6 +36,7 @@ VALIDATORS = {
     "sort_model": lambda v: v in CLAUDE_MODELS,
 }
 MESSAGES = {
+    "financial_month_start_day": "Pick a day from 1 to 28.",
     "nudges": "Messages the bot sends unasked are either on or off",
     "quiet_hours": "Quiet hours are two different whole hours from 0 to 23, such as 21-9 (from 21:00 until 9:00)",
     "sort_model": f"The model that sorts imports is one of {', '.join(CLAUDE_MODELS)}",
@@ -68,12 +69,12 @@ def set_month_start(year: int, month: int, body: MonthStartIn, db: Session = Dep
     start day would put it in (the one before the label, or the label itself when the start day is 1).
     """
     if not 1 <= month <= 12 or not 2000 <= year <= 2100:
-        raise HTTPException(status_code=422, detail="That is not a month")
+        raise HTTPException(status_code=422, detail="That is not a month.")
     anchor = anchor_month(year, month, int(spend_service.get_start_day(db)))
     if (body.start_date.year, body.start_date.month) != anchor:
         raise HTTPException(
             status_code=422,
-            detail=f"This month can only begin in {date(*anchor, 1):%B %Y}, between the 1st and the {_last_day(*anchor)}th",
+            detail=f"{date(year, month, 1):%B %Y} can only begin in {date(*anchor, 1):%B %Y}. Pick a date in that month.",
         )
     row = db.get(MonthStart, (year, month))
     if row is None:
@@ -92,10 +93,6 @@ def clear_month_start(year: int, month: int, db: Session = Depends(get_db)):
         db.delete(row)
         db.commit()
     return _month_starts(db)
-
-
-def _last_day(year: int, month: int) -> int:
-    return (date(year + (month == 12), month % 12 + 1, 1) - date(year, month, 1)).days
 
 
 @router.patch("/{key}")

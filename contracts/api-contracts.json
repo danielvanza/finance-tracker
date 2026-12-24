@@ -81,7 +81,7 @@
       "query": {
         "skip_ids": "repeated int query params (optional)"
       },
-      "response": "TransactionOut + options: [{category_id, label, refund}] (likely categories, most likely first, at most 3) | null (null = review queue empty)",
+      "response": "TransactionOut + options: [{category_id, label, refund}] (likely categories, most likely first, at most 3), note: string (what the payer typed, \"\" when none), can_remember: bool, same_shop_ids: int[] (waiting payments of that shop in that direction, itself included) | null (null = review queue empty)",
       "frontend_caller": "api.getNextReview"
     },
     {
@@ -109,8 +109,21 @@
         "splits": "[{category_id:int, amount_cents:int}] | [] to unsplit | absent to leave untouched (optional; 2+ parts, sum must equal amount_cents, parts share parent's sign)",
         "remember": "bool (optional; also make this payment's category the rule for its shop)"
       },
-      "response": "TransactionOut",
+      "response": "TransactionOut + settled_ids: int[] (other waiting payments this answer sorted), rule_made: bool, can_always_ask: bool",
       "frontend_caller": "api.patchTransaction"
+    },
+    {
+      "id": "transactions-restore",
+      "method": "PUT",
+      "path": "/transactions/restore",
+      "request": {
+        "rows": "[{id, category_id: int|null, confirmed, categorised_by: rule|ai|manual|null, is_refund, splits: [{category_id, amount_cents, is_refund}]}]: the payments as they were; all are put back or none"
+      },
+      "response": {
+        "restored": "int"
+      },
+      "error_contract": "422 when a payment or a category is gone",
+      "frontend_caller": "api.restoreTransactions"
     },
     {
       "id": "transaction-counts-in",
@@ -163,9 +176,9 @@
       },
       "response": "CategoryOut",
       "v2_change_category_type_guard": {
-        "behaviour": "Changing type is REJECTED with 422 when dependents exist: transactions/splits referencing it whose sign no longer fits, or rules on it — unless request includes force:true",
+        "behaviour": "Changing type is REJECTED with 409 when dependents exist: transactions/splits referencing it whose sign no longer fits, or rules on it — unless request includes force:true",
         "force_field": "force: bool = false added to request body",
-        "response_on_block": "422 {detail} listing dependent counts (same census shape delete uses)"
+        "response_on_block": "409 {detail} listing dependent counts (same census shape delete uses)"
       },
       "frontend_caller": "api.patchCategory"
     },
@@ -186,7 +199,7 @@
       "response": {
         "deleted": "int"
       },
-      "error_contract": "422 with per-kind usage counts when in use by transaction/split/rule",
+      "error_contract": "409 with the number of payments and rules when in use",
       "frontend_caller": "api.deleteCategory"
     },
     {
@@ -247,6 +260,7 @@
         "category_id": "int existing"
       },
       "response": "RuleOut",
+      "error_contract": "422 when the text only names a payment service, is at a shop that is always asked about, or already has a rule for money going the same way",
       "frontend_caller": "api.createRule"
     },
     {
@@ -255,7 +269,8 @@
       "path": "/rules/{rule_id}",
       "request": "subset of {pattern, category_id}",
       "response": "RuleOut",
-      "frontend_caller": null
+      "error_contract": "422 as for rule-create",
+      "frontend_caller": "api.patchRule"
     },
     {
       "id": "rule-delete",
@@ -347,10 +362,12 @@
         "day_number, days_left": "int, null unless month is current",
         "plan_cents, actual_cents": "{needs, wants, savings} integer cents",
         "spendable_plan_cents, spendable_actual_cents": "needs + wants, integer cents",
-        "pace_delta_cents": "int|null; spent minus plan-by-now through data_through, positive = over",
+        "pace_delta_cents": "int|null; spent minus plan_daily at data_through, positive = over",
+        "plan_daily": "int[] one per day of the month: the needs + wants plan up to and including it, fixed bills on their day, the rest spread evenly; the last is spendable_plan_cents",
+        "plan_by_now_by_category": "{category_id: int} each needs/wants/savings category's part of that at data_through; {} without bank data",
         "daily": "[{date, cumulative_cents}] needs + wants, each day from start_date through data_through",
         "last_import_by_bank": "[{source, last_date|null}] for ing",
-        "behind_months": "[YYYY-MM] from the last bank file's month through current_month",
+        "behind_months": "[YYYY-MM] from the month of the day after the last bank payment through current_month",
         "to_review": "int unconfirmed transactions, all months"
       },
       "error_contract": "422 malformed month ({detail: string})",
@@ -621,7 +638,7 @@
       "path": "/set-asides/{bill_id}",
       "request": "any of name, amount_cents, due_month, every_months",
       "response": "{month, items: [SetAside], set_aside_cents}",
-      "frontend_caller": null
+      "frontend_caller": "api.patchSetAside"
     },
     {
       "id": "set-aside-delete",
@@ -687,7 +704,8 @@
       "is_refund": "bool",
       "splits": "[{id, category_id, category_name, amount_cents, is_refund(bool, v2)}] empty when unsplit",
       "bank_month": "YYYY-MM (the financial month of date)",
-      "counts_in": "YYYY-MM|null (the month it counts in when a person moved it; null: bank_month)"
+      "counts_in": "YYYY-MM|null (the month it counts in when a person moved it; null: bank_month)",
+      "hides_shop": "bool (a payment service that does not say which shop was paid)"
     },
     "CategoryOut": {
       "id": "int",

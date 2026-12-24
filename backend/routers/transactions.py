@@ -3,15 +3,17 @@ from decimal import Decimal
 from uuid import uuid4
 
 from fastapi import APIRouter, Depends, HTTPException, Query
+from pydantic import BaseModel
 from sqlalchemy import or_
 from sqlalchemy.orm import Session, object_session, selectinload
 
 import guesses
+import money
 import spend_service
 from db import get_db
 from financial_month import MonthStarts, get_financial_month_range, label_month_for_date, parse_month
 from importers.base import make_hash
-from models import Category, Transaction, TransactionSource, TransactionSplit
+from models import CategorisedBy, Category, Transaction, TransactionSource, TransactionSplit
 from schemas import CountsIn, SplitIn, SplitOut, TransactionCreate, TransactionOut, TransactionPatch
 
 router = APIRouter(prefix="/transactions", tags=["transactions"])
@@ -28,6 +30,21 @@ class SplitPartIn(SplitIn):
 class TransactionPatchV2(TransactionPatch):
     splits: list[SplitPartIn] | None = None
     remember: bool = False
+
+
+class RestoreRow(BaseModel):
+    """A payment as it was: its category or parts, whether it counted, and how it was sorted."""
+
+    id: int
+    category_id: int | None
+    confirmed: bool
+    categorised_by: CategorisedBy | None
+    is_refund: bool
+    splits: list[SplitPartIn]
+
+
+class RestoreIn(BaseModel):
+    rows: list[RestoreRow]
 
 
 def _label(d: date, start_day: MonthStarts) -> str:
@@ -65,26 +82,52 @@ def _to_out(tx: Transaction, start_day: MonthStarts | None = None) -> dict:
         ],
         bank_month=bank_month,
         counts_in=_label(tx.counts_on, start_day) if tx.counts_on else None,
+        hides_shop=guesses.hides_shop(guesses.shop_pattern(tx.description)),
     ).model_dump(by_alias=True)
+
+
+def _payment(tx_id: int, db: Session, status: int = 404) -> Transaction:
+    tx = db.get(Transaction, tx_id)
+    if tx is None:
+        raise HTTPException(status_code=status, detail="This payment is no longer there.")
+    return tx
 
 
 def _require_category(category_id: int, db: Session) -> Category:
     cat = db.get(Category, category_id)
     if not cat:
-        raise HTTPException(status_code=422, detail=f"Category {category_id} does not exist")
+        raise HTTPException(status_code=422, detail="That category no longer exists. Pick another one.")
     return cat
+
+
+def _require_spending(cat: Category):
+    if cat.type not in EXPENSE_TYPES:
+        raise HTTPException(
+            status_code=422,
+            detail=f"A refund goes to a needs, wants or savings category; {cat.name} is an {cat.type} category.",
+        )
 
 
 def _validate_refund(amount: Decimal, categories: list[Category]):
     if amount <= 0:
-        raise HTTPException(status_code=422, detail="Only an incoming (positive) amount can be marked as a refund")
+        raise HTTPException(status_code=422, detail="Only money that came in can be a refund.")
     for cat in categories:
-        if cat.type not in EXPENSE_TYPES:
-            raise HTTPException(
-                status_code=422,
-                detail=f"A refund must reduce an expense category (needs/wants/savings), "
-                f"but '{cat.name}' is {cat.type}",
-            )
+        _require_spending(cat)
+
+
+def _check_refund(tx: Transaction, db: Session):
+    if tx.is_refund:
+        cat_ids = [s.category_id for s in tx.splits] if tx.splits else [tx.category_id]
+        categories = [db.get(Category, cid) for cid in cat_ids if cid is not None]
+        _validate_refund(tx.amount, [c for c in categories if c])
+
+
+def _counts_nowhere(tx: Transaction) -> bool:
+    return tx.category_id is None and not tx.splits and tx.set_aside_id is None
+
+
+def _no_category() -> HTTPException:
+    return HTTPException(status_code=422, detail="Pick a category first.")
 
 
 def _apply_splits(tx: Transaction, splits: list[SplitPartIn], db: Session):
@@ -92,29 +135,21 @@ def _apply_splits(tx: Transaction, splits: list[SplitPartIn], db: Session):
         tx.splits = []
         return
     if len(splits) == 1:
-        raise HTTPException(status_code=422, detail="A split needs at least two parts; set category_id instead")
-    total = sum(s.amount for s in splits)
-    if total != tx.amount:
-        raise HTTPException(
-            status_code=422,
-            detail=f"Split parts must sum to the transaction amount ({tx.amount}), got {total}",
-        )
+        raise HTTPException(status_code=422, detail="A split needs at least two parts.")
     for s in splits:
         if s.amount == 0:
-            raise HTTPException(status_code=422, detail="Split parts must have a non-zero amount")
+            raise HTTPException(status_code=422, detail="Give every part an amount.")
         if (tx.amount > 0) != (s.amount > 0):
-            raise HTTPException(status_code=422, detail="Split parts must share the transaction's sign")
-        _require_category(s.category_id, db)
+            raise HTTPException(
+                status_code=422, detail="The parts must all be money out, or all be money in, like the payment."
+            )
+        category = _require_category(s.category_id, db)
         if s.is_refund:
-            part_cat = _require_category(s.category_id, db)
-            if part_cat.type not in EXPENSE_TYPES:
-                raise HTTPException(
-                    status_code=422,
-                    detail=(
-                        f"A refund part must reduce an expense category (needs/wants/savings), "
-                        f"but '{part_cat.name}' is {part_cat.type}"
-                    ),
-                )
+            _require_spending(category)
+    total = sum(s.amount for s in splits)
+    if total != tx.amount:
+        whole, together = (money.eur(abs(money.to_cents(amount))) for amount in (tx.amount, total))
+        raise HTTPException(status_code=422, detail=f"The parts must add up to {whole}; together they are {together}.")
     tx.splits = [TransactionSplit(category_id=s.category_id, amount=s.amount, is_refund=s.is_refund) for s in splits]
     tx.category_id = None
 
@@ -132,7 +167,7 @@ def list_transactions(
         try:
             year, mo = parse_month(month)
         except ValueError:
-            raise HTTPException(status_code=422, detail="month must be in YYYY-MM format") from None
+            raise HTTPException(status_code=422, detail="That is not a month.") from None
         start_date, end_date = spend_service.financial_month_bounds(db, year, mo)
         q = q.filter(Transaction.counted_on >= start_date, Transaction.counted_on <= end_date)
     if category_id is not None:
@@ -153,6 +188,12 @@ def list_transactions(
 
 @router.get("/review")
 def next_review(skip_ids: list[int] = Query(default=[]), db: Session = Depends(get_db)):
+    """Give the oldest waiting payment that is not in skip_ids, or null.
+
+    With it come its likely categories (`options`), what the payer typed (`note`), whether a rule could be made
+    for its shop (`can_remember`) and every waiting payment of that shop in that direction, itself included
+    (`same_shop_ids`; a payment service that hides the shop gives only itself).
+    """
     q = db.query(Transaction).filter(Transaction.confirmed.is_(False))
     if skip_ids:
         q = q.filter(~Transaction.id.in_(skip_ids))
@@ -161,7 +202,13 @@ def next_review(skip_ids: list[int] = Query(default=[]), db: Session = Depends(g
         return None
     pattern = guesses.shop_pattern(tx.description)
     group = guesses.Group(pattern, tx.amount > 0, rows=[tx], only=tx.id)
-    return {**_to_out(tx), "options": guesses.options_for(db, group)}
+    return {
+        **_to_out(tx),
+        "options": guesses.options_for(db, group),
+        "note": guesses.typed_note(tx),
+        "can_remember": guesses.can_remember(db, tx),
+        "same_shop_ids": [tx.id, *(other.id for other in guesses.same_shop(db, tx))],
+    }
 
 
 @router.post("", status_code=201)
@@ -170,7 +217,7 @@ def create_transaction(body: TransactionCreate, db: Session = Depends(get_db)):
     just picked the category themselves.
     """
     if body.amount == 0:
-        raise HTTPException(status_code=422, detail="Amount must be non-zero")
+        raise HTTPException(status_code=422, detail="Enter an amount above zero.")
     cat = _require_category(body.category_id, db)
     if body.is_refund:
         _validate_refund(body.amount, [cat])
@@ -193,9 +240,13 @@ def create_transaction(body: TransactionCreate, db: Session = Depends(get_db)):
 
 @router.patch("/{tx_id}")
 def patch_transaction(tx_id: int, body: TransactionPatchV2, db: Session = Depends(get_db)):
-    tx = db.get(Transaction, tx_id)
-    if not tx:
-        raise HTTPException(404)
+    """Change a payment's category, parts, refund mark or whether it counts.
+
+    An answer to a waiting payment also sorts its shop's other waiting ones, and makes a rule when `remember` is set.
+    Answers the payment, the other payments it sorted (`settled_ids`), whether the shop was remembered
+    (`rule_made`) and whether its shop can be offered as always ask (`can_always_ask`).
+    """
+    tx = _payment(tx_id, db)
     was_waiting = not tx.confirmed
     was_guess = tx.categorised_by == "ai"
     if body.category_id is not None:
@@ -206,33 +257,52 @@ def patch_transaction(tx_id: int, body: TransactionPatchV2, db: Session = Depend
     if body.is_refund is not None:
         tx.is_refund = body.is_refund
     if body.confirmed is not None:
-        if (
-            body.confirmed
-            and tx.category_id is None
-            and not tx.splits
-            and body.splits is None
-            and tx.set_aside_id is None
-        ):
-            raise HTTPException(status_code=422, detail="Pick a category before confirming, or it would count nowhere")
+        if body.confirmed and body.splits is None and _counts_nowhere(tx):
+            raise _no_category()
         tx.confirmed = body.confirmed
         if body.confirmed and was_waiting and tx.categorised_by in ("ai", None):
             tx.categorised_by = "manual"
     if body.splits is not None:
         _apply_splits(tx, body.splits, db)
-    if tx.is_refund:
-        cat_ids = [s.category_id for s in tx.splits] if tx.splits else [tx.category_id]
-        categories = [db.get(Category, cid) for cid in cat_ids if cid is not None]
-        _validate_refund(tx.amount, [c for c in categories if c])
+    _check_refund(tx, db)
+    settled, rule = [], None
     answered = tx.confirmed and (was_waiting or (was_guess and body.category_id is not None))
     if answered and tx.category_id is not None and not tx.splits and not tx.is_refund:
         db.flush()
         db.refresh(tx)
-        guesses.settle_like(db, tx)
+        settled = guesses.settle_like(db, tx)
         if body.remember:
-            guesses.remember(db, tx)
+            rule = guesses.remember(db, tx)
     db.commit()
     db.refresh(tx)
-    return _to_out(tx)
+    return {
+        **_to_out(tx),
+        "settled_ids": [other.id for other in settled],
+        "rule_made": rule is not None,
+        "can_always_ask": guesses.can_always_ask(db, tx),
+    }
+
+
+@router.put("/restore")
+def restore_transactions(body: RestoreIn, db: Session = Depends(get_db)):
+    """Put payments back as they were, all of them or none: the undo of an answer, a bulk change or a new rule.
+
+    No other payment is sorted and no rule is made. A 422 when a payment or a category is gone.
+    """
+    for row in body.rows:
+        tx = _payment(row.id, db, status=422)
+        if row.category_id is not None:
+            _require_category(row.category_id, db)
+        tx.category_id = row.category_id
+        _apply_splits(tx, row.splits, db)
+        tx.confirmed = row.confirmed
+        tx.categorised_by = row.categorised_by
+        tx.is_refund = row.is_refund
+        if tx.confirmed and _counts_nowhere(tx):
+            raise _no_category()
+        _check_refund(tx, db)
+    db.commit()
+    return {"restored": len(body.rows)}
 
 
 def move_to_month(db: Session, tx: Transaction, month: str | None) -> None:
@@ -257,13 +327,11 @@ def move_to_month(db: Session, tx: Transaction, month: str | None) -> None:
 @router.put("/{tx_id}/counts-in")
 def put_counts_in(tx_id: int, body: CountsIn, db: Session = Depends(get_db)):
     """Move a payment to another financial month for every total; its bank date stays."""
-    tx = db.get(Transaction, tx_id)
-    if not tx:
-        raise HTTPException(404)
+    tx = _payment(tx_id, db)
     try:
         move_to_month(db, tx, body.month)
-    except ValueError as e:
-        raise HTTPException(status_code=422, detail=str(e)) from None
+    except ValueError:
+        raise HTTPException(status_code=422, detail="That is not a month.") from None
     db.commit()
     db.refresh(tx)
     return _to_out(tx)
@@ -271,13 +339,9 @@ def put_counts_in(tx_id: int, body: CountsIn, db: Session = Depends(get_db)):
 
 @router.delete("/{tx_id}")
 def delete_transaction(tx_id: int, db: Session = Depends(get_db)):
-    tx = db.get(Transaction, tx_id)
-    if not tx:
-        raise HTTPException(404)
+    tx = _payment(tx_id, db)
     if tx.source != TransactionSource.manual:
-        raise HTTPException(
-            status_code=422, detail="Only manual transactions can be deleted; imported rows are immutable"
-        )
+        raise HTTPException(status_code=422, detail="Only payments you added by hand can be deleted here.")
     db.delete(tx)
     db.commit()
     return {"deleted": tx_id}

@@ -53,7 +53,7 @@ def get_budget(month: str = Query(...), db: Session = Depends(get_db)):
     try:
         year, mo = parse_month(month)
     except ValueError:
-        raise HTTPException(status_code=422, detail="month must be in YYYY-MM format") from None
+        raise HTTPException(status_code=422, detail="That is not a month.") from None
 
     month_date = date(year, mo, 1)
     auto_populate(month_date, db)
@@ -94,9 +94,9 @@ def patch_budget(budget_id: int, body: BudgetPatch, db: Session = Depends(get_db
     """
     row = db.get(Budget, budget_id)
     if not row or row.month is None:
-        raise HTTPException(404)
+        raise HTTPException(status_code=404, detail="This category is no longer in the plan.")
     if body.planned_amount < 0:
-        raise HTTPException(status_code=422, detail="A planned amount cannot be negative")
+        raise HTTPException(status_code=422, detail="A planned amount cannot be negative.")
     was = row.planned_amount
     row.planned_amount = body.planned_amount
     later = (

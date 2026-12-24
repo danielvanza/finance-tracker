@@ -73,7 +73,7 @@ def test_split_must_sum_to_parent(client, db):
         },
     )
     assert r.status_code == 422
-    assert "sum" in r.json()["detail"].lower()
+    assert r.json()["detail"] == "The parts must add up to €250,00; together they are €225,00."
 
 
 def test_split_rejects_single_part_mixed_sign_and_zero(client, db):

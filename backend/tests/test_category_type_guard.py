@@ -38,10 +38,8 @@ def test_type_change_blocked_by_rule(client, db):
 
     r = client.patch(f"/categories/{cat.id}", json={"type": "needs"})
 
-    assert r.status_code == 422
-    detail = r.json()["detail"]
-    assert "Cannot change type of 'Guard Target' to 'needs'" in detail
-    assert "1 rule(s)" in detail
+    assert r.status_code == 409
+    assert r.json()["detail"] == "Guard Target is used by 1 rule. Changing its type changes past months too."
     db.refresh(cat)
     assert cat.type == CategoryType.wants
 
@@ -63,8 +61,8 @@ def test_type_change_blocked_by_transaction(client, db):
 
     r = client.patch(f"/categories/{cat.id}", json={"type": "needs"})
 
-    assert r.status_code == 422
-    assert "1 transaction(s)" in r.json()["detail"]
+    assert r.status_code == 409
+    assert "used by 1 payment." in r.json()["detail"]
     db.refresh(cat)
     assert cat.type == CategoryType.wants
 
@@ -88,8 +86,8 @@ def test_type_change_blocked_by_split(client, db):
 
     r = client.patch(f"/categories/{cat.id}", json={"type": "needs"})
 
-    assert r.status_code == 422
-    assert "1 split(s)" in r.json()["detail"]
+    assert r.status_code == 409
+    assert "used by 1 payment." in r.json()["detail"]
     db.refresh(cat)
     assert cat.type == CategoryType.wants
 
@@ -156,6 +154,5 @@ def test_invalid_type_on_used_category_is_parse_error_not_census(client, db):
     assert r.status_code == 422
     detail = r.json()["detail"]
     assert detail == "Invalid type: bogus"
-    assert "Cannot change type of" not in detail
     db.refresh(cat)
     assert cat.type == CategoryType.wants

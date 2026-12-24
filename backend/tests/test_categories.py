@@ -111,7 +111,7 @@ def test_delete_blocked_by_transaction(client, db):
     )
     db.commit()
     r = client.delete(f"/categories/{cat.id}")
-    assert r.status_code == 422
+    assert r.status_code == 409
     assert db.get(Category, cat.id) is not None
 
 
@@ -132,7 +132,7 @@ def test_delete_blocked_by_split(client, db):
     db.add(TransactionSplit(transaction_id=txn.id, category_id=cat.id, amount=5))
     db.commit()
     r = client.delete(f"/categories/{cat.id}")
-    assert r.status_code == 422
+    assert r.status_code == 409
     assert db.get(Category, cat.id) is not None
 
 
@@ -141,7 +141,7 @@ def test_delete_blocked_by_rule(client, db):
     db.add(Rule(pattern="petshop", category_id=cat.id))
     db.commit()
     r = client.delete(f"/categories/{cat.id}")
-    assert r.status_code == 422
+    assert r.status_code == 409
     assert db.get(Category, cat.id) is not None
 
 
@@ -173,3 +173,37 @@ def test_reorder_unknown_id_422(client, db):
     a = _cat(db, "Fun Account")
     r = client.patch("/categories/reorder", json={"category_ids": [a.id, 999999]})
     assert r.status_code == 422
+
+
+def test_a_category_in_use_says_by_what(client, db):
+    cat = _cat(db, "Fun Account")
+    db.add(Rule(pattern="petshop", category_id=cat.id))
+    for i in range(2):
+        db.add(
+            Transaction(
+                date=date(2026, 1, 1 + i),
+                amount=-10,
+                description="x",
+                source="manual",
+                category_id=cat.id,
+                confirmed=True,
+                import_hash=f"used-{i}",
+            )
+        )
+    db.commit()
+    assert client.delete(f"/categories/{cat.id}").json()["detail"] == (
+        "Fun Account is still used by 2 payments and 1 rule. Move those to another category first."
+    )
+
+
+def test_a_category_name_is_at_most_forty_characters(client, db):
+    long = "x" * 41
+    refused = client.post("/categories", json={"name": long, "type": "wants"})
+    assert (refused.status_code, refused.json()["detail"]) == (422, "Keep the name to 40 characters.")
+    assert client.post("/categories", json={"name": long[:40], "type": "wants"}).status_code == 201
+
+    old = _cat(db, "Clothing")
+    assert client.patch(f"/categories/{old.id}", json={"name": long}).status_code == 422
+    old.name = long
+    db.commit()
+    assert client.patch(f"/categories/{old.id}", json={"name": long, "type": "needs"}).status_code == 200

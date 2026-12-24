@@ -1,6 +1,7 @@
+import { useId } from 'react'
 import { Check, Plus, X } from 'lucide-react'
 import type { Category } from '../types'
-import { parseToCents, centsToInputString, formatCents } from '../money'
+import { AMOUNT_HELP, centsToInputString, formatCents, parseToCents } from '../money'
 import CategorySelect from './CategorySelect'
 import { splitRowsTotalCents, type SplitRow } from './splitRows'
 
@@ -14,9 +15,12 @@ interface Props {
   seededRefunds?: boolean[]
 }
 
+const unreadable = (row: SplitRow) => row.amount.trim() !== '' && parseToCents(row.amount) === null
+
 export default function SplitEditor({ totalAmount, categories, rows, onChange, seededRefunds }: Props) {
   const remaining = Math.abs(totalAmount) - splitRowsTotalCents(rows)
   const balanced = remaining === 0
+  const id = useId()
 
   const update = (idx: number, patch: Partial<SplitRow>) =>
     onChange(rows.map((r, i) => (i === idx ? { ...r, ...patch } : r)))
@@ -32,23 +36,27 @@ export default function SplitEditor({ totalAmount, categories, rows, onChange, s
     <div>
       {rows.map((row, idx) => (
         <div key={idx} className="split-row">
+          <span id={`${id}${idx}`} className="sr-only">
+            Split part {idx + 1} category
+          </span>
           <CategorySelect
+            labelledBy={`${id}${idx}`}
             categories={categories}
             value={row.category_id}
-            onChange={(id) => update(idx, { category_id: id })}
+            onChange={(category_id) => update(idx, { category_id })}
             compact
           />
           <div className="split-amount">
             <span aria-hidden="true">€</span>
             <input
-              type="number"
-              min="0.01"
-              step="0.01"
+              inputMode="decimal"
               className="field field-num"
               value={row.amount}
               onChange={(e) => update(idx, { amount: e.target.value })}
-              placeholder="0.00"
+              placeholder="0,00"
               aria-label={`Split part ${idx + 1} amount`}
+              aria-invalid={unreadable(row) || undefined}
+              aria-describedby={unreadable(row) ? `${id}help` : undefined}
             />
           </div>
           <button
@@ -67,6 +75,11 @@ export default function SplitEditor({ totalAmount, categories, rows, onChange, s
           )}
         </div>
       ))}
+      {rows.some((row) => unreadable(row)) && (
+        <p id={`${id}help`} className="split-help">
+          {AMOUNT_HELP}
+        </p>
+      )}
 
       <div className="split-foot">
         <button

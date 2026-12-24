@@ -158,7 +158,9 @@ def test_month_starts_api(client):
     r = client.put("/settings/month-starts/2026/4", json={"start_date": "2026-03-22"})
     assert r.status_code == 200
     assert r.json() == [{"year": 2026, "month": 4, "start_date": "2026-03-22"}]
-    assert client.put("/settings/month-starts/2026/4", json={"start_date": "2026-04-02"}).status_code == 422
+    refused = client.put("/settings/month-starts/2026/4", json={"start_date": "2026-04-02"})
+    assert refused.status_code == 422
+    assert refused.json()["detail"] == "April 2026 can only begin in March 2026. Pick a date in that month."
     assert client.get("/settings/month-starts").json()[0]["start_date"] == "2026-03-22"
     assert client.delete("/settings/month-starts/2026/4").json() == []
 

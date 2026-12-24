@@ -51,6 +51,14 @@ function cutTrailing(text: string): string {
 
 const titleCase = (s: string) => s.replaceAll(/(^|\s)\S/g, (c) => c.toUpperCase())
 
+/** Whether the bank's text says more than the shop's name: not when it only adds a country or a city. */
+export function saysMore(description: string): boolean {
+  const { key, name } = merchantFor(description)
+  const raw = description.trim().toLowerCase()
+  return name.toLowerCase() !== key || !raw.startsWith(key) || /[\d*]/u.test(raw.slice(key.length))
+}
+
+/** The shop behind a bank description, and the text a rule for it would match. */
 export function merchantFor(description: string): Merchant {
   const raw = description.trim()
   const star = raw.indexOf('*')

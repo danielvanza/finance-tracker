@@ -84,12 +84,12 @@ test('R-007: the note is on the Plan page', async () => {
   await plan.close()
 })
 
-test('R-007: Undo offers a card that puts it back; Apply removes the note', async () => {
+test('R-007: Undo offers a card, and Put it back removes the note', async () => {
   await applied().getByRole('button', { name: 'Undo' }).click()
   const undo = lastPending(page())
   await expect(undo).toContainText('Note for Medical & Healthcare, November 2026')
   expect(stored()).toHaveLength(1)
-  await undo.getByRole('button', { name: 'Apply' }).click()
+  await undo.getByRole('button', { name: 'Put it back' }).click()
   await expect.poll(() => stored(), { timeout: 15_000 }).toEqual([])
 })
 

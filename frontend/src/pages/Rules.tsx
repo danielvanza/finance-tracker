@@ -1,97 +1,98 @@
 import { useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Trash2 } from 'lucide-react'
-import { api, ApiError, BASE } from '../api'
+import { api } from '../api'
 import ErrorBanner from '../components/ErrorBanner'
 import { describeApiError } from '../components/apiError'
 import CategorySelect from '../components/CategorySelect'
-import RuleSuggestions from './RuleSuggestions'
+import { useNotice } from '../components/notice/useNotice'
+import RuleSuggestions, { type NewRule } from './RuleSuggestions'
+import { useRun } from './setup/useRun'
 
+const without = <T,>(record: Record<number, T>, id: number): Record<number, T> =>
+  Object.fromEntries(Object.entries(record).filter(([key]) => Number(key) !== id))
+
+/** Plan > Rules: texts that sort a payment by themselves, newest first, and the shops that are always asked about. */
 export default function Rules() {
   const qc = useQueryClient()
   const [newPattern, setNewPattern] = useState('')
   const [newCategory, setNewCategory] = useState<number | null>(null)
   const [editing, setEditing] = useState<Record<number, { pattern: string; category_id: number }>>({})
-  const [error, setError] = useState('')
+  const [failedId, setFailedId] = useState<number | null>(null)
+  const adding = useRun()
+  const saving = useRun()
+  const notify = useNotice()
   const [showAll, setShowAll] = useState(false)
 
   const rulesQuery = useQuery({ queryKey: ['rules'], queryFn: api.getRules })
-  const rules = rulesQuery.data ?? []
+  const rules = (rulesQuery.data ?? []).toReversed()
   const { data: categories = [] } = useQuery({ queryKey: ['categories'], queryFn: api.getCategories })
   const { data: askShops = [] } = useQuery({ queryKey: ['ask-shops'], queryFn: api.getAskShops })
+
+  const again = () => void qc.invalidateQueries({ queryKey: ['rules'] })
+  const nameOf = (id: number) => categories.find((c) => c.id === id)?.name ?? 'its category'
+  const added = (rule: NewRule) => {
+    notify({ text: `Added: ${rule.pattern} goes to ${nameOf(rule.category_id)}.` })
+    again()
+  }
 
   const sortAgain = async (pattern: string) => {
     try {
       await api.deleteAskShop(pattern)
     } catch (e) {
-      setError(describeApiError(e))
+      notify({ text: describeApiError(e), tone: 'error' })
       return
     }
-    qc.invalidateQueries({ queryKey: ['ask-shops'] })
+    notify({ text: `Claude sorts ${pattern} again.` })
+    void qc.invalidateQueries({ queryKey: ['ask-shops'] })
   }
 
+  const canCreate = Boolean(newPattern.trim() && newCategory) && !adding.busy
   const handleCreate = async () => {
-    if (!newPattern || !newCategory) return
-    try {
-      await api.createRule({ pattern: newPattern, category_id: newCategory })
-    } catch (e) {
-      setError(describeApiError(e))
-      return
-    }
-    qc.invalidateQueries({ queryKey: ['rules'] })
+    if (!canCreate || !newCategory) return
+    const rule = { pattern: newPattern.trim(), category_id: newCategory }
+    if (!(await adding.run(() => api.createRule(rule)))) return
+    added(rule)
     setNewPattern('')
+    setNewCategory(null)
   }
 
-  const handleDelete = async (id: number) => {
+  const handleDelete = async (rule: NewRule & { id: number }) => {
     try {
-      await api.deleteRule(id)
+      await api.deleteRule(rule.id)
     } catch (e) {
-      setError(describeApiError(e))
+      notify({ text: `${rule.pattern} was not deleted. ${describeApiError(e)}`, tone: 'error' })
       return
     }
-    qc.invalidateQueries({ queryKey: ['rules'] })
+    notify({
+      text: `Deleted: the rule ${rule.pattern}.`,
+      undo: async () => {
+        await api.createRule({ pattern: rule.pattern, category_id: rule.category_id })
+        again()
+      },
+    })
+    again()
   }
 
+  const stopEditing = (id: number) => setEditing((prev) => without(prev, id))
   const handleSaveEdit = async (id: number) => {
-    const e = editing[id]
-    if (!e) return
-    try {
-      const res = await fetch(`${BASE}/rules/${id}`, {
-        method: 'PATCH',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ pattern: e.pattern, category_id: e.category_id }),
-      })
-      if (!res.ok) {
-        let detail: string | null = null
-        try {
-          detail = (await res.json()).detail ?? null
-        } catch {}
-        throw new ApiError(res.status, detail ?? (res.statusText || `Request failed (${res.status})`), detail)
-      }
-    } catch (err) {
-      setError(describeApiError(err instanceof ApiError ? err : new ApiError(0, 'Network error', null)))
+    if (!(await saving.run(() => api.patchRule(id, editing[id])))) {
+      setFailedId(id)
       return
     }
-    qc.invalidateQueries({ queryKey: ['rules'] })
-    setEditing((prev) => {
-      const n = { ...prev }
-      delete n[id]
-      return n
-    })
+    await qc.invalidateQueries({ queryKey: ['rules'] })
+    stopEditing(id)
   }
 
   const FOLD = 6
   const folded = !showAll && rules.length > FOLD + 1
   const shown = folded ? rules.filter((r, i) => i < FOLD || editing[r.id]) : rules
-  const canCreate = Boolean(newPattern && newCategory)
 
   return (
     <section className="section">
       <h2>Rules</h2>
 
-      {error && <ErrorBanner message={error} onDismiss={() => setError('')} />}
-
-      {rulesQuery.isSuccess && <RuleSuggestions rules={rules} categories={categories} />}
+      {rulesQuery.data && <RuleSuggestions rules={rules} askShops={askShops} categories={categories} onAdded={added} />}
 
       <div className="panel setup-rule-form">
         <div className="form-row">
@@ -102,29 +103,45 @@ export default function Rules() {
             id="rule-pattern"
             className="field setup-mono"
             value={newPattern}
-            onChange={(e) => setNewPattern(e.target.value)}
-            onKeyDown={(e) => e.key === 'Enter' && handleCreate()}
+            onChange={(e) => {
+              setNewPattern(e.target.value)
+              adding.setError('')
+            }}
+            onKeyDown={(e) => e.key === 'Enter' && void handleCreate()}
             placeholder="e.g. albert heijn"
           />
         </div>
         <div className="form-row">
-          <span className="lab">Category</span>
+          <span className="lab" id="rule-category-label">
+            Category
+          </span>
           <CategorySelect
+            labelledBy="rule-category-label"
             categories={categories}
             value={newCategory}
-            onChange={setNewCategory}
+            onChange={(id) => {
+              setNewCategory(id)
+              adding.setError('')
+            }}
             placeholder="Select category…"
           />
         </div>
-        <button type="button" className="btn" onClick={handleCreate} disabled={!canCreate}>
-          Add rule
+        <button type="button" className="btn" onClick={() => void handleCreate()} disabled={!canCreate}>
+          {adding.busy ? 'Adding…' : 'Add rule'}
         </button>
+        {adding.error && (
+          <p role="alert" className="setup-error setup-form-error">
+            {adding.error}
+          </p>
+        )}
       </div>
 
       {rulesQuery.isLoading && <span className="skeleton setup-skeleton" aria-busy="true" aria-label="Loading rules" />}
-      {rulesQuery.isError && <ErrorBanner message={describeApiError(rulesQuery.error)} />}
+      {rulesQuery.isError && (
+        <ErrorBanner message={describeApiError(rulesQuery.error)} onRetry={() => void rulesQuery.refetch()} />
+      )}
 
-      {rulesQuery.isSuccess && (
+      {rulesQuery.data && (
         <div className="panel setup-table-panel">
           <table className="table card-table rules-table">
             <thead>
@@ -141,17 +158,24 @@ export default function Rules() {
                   <tr key={rule.id} className={e ? 'is-editing' : undefined}>
                     <td>
                       {e ? (
-                        <input
-                          className="field setup-mono"
-                          aria-label={`Pattern for ${rule.pattern}`}
-                          value={e.pattern}
-                          onChange={(ev) =>
-                            setEditing((prev) => ({
-                              ...prev,
-                              [rule.id]: { ...prev[rule.id], pattern: ev.target.value },
-                            }))
-                          }
-                        />
+                        <>
+                          <input
+                            className="field setup-mono"
+                            aria-label={`Text for ${rule.pattern}`}
+                            value={e.pattern}
+                            onChange={(ev) =>
+                              setEditing((prev) => ({
+                                ...prev,
+                                [rule.id]: { ...prev[rule.id], pattern: ev.target.value },
+                              }))
+                            }
+                          />
+                          {failedId === rule.id && saving.error && (
+                            <p role="alert" className="setup-error">
+                              {saving.error}
+                            </p>
+                          )}
+                        </>
                       ) : (
                         <code className="setup-code">{rule.pattern}</code>
                       )}
@@ -174,20 +198,15 @@ export default function Rules() {
                       <div className="setup-actions">
                         {e ? (
                           <>
-                            <button type="button" className="btn btn-sm" onClick={() => handleSaveEdit(rule.id)}>
-                              Save
-                            </button>
                             <button
                               type="button"
                               className="btn btn-sm"
-                              onClick={() =>
-                                setEditing((prev) => {
-                                  const n = { ...prev }
-                                  delete n[rule.id]
-                                  return n
-                                })
-                              }
+                              disabled={saving.busy}
+                              onClick={() => void handleSaveEdit(rule.id)}
                             >
+                              Save
+                            </button>
+                            <button type="button" className="btn btn-sm" onClick={() => stopEditing(rule.id)}>
                               Cancel
                             </button>
                           </>
@@ -196,6 +215,7 @@ export default function Rules() {
                             <button
                               type="button"
                               className="btn btn-sm"
+                              aria-label={`Edit ${rule.pattern}`}
                               onClick={() =>
                                 setEditing((prev) => ({
                                   ...prev,
@@ -208,7 +228,7 @@ export default function Rules() {
                             <button
                               type="button"
                               className="btn btn-sm btn-danger setup-icon"
-                              onClick={() => handleDelete(rule.id)}
+                              onClick={() => void handleDelete(rule)}
                               aria-label={`Delete ${rule.pattern}`}
                             >
                               <Trash2 size={15} aria-hidden="true" />
@@ -223,7 +243,9 @@ export default function Rules() {
               {rules.length === 0 && (
                 <tr>
                   <td colSpan={3}>
-                    <p className="empty">No rules yet. Add a pattern above to categorise transactions automatically.</p>
+                    <p className="empty">
+                      No rules yet. Add a text above, and payments with that text are sorted for you.
+                    </p>
                   </td>
                 </tr>
               )}
@@ -255,7 +277,7 @@ export default function Rules() {
               <button
                 type="button"
                 className="btn btn-sm"
-                onClick={() => sortAgain(shop.pattern)}
+                onClick={() => void sortAgain(shop.pattern)}
                 aria-label={`Let Claude sort ${shop.pattern} again`}
               >
                 Let Claude sort it again

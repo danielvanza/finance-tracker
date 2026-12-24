@@ -45,7 +45,7 @@ const pace = () => app.json<any>('/dashboard/pace')
 const rows = async (prefix: string) => (await app.transactions()).filter((t) => t.description.startsWith(prefix))
 const isCard = (m: any) => (m.reply_markup?.inline_keyboard ?? []).flat().some((b: any) => b.text === 'Apply')
 const isQuestion = (m: any) =>
-  (m.reply_markup?.inline_keyboard ?? []).flat().some((b: any) => b.text === 'Something else')
+  (m.reply_markup?.inline_keyboard ?? []).flat().some((b: any) => ['Something else', 'Say what it is'].includes(b.text))
 const labels = (m: any) => (m.reply_markup?.inline_keyboard ?? []).flat().map((b: any) => b.text)
 const wholeEuro = (cents: number) =>
   `€${Math.floor((Math.abs(cents) + 50) / 100)
@@ -328,7 +328,7 @@ test.describe.serial('just works for two, in controlled conditions', () => {
       expect(card.text).not.toContain(fieldByField)
     await cardShown()
     stub.tap(PARTNER, card, stub.button(card, 'Apply'))
-    await expect.poll(() => card.text, { timeout: 15_000 }).toMatch(/^Applied\. Add: Sample Plain Card/)
+    await expect.poll(() => card.text, { timeout: 15_000 }).toMatch(/^Applied\. Added: Sample Plain Card/)
     expect(card.text.split('\n')).toHaveLength(2)
     expect(await rows('Sample Plain Card')).toHaveLength(1)
 
@@ -456,7 +456,7 @@ test.describe.serial('just works for two, in controlled conditions', () => {
     expect(again.text.split('\n')[0]).toBe('Applied. 120 payments are now sorted, in 3 categories, €1.666,60 in all.')
     expect(again.html).toMatch(/^<b>Applied\.<\/b> 120 payments/)
     expect(again.text).not.toContain('Confirm as')
-    expect(again.text).toMatch(/\n(\d+ payments? still waits?|Nothing is waiting any more)\.$/)
+    expect(again.text).toMatch(/\n(\d+ payments? still to sort|Nothing left to sort)\.$/)
     for (const prefix of ['Sample Grocer', 'Sample Bistro', 'Sample Odds'])
       expect((await rows(prefix)).every((t) => t.confirmed)).toBe(true)
     const sampleRules = async () =>
@@ -747,8 +747,8 @@ test.describe.serial('just works for two, in controlled conditions', () => {
     await expect(page.getByRole('heading', { name: '1 new to add' })).toBeVisible()
     await expect(page.locator('.import-table')).toContainText('Sample Rent Housing')
     await expect(page.locator('.import-table')).toContainText('-€9,99')
-    await page.getByRole('button', { name: 'Import 1 new transaction' }).click()
-    await expect(page.getByText('Added 1 transaction')).toBeVisible()
+    await page.getByRole('button', { name: 'Import 1 new payment' }).click()
+    await expect(page.getByText('Added 1 payment')).toBeVisible()
     const rent = (await rows('Sample Rent Housing')).find((t) => t.amount_cents === -999)
     expect(rent).toMatchObject({
       date: '2026-11-13',
@@ -787,7 +787,7 @@ test.describe.serial('just works for two, in controlled conditions', () => {
       .locator('#csv-file')
       .setInputFiles({ name: 'account-statement.csv', mimeType: 'text/csv', buffer: Buffer.from(revolut) })
     await page.getByRole('button', { name: 'Preview import' }).click()
-    await expect(page.getByRole('alert')).toContainText(
+    await expect(page.locator('.notice-error')).toContainText(
       'Only an ING export (a CSV file, with English or Dutch column names) can be imported.',
     )
     expect((await app.transactions()).length).toBe(total)
@@ -837,7 +837,7 @@ test.describe.serial('just works for two, in controlled conditions', () => {
     }
     await page.goto(`${app.base}/transactions`)
     const autoRow = page.locator('tr', { hasText: 'Sample Supermarket' }).first()
-    await expect(autoRow.locator('.tx-tag', { hasText: 'auto' })).toBeVisible()
+    await expect(autoRow.locator('.tx-status', { hasText: 'by Claude' })).toBeVisible()
 
     const asked = () => showingSince(count).filter((m) => isQuestion(m))
     await expect.poll(() => asked().length, { timeout: 20_000 }).toBe(3)
@@ -944,11 +944,12 @@ test.describe.serial('just works for two, in controlled conditions', () => {
     expect((await app.json<any[]>('/rules')).some((r) => r.pattern.includes('webshop'))).toBe(false)
 
     let sent = stub.sent.length
-    stub.tap(DANIEL, person, stub.button(person, 'Something else'))
+    const somethingElse = stub.button(person, 'Something else')
+    stub.tap(DANIEL, person, somethingElse)
     expect((await stub.reply_after(sent, () => true)).text).toBe(
       'Tell me in a few words what Mw P Voorbeeld is, and I will sort it.',
     )
-    stub.tap(PARTNER, person, stub.button(person, 'Something else'))
+    stub.tap(PARTNER, person, somethingElse)
     await quiet()
     expect(showingSince(sent).filter((m) => m.text.startsWith('Tell me in a few words'))).toHaveLength(1)
     const voorbeeld = (await rows('Mw P Voorbeeld'))[0]
@@ -1017,7 +1018,7 @@ test.describe.serial('just works for two, in controlled conditions', () => {
       '1 needs your answer, which I will ask about here.',
     ])
     const qqq = await stub.reply_after(unsorted.count, (m) => m.text.startsWith('Qqq Unsorted'))
-    expect(labels(qqq)).toEqual(['Something else'])
+    expect(labels(qqq)).toEqual(['Say what it is'])
     expect((await rows('Qqq Unsorted'))[0]).toMatchObject({ confirmed: false, category_id: null })
     await app.json(`/transactions/${(await rows('Qqq Unsorted'))[0].id}`, {
       method: 'PATCH',
@@ -1163,7 +1164,7 @@ test.describe.serial('just works for two, in controlled conditions', () => {
       buffer: Buffer.from(ingCsv([ingRow('2026-11-12', 'Pretpark Voorbeeld', -4500)])),
     })
     await page.getByRole('button', { name: 'Preview import' }).click()
-    await page.getByRole('button', { name: 'Import 1 new transaction' }).click()
+    await page.getByRole('button', { name: 'Import 1 new payment' }).click()
     await expect(page.getByText('needs your answer')).toBeVisible()
     const question = await stub.reply_after(count, isQuestion)
     expect(question.text).toBe('Pretpark Voorbeeld · 12 Nov · -€45,00\n\nWhere does it belong?')
@@ -1172,11 +1173,11 @@ test.describe.serial('just works for two, in controlled conditions', () => {
     const review = page.locator('.rev')
     await expect(review).toContainText('Pretpark Voorbeeld')
     await expect(review).toContainText('Claude wasn’t sure. Which is it?Recreation & EntertainmentClaude’s guess')
-    const box = review.getByRole('checkbox', { name: 'Remember this shop for next time' })
+    const box = review.getByRole('switch', { name: 'Remember Pretpark Voorbeeld for next time' })
     await expect(box).not.toBeChecked()
     await box.check()
     await shot(page, 'review-remember-desktop')
-    await review.getByRole('button', { name: 'Confirm category' }).click()
+    await review.getByRole('button', { name: 'Recreation & Entertainment' }).click()
     await expect.poll(async () => (await rows('Pretpark Voorbeeld'))[0].confirmed, { timeout: 15_000 }).toBe(true)
     await expect
       .poll(() => question.text, { timeout: 15_000 })
@@ -1366,10 +1367,10 @@ test.describe.serial('just works for two, in controlled conditions', () => {
       'ignored',
     )
     await page
-      .getByRole('button', { name: /Nothing more to pay|still to pay|Recurring payments/ })
+      .getByRole('button', { name: /Nothing more to pay|still to pay|Fixed bills/ })
       .first()
       .click()
-    const sheet = page.getByRole('dialog', { name: 'Recurring payments' })
+    const sheet = page.getByRole('dialog', { name: 'Fixed bills' })
     await sheet.getByRole('button', { name: /Sample Energy NV/ }).click()
     await sheet.getByRole('button', { name: 'Count as a fixed bill again' }).click()
     await expect.poll(async () => (await pace()).free.bills_cents, { timeout: 10_000 }).toBe(14500)
@@ -1436,9 +1437,9 @@ test.describe.serial('just works for two, in controlled conditions', () => {
     await bill.getByRole('button', { name: 'Mark as paid' }).click()
     await bill.locator('select').selectOption({ label: '13 Nov · Sample Insurer Direct · €600,00' })
     await bill.getByRole('button', { name: 'Paid from this set-aside' }).click()
-    await expect(bill).toContainText('paid 13 Nov')
+    await expect(bill).toContainText('Paid 13 Nov')
     await expect(bill).toContainText(
-      'Paid with Sample Insurer Direct, €600,00 · €500,00 of it was not set aside yet and counts as spending',
+      'Paid 13 Nov with Sample Insurer Direct, €600,00 · €500,00 of it was not set aside yet and counts as spending',
     )
     const settled = await pace()
     expect(settled.spendable_actual_cents).toBe(kept.spendable_actual_cents + 50000)
@@ -1724,7 +1725,7 @@ test.describe.serial('just works for two, in controlled conditions', () => {
     await expect(page.getByText('Choose the ING file')).toBeVisible()
     await page.goto(`${app.base}/transactions`)
     await page.getByRole('button', { name: 'Source' }).click()
-    await expect(page.getByRole('option')).toHaveText(['All sources', 'ING', 'MANUAL'])
+    await expect(page.getByRole('option')).toHaveText(['All sources', 'ING', 'Added by hand'])
     await page.keyboard.press('Escape')
     const asRevolut = new FormData()
     asRevolut.append('source', 'revolut')
@@ -1916,7 +1917,7 @@ test.describe.serial('just works for two, in controlled conditions', () => {
     expect((await fetch(`${app.base}/api/reports/backup`)).status).toBe(404)
     const [download] = await Promise.all([
       page.waitForEvent('download'),
-      data.getByRole('button', { name: /All transactions/ }).click(),
+      data.getByRole('button', { name: /All payments/ }).click(),
     ])
     expect(download.suggestedFilename()).toMatch(/transactions.*\.csv$/)
     const csv = readFileSync(await download.path(), 'utf8')

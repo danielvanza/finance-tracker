@@ -351,7 +351,7 @@ def test_the_merge_card_says_what_happens(real_engine):
     assert card["summed_up"]
     assert card["lines"] == [
         "5 payments:",
-        "• Move to Eating out: 5 payments, €50,00 (shop ×5)",
+        "• Move to Eating out: 5 payments, €50,00 (Shop ×5)",
         "• Removes Takeaway",
         "• 2 rules now point to Eating out",
         "• Its plan is added to the plan of Eating out, in 1 month",

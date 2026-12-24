@@ -2,6 +2,28 @@
   min-height: 100svh;
 }
 
+.skip-link {
+  position: fixed;
+  top: calc(0.75rem + env(safe-area-inset-top));
+  left: max(1rem, env(safe-area-inset-left));
+  z-index: 20;
+}
+
+.skip-link:not(:focus) {
+  clip-path: inset(50%);
+  pointer-events: none;
+}
+
+@media print {
+  .btn.skip-link {
+    display: none;
+  }
+}
+
+.content:focus {
+  outline: none;
+}
+
 .side {
   display: flex;
   align-items: center;
@@ -87,7 +109,7 @@
   justify-content: center;
   min-height: 2.9rem;
   border-radius: 1.1rem;
-  font: 600 0.9375rem/1 var(--sans);
+  font: 600 min(0.9375rem, max(14.1px, 3.7vw))/1 var(--sans);
   white-space: nowrap;
   color: var(--quiet);
   text-decoration: none;
@@ -143,10 +165,6 @@
 }
 
 @media (max-width: 19em) {
-  .side {
-    flex-wrap: wrap;
-  }
-
   :root:root {
     --bar-h: 5rem;
   }
@@ -157,6 +175,10 @@
 }
 
 @media (max-width: 1023.98px) {
+  .side {
+    flex-wrap: wrap;
+  }
+
   .back {
     justify-content: center;
     min-width: var(--tap);
@@ -193,9 +215,10 @@
   display: inline-flex;
   align-items: center;
   min-height: 2.25rem;
-  padding: 0 0.95rem;
+  padding: 0 min(0.95rem, 4.5vw);
   border-radius: 9px;
   font: 600 0.875rem/1 var(--sans);
+  overflow-wrap: normal;
   color: var(--quiet);
 }
 
@@ -328,6 +351,10 @@ html.theme-fading *::after {
 }
 
 @media (max-width: 1023.98px) {
+  html {
+    scroll-padding-bottom: calc(var(--bar-h) + 1.5rem + env(safe-area-inset-bottom));
+  }
+
   :root:root {
     --chat-fab: 3.5rem;
     --chat-fab-bottom: calc(0.75rem + env(safe-area-inset-bottom));

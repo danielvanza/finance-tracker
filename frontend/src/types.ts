@@ -29,6 +29,27 @@ export interface Transaction {
   bank_month?: string
   /** The month it counts in when a person moved it; null: its bank month. */
   counts_in?: string | null
+  /** A payment service that hides the shop, such as Tikkie or PayPal: no shop to open, no rule to make. */
+  hides_shop?: boolean
+}
+
+/** A payment as `patchTransaction` returns it, with what else the answer did. */
+export interface AnsweredTransaction extends Transaction {
+  /** the other waiting payments this answer sorted */
+  settled_ids: number[]
+  rule_made: boolean
+  /** its shop can be put on always-ask: not on it yet, and confirmed in two or more categories */
+  can_always_ask: boolean
+}
+
+/** A payment as it was before a change, as `restoreTransactions` puts it back. */
+export interface RestoreRow {
+  id: number
+  category_id: number | null
+  confirmed: boolean
+  categorised_by: CategorisedBy | null
+  is_refund: boolean
+  splits: { category_id: number; amount_cents: number; is_refund: boolean }[]
 }
 
 /** A likely category for a payment waiting to be sorted, most likely first (Claude's guess leads). */
@@ -42,6 +63,12 @@ export interface ReviewOption {
 /** The next payment to sort, with the answers to offer as one tap. */
 export interface ReviewTransaction extends Transaction {
   options?: ReviewOption[]
+  /** what the payer typed, "" when nothing */
+  note?: string
+  /** a rule could be made for its shop */
+  can_remember?: boolean
+  /** all waiting payments of its shop in its direction, itself included */
+  same_shop_ids?: number[]
 }
 
 /** A split part as sent: it has no per-part refund flag. */
@@ -96,6 +123,8 @@ export interface FreeToSpend {
     next_date: string | null
     category_name: string
     added?: boolean
+    /** expected: the bank files stop before its day, so it may be paid already */
+    state?: 'due' | 'expected'
   }>
   set_aside_cents: number
   set_asides: Array<{ id: number; name: string; monthly_cents: number }>
@@ -136,6 +165,16 @@ export interface BudgetRow {
   month: string | null
   planned_amount_cents: number
   actual_amount_cents: number | null
+}
+
+/** A saved plan amount: later months that held the old one follow. */
+export interface SavedPlan {
+  id: number
+  category_name: string
+  month: string
+  planned_amount_cents: number
+  /** how many months hold the new amount, this one included */
+  months_changed: number
 }
 
 /** What was written on Plan about one category in a month, or (no category) about the month. */
@@ -200,7 +239,12 @@ export interface Pace {
   money_in_cents: number
   ordinary_day: { avg_cents: number; days: number; spent_cents: number } | null
   newest_bank_date: string | null
+  /** spent so far against `plan_daily` on that day */
   pace_delta_cents: number | null
+  /** needs and wants planned up to and including each day of the month; the last is `spendable_plan_cents` */
+  plan_daily?: number[]
+  /** each needs, wants or savings category's plan up to `data_through`; empty without bank data */
+  plan_by_now_by_category?: Record<number, number>
   daily: Array<{ date: string; cumulative_cents: number }>
   data_through: string | null
   last_import_by_bank: Array<{ source: string; last_date: string | null }>

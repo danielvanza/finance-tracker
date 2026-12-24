@@ -1,5 +1,6 @@
 from datetime import date, timedelta
 from decimal import Decimal
+from itertools import accumulate
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy import func
@@ -34,7 +35,7 @@ def summary(month: str = Query(...), db: Session = Depends(get_db)):
     try:
         year, mo = parse_month(month)
     except ValueError:
-        raise HTTPException(status_code=422, detail="month must be in YYYY-MM format") from None
+        raise HTTPException(status_code=422, detail="That is not a month.") from None
 
     start_date, end_date = spend_service.financial_month_bounds(db, year, mo)
     parts = spend_service.confirmed_parts_in_range(db, start_date, end_date)
@@ -102,6 +103,10 @@ def pace(month: str | None = Query(None), db: Session = Depends(get_db)):
     Spendable means needs + wants; savings are reported but are not "left to
     spend". Only confirmed transactions count, as everywhere else. A month with
     no bank transactions has no answer yet, whatever manual entries it holds.
+
+    `plan_daily` is the needs and wants plan up to and including each day: fixed bills on their day, the rest
+    spread evenly. `pace_delta_cents` compares with it, and `plan_by_now_by_category` holds each category's
+    part of it at `data_through` (savings categories too).
     """
     start_day = spend_service.get_start_day(db)
     today = _today()
@@ -112,7 +117,7 @@ def pace(month: str | None = Query(None), db: Session = Depends(get_db)):
         try:
             year, mo = parse_month(month)
         except ValueError:
-            raise HTTPException(status_code=422, detail="month must be in YYYY-MM format") from None
+            raise HTTPException(status_code=422, detail="That is not a month.") from None
 
     month_date = date(year, mo, 1)
     auto_populate(month_date, db)
@@ -120,10 +125,12 @@ def pace(month: str | None = Query(None), db: Session = Depends(get_db)):
     types = {c.id: str(c.type) for c in db.query(Category).all()}
 
     plan = {kind: Decimal(0) for kind in EXPENSE_TYPES}
+    planned: dict[int, int] = {}
     for row in db.query(Budget).filter(Budget.month == month_date).all():
         kind = types.get(row.category_id)
         if kind in plan:
             plan[kind] += row.planned_amount
+            planned[row.category_id] = money.to_cents(row.planned_amount)
 
     confirmed = (
         db.query(Transaction)
@@ -178,15 +185,23 @@ def pace(month: str | None = Query(None), db: Session = Depends(get_db)):
 
     spendable_plan = money.to_cents(sum(plan[k] for k in SPENDABLE_TYPES))
     days_total = (end - start).days + 1
+    bills = [i for i in recurring_router.recurring(f"{year}-{mo:02d}", db)["items"] if i["state"] != "ignored"]
+    plan_by_day = {
+        category_id: _plan_by_day(cents, [b for b in bills if b["category_id"] == category_id], start, days_total)
+        for category_id, cents in planned.items()
+    }
+    spendable_by_day = [days for category_id, days in plan_by_day.items() if types[category_id] in SPENDABLE_TYPES]
+    plan_daily = [sum(day) for day in zip([0] * days_total, *spendable_by_day, strict=True)]
     pace_delta_cents = None
+    plan_by_now = {}
     if data_through is not None:
-        days_covered = (data_through - start).days + 1
-        expected = spendable_plan * days_covered // days_total
-        pace_delta_cents = money.to_cents(running) - expected
+        reached = (data_through - start).days
+        pace_delta_cents = money.to_cents(running) - plan_daily[reached]
+        plan_by_now = {category_id: days[reached] for category_id, days in plan_by_day.items()}
 
     behind_months = []
     if last_any is not None:
-        y, m = label_month_for_date(last_any, start_day)
+        y, m = label_month_for_date(last_any + timedelta(days=1), start_day)
         while (y, m) <= current_label:
             behind_months.append(f"{y}-{m:02d}")
             y, m = (y + 1, 1) if m == 12 else (y, m + 1)
@@ -209,6 +224,7 @@ def pace(month: str | None = Query(None), db: Session = Depends(get_db)):
             ordinary=ordinary,
             remaining_days=(end - min(data_through, today)).days if data_through else 0,
             early=early,
+            bills=bills,
         )
         if is_current and data_through is not None
         else None
@@ -233,6 +249,8 @@ def pace(month: str | None = Query(None), db: Session = Depends(get_db)):
         "ordinary_day": None if early else ordinary,
         "newest_bank_date": last_any.isoformat() if last_any else None,
         "pace_delta_cents": pace_delta_cents,
+        "plan_daily": plan_daily,
+        "plan_by_now_by_category": plan_by_now,
         "daily": daily,
         "data_through": data_through.isoformat() if data_through else None,
         "last_import_by_bank": [
@@ -243,6 +261,20 @@ def pace(month: str | None = Query(None), db: Session = Depends(get_db)):
         "to_review": len(waiting),
         "to_review_in_month": sum(1 for t in waiting if start <= t.counted_on <= end),
     }
+
+
+def _plan_by_day(plan_cents: int, bills: list[dict], start: date, days_total: int) -> list[int]:
+    """One category's plan up to and including each day of the month, ending on the plan itself."""
+    falling = [0] * days_total
+    for bill in bills:
+        for day in bill["days"]:
+            falling[(date.fromisoformat(day) - start).days] += bill["amount_cents"]
+    billed = sum(falling)
+    fixed = min(billed, plan_cents)
+    return [
+        fixed * so_far // (billed or 1) + (plan_cents - fixed) * day // days_total
+        for day, so_far in enumerate(accumulate(falling), 1)
+    ]
 
 
 def _ordinary_days(daily: list[dict], plan_cents: int, today: date, days_total: int, start: date) -> dict | None:
@@ -275,8 +307,9 @@ def _free_to_spend(
     ordinary: dict | None,
     remaining_days: int,
     early: bool,
+    bills: list[dict],
 ) -> dict:
-    bills = [
+    unpaid = [
         {
             "key": i["key"],
             "name": i["name"],
@@ -284,13 +317,14 @@ def _free_to_spend(
             "next_date": i["next_date"],
             "category_name": i["category_name"],
             "added": i["added"],
+            "state": i["state"],
         }
-        for i in recurring_router.recurring(label, db)["items"]
+        for i in bills
         if i["state"] in ("due", "expected") and i["category_type"] in SPENDABLE_TYPES
     ]
     expected = recurring_router.expected_income(label, db)
     kept = set_asides.month_view(db, label)
-    bills_cents = sum(b["amount_cents"] for b in bills)
+    bills_cents = sum(b["amount_cents"] for b in unpaid)
     plan_free = left_cents - bills_cents - kept["set_aside_cents"]
     to_save = max(0, savings_plan_cents - saved_cents)
     free = (
@@ -324,7 +358,7 @@ def _free_to_spend(
         "per_day_cents": free // (days_left + 1) if free > 0 else None,
         "left_in_plan_cents": left_cents,
         "bills_cents": bills_cents,
-        "bills": bills,
+        "bills": unpaid,
         "set_aside_cents": kept["set_aside_cents"],
         "set_asides": [
             {"id": i["id"], "name": i["name"], "monthly_cents": i["monthly_cents"]}
@@ -349,7 +383,7 @@ def trends(
         try:
             year, mo = parse_month(end_month)
         except ValueError:
-            raise HTTPException(status_code=422, detail="end_month must be in YYYY-MM format") from None
+            raise HTTPException(status_code=422, detail="That is not a month.") from None
     else:
         year, mo = label_month_for_date(clock.today(), spend_service.get_start_day(db))
 

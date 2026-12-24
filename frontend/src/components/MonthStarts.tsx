@@ -35,13 +35,14 @@ function Row({
   const usual = usualStart(year, month, startDay)
   const [typed, setTyped] = useState<string | null>(null)
   const [error, setError] = useState('')
+  const [saved, setSaved] = useState(false)
   const value = typed ?? chosen?.start_date ?? usual
 
   const done = () => {
     setTyped(null)
     setError('')
-    for (const key of ['month-starts', 'dashboard', 'budget', 'transactions'])
-      queryClient.invalidateQueries({ queryKey: [key] })
+    setSaved(true)
+    void queryClient.invalidateQueries()
   }
   const save = useMutation({
     mutationFn: () => api.setMonthStart(year, month, value),
@@ -66,7 +67,10 @@ function Row({
           className="field"
           type="date"
           value={value}
-          onChange={(e) => setTyped(e.target.value)}
+          onChange={(e) => {
+            setTyped(e.target.value)
+            setSaved(false)
+          }}
         />
       </div>
       <button
@@ -82,6 +86,7 @@ function Row({
           Use usual day
         </button>
       )}
+      <output className="setup-saved">{saved && 'Saved'}</output>
       {error && (
         <span role="alert" className="setup-error">
           {error}

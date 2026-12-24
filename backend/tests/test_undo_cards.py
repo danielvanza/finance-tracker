@@ -130,7 +130,7 @@ def test_a_bank_row_can_be_removed_and_a_later_import_does_not_bring_it_back(ses
     session.add(TransactionSplit(id=6, transaction_id=10, category_id=2, amount=Decimal("-2.00")))
     session.commit()
     said = lines("transaction.delete", {"id": 10})
-    assert said == ["Remove the bank row: Albert Heijn · 12 Nov · -⁠€4,50 (a later import will not bring it back)"]
+    assert said == ["Remove the bank payment: Albert Heijn · 12 Nov · -⁠€4,50 (a later import will not bring it back)"]
 
     apply("transaction.delete", {"id": 10}, card_id=1)
     session.expire_all()
@@ -153,7 +153,7 @@ def test_undoing_a_removed_bank_row_brings_it_back_and_lets_it_in_again(session)
     session.commit()
     apply("transaction.delete", {"id": 10}, card_id=1)
     assert lines("card.undo", {"card_id": 1}) == [
-        "Bring back the bank row: Albert Heijn · 12 Nov · -⁠€4,50, in Split: Groceries -€2,50 + Eating out -€2,00",
+        "Bring back the bank payment: Albert Heijn · 12 Nov · -⁠€4,50, in Split: Groceries -€2,50 + Eating out -€2,00",
     ]
     apply("card.undo", {"card_id": 1}, card_id=2)
     session.expire_all()
@@ -219,6 +219,54 @@ def test_an_applied_card_offers_undo_for_a_week(monkeypatch):
         {"action": "remember_shops", "label": "Remember Jumbo for next time"},
         undo,
     ]
+    assert bot.card_buttons(card(until=soon, offer=offer), {"channel": "bubble", "payload": {"undone": True}}) == []
+
+
+def test_an_undone_card_remembers_no_shop(monkeypatch):
+    monkeypatch.setattr(bot, "SessionLocal", lambda: pytest.fail("the ledger was opened"))
+
+    class Ctx:
+        def __init__(self) -> None:
+            offer = {"transaction_ids": [10], "label": "Remember AH"}
+            self.message = {"payload": {"undone": True}, "card": card(offer=offer)}
+
+    bot.remember_shops(Ctx())
+
+
+def test_the_undo_card_is_answered_in_its_own_words():
+    labels = next(kind.labels for kind in bot.CHANGES if kind.name == "card.undo")
+    assert (labels["apply"], labels["reject"], labels["rejected"]) == (
+        "Put it back",
+        "Leave it",
+        "Left as it is. Nothing changed.",
+    )
+
+
+def test_undoing_sorted_payments_says_they_are_back_to_sort(session):
+    names = ["Bakker", "Slager", "Kapper", "Bloemen", "Drogist"]
+    session.add_all(
+        Transaction(
+            id=20 + i,
+            date=date(2026, 11, 13),
+            amount=Decimal("-3.00"),
+            description=name,
+            source="ing",
+            import_hash=name,
+            category_id=1 if i else None,
+            confirmed=False,
+        )
+        for i, name in enumerate(names)
+    )
+    session.commit()
+    apply("transaction.update", {"id": 20, "category_id": 1}, card_id=1)
+    assert lines("card.undo", {"card_id": 1}) == [
+        "Bakker · 13 Nov · -⁠€3,00: no longer in Groceries, back to sort",
+    ]
+    apply("review.confirm", {"ids": [21, 22, 23, 24]}, card_id=2)
+    undo = actions.preview("card.undo", {"card_id": 2})
+    assert actions.plain(undo)["short_lines"] == ["• Back to sort: 4 payments, €12,00"]
+    assert [g["heading"] for g in actions.detail_groups(undo)] == ["Back to sort"]
+    assert actions.applied_lines(undo["changes"]) == ["4 payments are back to sort."]
 
 
 def test_tapping_undo_offers_an_undo_card(monkeypatch):

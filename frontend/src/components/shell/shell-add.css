@@ -22,3 +22,18 @@
     bottom: 1.5rem;
   }
 }
+
+.tx-form fieldset {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.tx-form .add-error {
+  margin-top: 0;
+}
+
+.tx-form-two > .add-error {
+  grid-column: 1 / -1;
+}

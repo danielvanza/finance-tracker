@@ -46,6 +46,12 @@ describe('elapsedShare', () => {
     expect(elapsedShare(pace({ day_number: 5 }))).toBeNull()
     expect(elapsedShare(pace({ status: 'empty' }))).toBeNull()
   })
+
+  it('counts only days the bank files cover', () => {
+    const { daily } = pace()
+    expect(elapsedShare(pace({ daily: daily.slice(0, 7) }))).toBeCloseTo(7 / 31)
+    expect(elapsedShare(pace({ daily: daily.slice(0, 4) }))).toBeNull()
+  })
 })
 
 describe('paymentsByCategory', () => {
@@ -105,6 +111,11 @@ describe('categoryStatus', () => {
     expect(categoryStatus(7900, 10000, 1, elapsed)).toBeNull()
     expect(categoryStatus(7900, 10000, 3, null)).toBeNull()
     expect(categoryStatus(0, 10000, 0, elapsed)).toBeNull()
+  })
+
+  it('adds what is ahead of the plan so far, not what an early or late bill explains', () => {
+    expect(categoryStatus(18000, 20000, 3, 0.5, 17500)).toBeNull()
+    expect(categoryStatus(6000, 20000, 3, 0.5, 1000)).toEqual({ kind: 'ahead', endCents: 30000, overCents: 10000 })
   })
 
   it('leaves a row over plan to the row itself', () => {

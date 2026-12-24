@@ -29,8 +29,9 @@ const python = path.join(backend, '.venv', 'bin', 'python')
 const BEFORE = '1318268'
 
 const isQuestion = (m: any) =>
-  (m.reply_markup?.inline_keyboard ?? []).flat().some((b: any) => b.text === 'Something else')
+  (m.reply_markup?.inline_keyboard ?? []).flat().some((b: any) => ['Something else', 'Say what it is'].includes(b.text))
 const labels = (m: any) => (m.reply_markup?.inline_keyboard ?? []).flat().map((b: any) => b.text)
+const wholeEuro = (cents: number) => euro(Math.floor((Math.abs(cents) + 50) / 100) * 100).replace(',00', '')
 const sure = (index: number, category: string) => ({ index, category, sure: true })
 const unsure = (index: number, category: string, options: string[] = []) => ({ index, category, sure: false, options })
 
@@ -194,7 +195,7 @@ print("RESULT" + json.dumps(out))
     await expect(page.locator('body')).not.toContainText(/standing adjustment/i)
     await page.goto(`${app.base}/transactions`)
     await page.locator('.add-row').click()
-    await expect(page.getByRole('heading', { name: 'Add transaction' })).toBeVisible()
+    await expect(page.getByRole('heading', { name: 'Add payment' })).toBeVisible()
     await expect(page.locator('.sheet')).not.toContainText(/adjustment pair|pair/i)
     await page.getByRole('button', { name: 'Cancel' }).click()
     await openChat(page)
@@ -385,9 +386,9 @@ test.describe.serial('just works for two: what the bot says without being asked'
     expect(lines.length).toBeLessThanOrEqual(6)
     expect(lines[0]).toBe("This week's recap.")
     expect(lines[1]).toBe(
-      `Free to spend until payday: ${euro(p.free.free_cents)}, about ${euro(p.free.per_day_cents)} a day for 9 days.`,
+      `Free to spend until payday: ${wholeEuro(p.free.free_cents)}, about ${wholeEuro(p.free.per_day_cents)} a day for 9 days.`,
     )
-    expect(lines.slice(2).join('\n')).toContain('Food - Not Essential is €110,00 over its plan (€310,00 of €200,00).')
+    expect(lines.slice(2).join('\n')).toContain('Food - Not Essential: €110 more than planned (€310 of €200).')
     app.clock('2026-11-15T19:30')
     await settle()
     await app.stop()
@@ -434,9 +435,9 @@ test.describe.serial('just works for two: what the bot says without being asked'
     expect(lines.length).toBeLessThanOrEqual(4)
     expect(lines[0]).toBe('November has ended.')
     expect(lines[1]).toBe(
-      `Spent ${euro(november.spendable_actual_cents)} of the ${euro(november.spendable_plan_cents)} planned: ${euro(november.spendable_plan_cents - november.spendable_actual_cents)} under.`,
+      `Spent ${wholeEuro(november.spendable_actual_cents)} of the ${wholeEuro(november.spendable_plan_cents)} planned: ${wholeEuro(november.spendable_plan_cents - november.spendable_actual_cents)} under.`,
     )
-    expect(lines[2]).toBe('Income was €3.000,00, and €0,00 went to savings.')
+    expect(lines[2]).toBe('Income was €3.000. Nothing went to savings.')
     expect(lines[3]).toBe('The bank data only runs to 13 Nov, so the last days of the month are missing from this.')
   })
 
@@ -478,7 +479,7 @@ test.describe.serial('just works for two: what the bot says without being asked'
     const [recap] = await newest(count, 1)
     const p = await month()
     expect(recap.split('\n')[1]).toBe(
-      `Free to spend until payday: ${euro(p.free.free_cents)}, about ${euro(p.free.per_day_cents)} a day for 18 days.`,
+      `Free to spend until payday: ${wholeEuro(p.free.free_cents)}, about ${wholeEuro(p.free.per_day_cents)} a day for 18 days.`,
     )
     await app.importCsv(ingCsv(daily('2026-12-04', 20, 'Albert Heijn 1234', -2000)))
     count = said().length
@@ -490,9 +491,9 @@ test.describe.serial('just works for two: what the bot says without being asked'
     const december = await month('2026-12')
     expect(close.split('\n')).toEqual([
       'December has ended.',
-      `Spent ${euro(december.spendable_actual_cents)} of the ${euro(december.spendable_plan_cents)} planned: ${euro(december.spendable_plan_cents - december.spendable_actual_cents)} under.`,
-      'Income was €3.000,00, and €0,00 went to savings.',
-      'Food - Essential is €250,00 over its plan (€600,00 of €350,00).',
+      `Spent ${wholeEuro(december.spendable_actual_cents)} of the ${wholeEuro(december.spendable_plan_cents)} planned: ${wholeEuro(december.spendable_plan_cents - december.spendable_actual_cents)} under.`,
+      'Income was €3.000. Nothing went to savings.',
+      'Food - Essential: €250 more than planned (€600 of €350).',
     ])
     expect(closing.filter((t) => t.startsWith("This week's recap"))).toHaveLength(1)
 
@@ -958,7 +959,7 @@ test.describe('just works for two: payments Claude gives no answer for', () => {
         await expect.poll(() => open().length, { timeout: 30_000 }).toBeGreaterThan(0)
         expect(open().length, 'never more than three at once').toBeLessThanOrEqual(3)
         const question = open()[0]
-        expect(labels(question), 'no guess to offer').toEqual(['Something else'])
+        expect(labels(question), 'no guess to offer').toEqual(['Say what it is'])
         const name = question.text.split(' · ')[0]
         seen.push(name)
         const tx = (await app.transactions()).find((t) => t.description === name)

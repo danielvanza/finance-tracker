@@ -1,6 +1,6 @@
 import '@testing-library/jest-dom'
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { render, screen, fireEvent, waitFor } from '@testing-library/react'
+import { render, screen, fireEvent } from '@testing-library/react'
 import { MemoryRouter, Link, useLocation } from 'react-router-dom'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { api } from '../api'
@@ -8,24 +8,26 @@ import type { Transaction } from '../types'
 import { useShellTools } from '../components/shell/useShellTools'
 import { useOpenAtTop } from '../components/shell/scroll'
 import { AddChip, AddRow, FindButtons } from '../components/shell/Entries'
+import NoticeProvider from '../components/notice/NoticeProvider'
 
 vi.mock('../api', () => ({
   api: {
     getTransactions: vi.fn(),
     getCategories: vi.fn(() => Promise.resolve([])),
+    deleteTransaction: vi.fn(() => Promise.resolve({ deleted: 1 })),
     getPace: vi.fn(() => Promise.resolve({ to_review: 5, to_review_in_month: 0, free: null, newest_bank_date: null })),
   },
   ApiError: class extends Error {},
 }))
 
 vi.mock('../components/AddTransactionModal', () => ({
-  default: ({ onClose, onSaved }: { onClose: () => void; onSaved: () => void }) => (
+  default: ({ onClose, onSaved }: { onClose: () => void; onSaved: (added: Transaction) => void }) => (
     <div className="scrim">
       <input id="add-tx-description" aria-label="Description" />
       <button
         type="button"
         onClick={() => {
-          onSaved()
+          onSaved(tx(9, 'Cash groceries', { amount_cents: -1250, category_name: 'Food - Essential' }))
           onClose()
         }}
       >
@@ -77,7 +79,9 @@ const show = () => {
   render(
     <QueryClientProvider client={qc}>
       <MemoryRouter>
-        <Harness />
+        <NoticeProvider>
+          <Harness />
+        </NoticeProvider>
       </MemoryRouter>
     </QueryClientProvider>,
   )
@@ -103,8 +107,8 @@ describe('Shell find and add', () => {
     const box = await screen.findByRole('combobox')
     expect(box).toHaveFocus()
     expect(screen.getByRole('option', { name: /^Money/ })).toBeInTheDocument()
-    expect(screen.getByRole('option', { name: /Add transaction/ })).toBeInTheDocument()
-    expect(await screen.findByRole('option', { name: /Review 5 transactions/ })).toBeInTheDocument()
+    expect(screen.getByRole('option', { name: /Add payment/ })).toBeInTheDocument()
+    expect(await screen.findByRole('option', { name: /Sort 5 payments/ })).toBeInTheDocument()
     press('Escape', {}, box)
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
   })
@@ -176,21 +180,16 @@ describe('Shell find and add', () => {
     expect(screen.queryByLabelText('Description')).not.toBeInTheDocument()
   })
 
-  it('says what was added after a save, in a polite status line', async () => {
+  it('says what was added after a save, in a polite status line, and Undo takes it out again', async () => {
     show()
-    fireEvent.click(screen.getByLabelText('Add transaction'))
-    await screen.findByLabelText('Description')
-    await waitFor(() => expect(api.getTransactions).toHaveBeenCalled())
-    await new Promise((r) => setTimeout(r, 0))
-    vi.mocked(api.getTransactions).mockResolvedValue([
-      tx(9, 'Cash groceries', { amount_cents: -1250, category_name: 'Food - Essential' }),
-      tx(1, 'Coolblue'),
-      tx(2, 'Albert Heijn'),
-    ])
-    fireEvent.click(screen.getByText('Save it'))
+    fireEvent.click(screen.getByLabelText('Add payment'))
+    fireEvent.click(await screen.findByText('Save it'))
     const line = await screen.findByText(/Added · Cash groceries/)
     expect(line).toHaveTextContent('Added · Cash groceries · -€12,50 · Food - Essential')
-    expect(line.parentElement).toHaveAttribute('role', 'status')
+    expect(line.closest('[aria-live="polite"]')).not.toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: 'Undo' }))
+    expect(await screen.findByText('Undone.')).toBeInTheDocument()
+    expect(api.deleteTransaction).toHaveBeenCalledWith(9)
   })
 })
 
@@ -201,11 +200,32 @@ function Pages() {
     <>
       <Link to="/a">a</Link>
       <Link to="/a?q=x">same</Link>
+      <Link to="/b">b</Link>
     </>
   )
 }
 
 describe('Shell opens pages at the top', () => {
+  it('moves focus to the new page, unless a sheet has it', () => {
+    window.scrollTo = vi.fn() as never
+    render(
+      <MemoryRouter>
+        <main id="main" tabIndex={-1} />
+        <Pages />
+        <button type="button">In a sheet</button>
+      </MemoryRouter>,
+    )
+    fireEvent.click(screen.getByText('a'))
+    expect(document.querySelector('#main')).toHaveFocus()
+    const sheet = document.createElement('div')
+    sheet.className = 'scrim'
+    document.body.append(sheet)
+    screen.getByText('In a sheet').focus()
+    fireEvent.click(screen.getByText('b'))
+    expect(screen.getByText('In a sheet')).toHaveFocus()
+    sheet.remove()
+  })
+
   it('scrolls to the top when the page changes, not on first render', () => {
     const scrollTo = vi.fn()
     window.scrollTo = scrollTo as never

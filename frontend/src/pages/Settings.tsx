@@ -5,6 +5,9 @@ import ErrorBanner from '../components/ErrorBanner'
 import { describeApiError } from '../components/apiError'
 import MonthStarts from '../components/MonthStarts'
 
+const ORDINALS: Partial<Record<number, string>> = { 1: 'st', 2: 'nd', 3: 'rd', 21: 'st', 22: 'nd', 23: 'rd' }
+
+/** Plan > Start day: the day every financial month begins, and the date a single one begins. */
 export default function Settings() {
   const queryClient = useQueryClient()
   const {
@@ -12,6 +15,7 @@ export default function Settings() {
     isLoading,
     isError,
     error,
+    refetch,
   } = useQuery({
     queryKey: ['settings'],
     queryFn: api.getSettings,
@@ -22,40 +26,40 @@ export default function Settings() {
   const [saved, setSaved] = useState(false)
   const [saveError, setSaveError] = useState('')
 
+  const [asking, setAsking] = useState(false)
+  const day = /^\d{1,2}$/u.test(startDay.trim()) ? Number(startDay) : 0
+  const possible = day >= 1 && day <= 28
+
   const mutation = useMutation({
-    mutationFn: (value: string) => api.patchSetting('financial_month_start_day', value),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['settings'] })
-      queryClient.invalidateQueries({ queryKey: ['dashboard'] })
-      queryClient.invalidateQueries({ queryKey: ['budget'] })
-      queryClient.invalidateQueries({ queryKey: ['transactions'] })
-      setSaveError('')
+    mutationFn: () => api.patchSetting('financial_month_start_day', String(day)),
+    onSuccess: async () => {
+      setAsking(false)
       setSaved(true)
       setTimeout(() => setSaved(false), 2000)
+      await queryClient.invalidateQueries()
+      setStartDay(null)
     },
     onError: (e) => {
+      setAsking(false)
       setSaved(false)
       setSaveError(describeApiError(e))
     },
   })
 
   const handleSave = () => {
-    const num = parseInt(startDay, 10)
-    if (isNaN(num) || num < 1 || num > 28) return
-    setSaveError('')
-    mutation.mutate(startDay)
+    setSaveError(possible ? '' : 'Pick a day from 1 to 28.')
+    setAsking(possible)
   }
 
   const now = new Date()
-  const dayNum = parseInt(startDay, 10)
   let exampleText = ''
-  if (!isNaN(dayNum) && dayNum >= 1 && dayNum <= 28) {
-    if (dayNum === 1) {
+  if (possible) {
+    if (day === 1) {
       exampleText = `1 ${now.toLocaleString('en-GB', { month: 'short' })} – ${new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate()} ${now.toLocaleString('en-GB', { month: 'short' })}`
     } else {
-      const prevMonth = new Date(now.getFullYear(), now.getMonth() - 1, dayNum)
-      const endDay = dayNum - 1
-      exampleText = `${dayNum} ${prevMonth.toLocaleString('en-GB', { month: 'short' })} – ${endDay} ${now.toLocaleString('en-GB', { month: 'short' })}`
+      const prevMonth = new Date(now.getFullYear(), now.getMonth() - 1, day)
+      const endDay = day - 1
+      exampleText = `${day} ${prevMonth.toLocaleString('en-GB', { month: 'short' })} – ${endDay} ${now.toLocaleString('en-GB', { month: 'short' })}`
     }
   }
 
@@ -64,7 +68,7 @@ export default function Settings() {
       <h2>Financial month start day</h2>
 
       {isLoading && <span className="skeleton setup-skeleton" aria-busy="true" aria-label="Loading settings" />}
-      {isError && <ErrorBanner message={describeApiError(error)} />}
+      {isError && <ErrorBanner message={describeApiError(error)} onRetry={() => void refetch()} />}
 
       {settings && (
         <div className="panel setup-panel">
@@ -85,15 +89,56 @@ export default function Settings() {
                 min={1}
                 max={28}
                 value={startDay}
-                onChange={(e) => setStartDay(e.target.value)}
+                aria-invalid={saveError !== '' || undefined}
+                aria-describedby={saveError ? 'start-day-error' : undefined}
+                onChange={(e) => {
+                  setStartDay(e.target.value)
+                  setSaveError('')
+                  setAsking(false)
+                }}
               />
             </div>
-            <button type="button" className="btn" onClick={handleSave} disabled={mutation.isPending}>
-              {mutation.isPending ? 'Saving…' : 'Save'}
-            </button>
-            {saved && <span className="setup-saved">Saved</span>}
+            {asking ? (
+              <div className="setup-ask" role="alert">
+                <p>
+                  Start every month on the {day}
+                  {ORDINALS[day] ?? 'th'}? All past months move with it.
+                </p>
+                <div className="setup-form-actions">
+                  <button
+                    type="button"
+                    className="btn btn-primary"
+                    onClick={() => mutation.mutate()}
+                    disabled={mutation.isPending}
+                  >
+                    {mutation.isPending ? 'Changing…' : 'Change it'}
+                  </button>
+                  <button
+                    type="button"
+                    className="btn"
+                    disabled={mutation.isPending}
+                    onClick={() => {
+                      setAsking(false)
+                      setStartDay(null)
+                    }}
+                  >
+                    Cancel
+                  </button>
+                </div>
+              </div>
+            ) : (
+              <button
+                type="button"
+                className="btn"
+                disabled={startDay === settings.financial_month_start_day}
+                onClick={handleSave}
+              >
+                Save
+              </button>
+            )}
+            <output className="setup-saved">{saved && 'Saved'}</output>
             {saveError && (
-              <span role="alert" className="setup-error">
+              <span role="alert" className="setup-error" id="start-day-error">
                 {saveError}
               </span>
             )}

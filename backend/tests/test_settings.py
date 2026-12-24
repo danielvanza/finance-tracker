@@ -37,6 +37,7 @@ def test_patch_setting_validates_start_day_range(client):
 
     r = client.patch("/settings/financial_month_start_day", json={"value": "29"})
     assert r.status_code == 422
+    assert r.json()["detail"] == "Pick a day from 1 to 28."
 
     r = client.patch("/settings/financial_month_start_day", json={"value": "abc"})
     assert r.status_code == 422

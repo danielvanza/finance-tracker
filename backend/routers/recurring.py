@@ -151,12 +151,15 @@ def _parse_month(db: Session, month: str | None, today: date) -> tuple[int, int]
     try:
         return parse_month(month)
     except ValueError:
-        raise HTTPException(status_code=422, detail="month must be in YYYY-MM format") from None
+        raise HTTPException(status_code=422, detail="That is not a month.") from None
 
 
 @router.get("")
 def recurring(month: str | None = Query(None), db: Session = Depends(get_db)):
-    """Repeating payments for one financial month (default: the current one), as of today or the month's end."""
+    """Repeating payments for one financial month (default: the current one), as of today or the month's end.
+
+    An item's `days` are the days it falls on in that month: the day it was paid, else the day it is due.
+    """
     return _scan(month, db, income=False)
 
 
@@ -227,6 +230,7 @@ def _scan(month: str | None, db: Session, income: bool) -> dict:
         item = {
             "key": key,
             "name": _name(last.description),
+            "category_id": last.category_id,
             "category_name": last.category.name,
             "category_type": last.category.type.value,
             "cadence": cadence[0],
@@ -238,6 +242,7 @@ def _scan(month: str | None, db: Session, income: bool) -> dict:
             "next_date": None,
             "state": None,
             "remaining": 0,
+            "days": [t.counted_on.isoformat() for t in run if start <= t.counted_on <= end],
             "price_change": price_change,
             "history": [{"date": t.date.isoformat(), "amount_cents": _cents(t, income)} for t in reversed(run[-4:])],
         }
@@ -277,6 +282,8 @@ def _scan(month: str | None, db: Session, income: bool) -> dict:
             remaining, when = 0, nxt
             while when <= end:
                 remaining += 1
+                if when >= start:
+                    item["days"].append(when.isoformat())
                 when = step(when)
             item["remaining"] = remaining
         items.append(item)
@@ -323,18 +330,23 @@ def _added_item(
     dates = _added_dates(bill, _add_months(max(end, bill.starts), bill.every_months + 1))
     unused = list(paid)
     unsettled = []
-    for d in (d for d in dates if start <= d <= end):
+    days = []
+    in_month = [d for d in dates if start <= d <= end]
+    for d in in_month:
         near = [tx for tx in unused if abs((tx.date - d).days) <= SETTLE_DAYS]
         if near:
-            unused.remove(min(near, key=lambda tx: abs((tx.date - d).days)))
+            payment = min(near, key=lambda tx: abs((tx.date - d).days))
+            unused.remove(payment)
+            days.append(payment.counted_on if start <= payment.counted_on <= end else d)
         else:
             unsettled.append(d)
-    in_month = [d for d in dates if start <= d <= end]
+            days.append(d)
     after = next((d for d in dates if d > end), None)
     category = bill.category
     item = {
         "key": f"{ADDED}{bill.id}",
         "name": _name(bill.name),
+        "category_id": bill.category_id,
         "category_name": category.name if category else "No category",
         "category_type": category.type.value if category else "needs",
         "cadence": EVERY.get(bill.every_months, f"every {bill.every_months} months"),
@@ -349,6 +361,7 @@ def _added_item(
         "next_date": after.isoformat() if after else None,
         "state": "later",
         "remaining": 0,
+        "days": [d.isoformat() for d in days],
         "price_change": None,
         "history": [{"date": t.date.isoformat(), "amount_cents": _cents(t)} for t in reversed(paid[-4:])],
     }
@@ -402,7 +415,7 @@ def _check_bill(db: Session, fields: dict, bill_id: int | None = None) -> None:
     if fields.get("category_id") is not None:
         category = db.get(Category, fields["category_id"])
         if category is None:
-            raise HTTPException(status_code=422, detail=f"Category {fields['category_id']} does not exist")
+            raise HTTPException(status_code=422, detail="That category no longer exists. Pick another one.")
         if category.type.value not in BILL_TYPES:
             raise HTTPException(
                 status_code=422,

@@ -26,7 +26,7 @@ export function catchupPath(snapshot: Pace): CatchupPath | null {
 
 export interface CatchupProgress {
   done: boolean[]
-  /** Index of the current step: the banks, then Review, then The month. */
+  /** Index of the current step: the banks, then Sort, then Overview. */
   current: number
   /** The next bank still behind, if any. */
   next: string | null

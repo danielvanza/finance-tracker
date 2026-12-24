@@ -82,6 +82,11 @@ def eur(cents: int) -> str:
     return f"{sign}€{whole:,}".replace(",", ".") + f",{rem:02d}"
 
 
+def number(n: int) -> str:
+    """A count with a dot for the thousands: "1.234"."""
+    return f"{n:,}".replace(",", ".")
+
+
 def heard(view: View | None) -> str:
     """'Heard: “…”' (plain) above the first reply to a voice note, so a mishearing shows at once."""
     if view is None:
@@ -106,8 +111,8 @@ def _still_waiting(waiting: int | None) -> list[str]:
     if waiting is None:
         return []
     if waiting == 0:
-        return ["Nothing is waiting any more."]
-    return [f"{waiting} payment{' still waits' if waiting == 1 else 's still wait'}."]
+        return ["Nothing left to sort."]
+    return [f"{number(waiting)} payment{'' if waiting == 1 else 's'} still to sort."]
 
 
 def render_card(message: dict, view: View | None = None) -> Shown:
@@ -137,9 +142,7 @@ def render_card(message: dict, view: View | None = None) -> Shown:
             text = sentence(summed_up[: LINE_LIMIT - 1] + "…")
         return Shown(esc(said) + text, extra or None)
     if status == "rejected":
-        return Shown(
-            "Kept both. Nothing changed." if card["reject_label"] == "Keep both" else "Not applied. Nothing changed."
-        )
+        return Shown(esc(card["rejected_text"]))
     if status == "superseded":
         return Shown("Replaced by a newer suggestion. Nothing changed.")
     if status == "failed":
@@ -217,18 +220,20 @@ def render_import(counts: dict) -> str:
     waiting = counts.get("doubtful", 0) + counts["uncategorised"]
     sorted_now = counts["by_rule"] + counts["by_ai"]
     noted = counts.get("noted", 0)
-    notes = f"{noted} payment{'' if noted == 1 else 's'} already here got the bank's note." if noted else ""
-    if not counts["imported"]:
-        return "\n".join(
-            filter(None, [f"ING import: nothing new. All {counts['skipped']} payments were here already.", notes])
-        )
+    notes = f"{number(noted)} payment{'' if noted == 1 else 's'} already here got the bank's note." if noted else ""
+    imported, skipped = counts["imported"], counts["skipped"]
+    if not imported:
+        if not skipped:
+            return "ING import: there were no payments in this file."
+        already = "The one payment in it was" if skipped == 1 else f"All {number(skipped)} payments were"
+        return "\n".join(filter(None, [f"ING import: nothing new. {already} here already.", notes]))
     lines = [
-        f"ING import: {counts['imported']} new payment{'' if counts['imported'] == 1 else 's'}"
-        + (f" ({counts['skipped']} were here already)." if counts["skipped"] else ".")
+        f"ING import: {number(imported)} new payment{'' if imported == 1 else 's'}"
+        + (f" ({number(skipped)} {'was' if skipped == 1 else 'were'} here already)." if skipped else ".")
     ]
-    said = [f"{sorted_now} sorted and counted"] if sorted_now else []
+    said = [f"{number(sorted_now)} sorted and counted"] if sorted_now else []
     if waiting:
-        said.append(f"{waiting} need{'s' if waiting == 1 else ''} your answer, which I will ask about here")
+        said.append(f"{number(waiting)} need{'s' if waiting == 1 else ''} your answer, which I will ask about here")
     sentence = ", ".join(said)
     lines.append(sentence[:1].upper() + sentence[1:] + "." if said else "")
     lines.append(notes)
@@ -320,7 +325,7 @@ FILE_LOST = "The file could not be sent this time. Ask for it again in a moment.
 def file_caption(export: dict) -> str:
     """Under the file: what it holds, if Claude named it, and how many rows."""
     rows = export.get("rows") or 0
-    count = f"{rows:,}".replace(",", ".") + (" row" if rows == 1 else " rows")
+    count = number(rows) + (" row" if rows == 1 else " rows")
     if export.get("cut_off"):
         count = f"the first {count}"
     title = str(export.get("title") or "").strip()

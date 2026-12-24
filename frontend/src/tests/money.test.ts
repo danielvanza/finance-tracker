@@ -53,12 +53,25 @@ describe('parseToCents', () => {
   it('parses explicit plus sign', () => {
     expect(parseToCents('+12,00')).toBe(1200)
   })
+})
 
-  it('rounds HALF_UP at the third decimal', () => {
-    expect(parseToCents('0,005')).toBe(1)
-    expect(parseToCents('0,004')).toBe(0)
-    expect(parseToCents('0,995')).toBe(100)
-    expect(parseToCents('-0,005')).toBe(-1)
+describe('parseToCents at the edges', () => {
+  it('reads dots between groups of three as thousands', () => {
+    expect(parseToCents('2.500')).toBe(250000)
+    expect(parseToCents('1.250,00')).toBe(125000)
+    expect(parseToCents('1.234,56')).toBe(123456)
+    expect(parseToCents('-1.234.567,8')).toBe(-123456780)
+  })
+
+  it('ignores spaces and a euro sign', () => {
+    expect(parseToCents('€ 12')).toBe(1200)
+    expect(parseToCents(' €1.250,00 ')).toBe(125000)
+  })
+
+  it('refuses a third decimal instead of guessing', () => {
+    expect(parseToCents('0,005')).toBeNull()
+    expect(parseToCents('0.005')).toBeNull()
+    expect(parseToCents('12,505')).toBeNull()
   })
 
   it('pads missing fraction digits on the right', () => {
@@ -72,23 +85,27 @@ describe('parseToCents', () => {
     expect(parseToCents('-')).toBeNull()
     expect(parseToCents('.')).toBeNull()
     expect(parseToCents('12,3,4')).toBeNull()
-    expect(parseToCents('1.234,56')).toBeNull()
+    expect(parseToCents('1.23,45')).toBeNull()
+    expect(parseToCents('12.5000')).toBeNull()
+    expect(parseToCents('€')).toBeNull()
     expect(parseToCents('12a')).toBeNull()
   })
 })
 
 describe('centsToInputString', () => {
-  it('produces canonical editable form without grouping', () => {
-    expect(centsToInputString(1234)).toBe('12.34')
-    expect(centsToInputString(0)).toBe('0.00')
-    expect(centsToInputString(-3499)).toBe('-34.99')
-    expect(centsToInputString(123456)).toBe('1234.56')
+  it('writes a decimal comma, no grouping, and leaves out empty cents', () => {
+    expect(centsToInputString(1234)).toBe('12,34')
+    expect(centsToInputString(1250)).toBe('12,50')
+    expect(centsToInputString(200000)).toBe('2000')
+    expect(centsToInputString(0)).toBe('0')
+    expect(centsToInputString(5)).toBe('0,05')
+    expect(centsToInputString(-3499)).toBe('-34,99')
   })
 })
 
 describe('round-trip', () => {
   it('input string -> cents -> input string is stable', () => {
-    for (const s of ['12.34', '-34.99', '0.00', '1234.56']) {
+    for (const s of ['12,34', '-34,99', '0', '1234,56', '2000']) {
       expect(centsToInputString(parseToCents(s)!)).toBe(s)
       expect(parseToCents(centsToInputString(parseToCents(s)!))).toBe(parseToCents(s))
     }

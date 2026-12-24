@@ -1,7 +1,7 @@
 // Marks what a pointer presses with .is-pressed (styles/press.css) and holds it at least MIN_MS, so a quick tap on a
 // phone still shows the whole press.
 
-const PRESSABLE = 'button, a[href], summary'
+const PRESSABLE = 'button, a[href], summary, [role="option"]'
 const MIN_MS = 120
 
 export function installPress() {

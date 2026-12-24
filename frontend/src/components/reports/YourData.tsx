@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { useQueryClient } from '@tanstack/react-query'
 import { Download } from 'lucide-react'
 import { api } from '../../api'
 import { describeApiError } from '../apiError'
@@ -6,18 +7,24 @@ import { csvFilename, downloadCsv } from './csv'
 import '../../styles/reports.css'
 
 /**
- * The "Your data" section at the end of Setup: every transaction as a CSV. It takes no props and
+ * The "Your data" section at the end of Plan: every payment as a CSV. It takes no props and
  * is a `section` for `.setup-sections`: `<YourData />` after `<Settings />`.
  */
 export default function YourData() {
+  const qc = useQueryClient()
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
 
-  const allTransactions = async () => {
+  const allPayments = async () => {
     setBusy(true)
     setError('')
     try {
-      downloadCsv(await api.getTransactions(), csvFilename('transactions'))
+      const all = await qc.fetchQuery({
+        queryKey: ['transactions', 'all'],
+        queryFn: () => api.getTransactions(),
+        staleTime: 0,
+      })
+      downloadCsv(all, csvFilename('transactions'))
     } catch (e) {
       setError(describeApiError(e))
     } finally {
@@ -33,9 +40,9 @@ export default function YourData() {
           This file is for a spreadsheet. The database file on the server is the real backup.
         </p>
         <div className="rep-data-rows">
-          <button type="button" className="link-row rep-data-row" disabled={busy} onClick={allTransactions}>
+          <button type="button" className="link-row rep-data-row" disabled={busy} onClick={allPayments}>
             <span>
-              All transactions<small>{busy ? 'Getting them…' : 'A CSV file with every month'}</small>
+              All payments<small>{busy ? 'Getting them…' : 'A CSV file with every month'}</small>
             </span>
             <Download size={16} aria-hidden="true" />
           </button>

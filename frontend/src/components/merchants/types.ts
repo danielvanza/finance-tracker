@@ -7,7 +7,7 @@ export interface MerchantMonth {
   /** Net spend in cents, refunds netted off. */
   cents: number
   purchases: number
-  /** Still running, or the bank files may not reach it yet: drawn with a dashed track. */
+  /** Still running, or the bank files may not reach it yet: drawn striped. */
   partial: boolean
   /** No bank data yet (listed in pace.behind_months) and nothing recorded: empty track and a dash. */
   noData: boolean
@@ -16,22 +16,22 @@ export interface MerchantMonth {
 export interface MerchantModel {
   key: string
   name: string
-  /** Every transaction under this key, newest first. */
+  /** Every payment under this key, by the month it counts in, newest first. */
   history: Transaction[]
   /** Distinct bank descriptions, most used first. */
   raws: string[]
   months: MerchantMonth[]
   windowCents: number
   windowPurchases: number
-  /** Categories the purchases are sorted into, most used first. */
+  /** Categories the counted payments are in, most used first. */
   categories: Array<{ id: number; name: string; count: number }>
-  /** Purchases with no category yet. */
-  unsorted: number
-  /** The category most purchases are in, or null. */
+  /** Payments still to sort: in `history`, in no sum. */
+  uncounted: number
+  /** The category most counted payments are in, or null. */
   topCategoryId: number | null
-  /** Unconfirmed purchases a new rule would settle. */
+  /** Waiting payments a new rule sorts too. */
   waiting: Transaction[]
-  /** Spend and purchase count for every financial month the merchant appears in. */
+  /** Spend and number of counted payments for every financial month the shop appears in. */
   byMonth: Record<string, { cents: number; purchases: number }>
 }
 

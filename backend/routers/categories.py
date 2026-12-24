@@ -11,6 +11,7 @@ from schemas import CategoryCreate, CategoryReorder
 
 router = APIRouter(prefix="/categories", tags=["categories"])
 
+MAX_NAME = 40
 BUDGETED_TYPES = (CategoryType.needs, CategoryType.wants, CategoryType.savings)
 
 
@@ -34,12 +35,28 @@ class CategoryPatch(BaseModel):
     force: bool = False
 
 
-def _usage_counts(db: Session, category_id: int) -> dict:
-    return {
-        "transaction": db.query(Transaction).filter_by(category_id=category_id).count(),
-        "split": db.query(TransactionSplit).filter_by(category_id=category_id).count(),
-        "rule": db.query(Rule).filter_by(category_id=category_id).count(),
-    }
+def _usage(db: Session, category_id: int) -> dict[str, int]:
+    whole = db.query(Transaction).filter_by(category_id=category_id).count()
+    split = db.query(TransactionSplit.transaction_id).filter_by(category_id=category_id).distinct().count()
+    counts = {"payment": whole + split, "rule": db.query(Rule).filter_by(category_id=category_id).count()}
+    return {word: n for word, n in counts.items() if n}
+
+
+def _listed(usage: dict[str, int]) -> str:
+    return " and ".join(f"{n} {word}{'' if n == 1 else 's'}" for word, n in usage.items())
+
+
+def _name(raw: str, db: Session, category: Category | None = None) -> str:
+    name = raw.strip()
+    if category is not None and name == category.name:
+        return name
+    if not name:
+        raise HTTPException(status_code=422, detail="Give the category a name.")
+    if len(name) > MAX_NAME:
+        raise HTTPException(status_code=422, detail=f"Keep the name to {MAX_NAME} characters.")
+    if db.query(Category).filter_by(name=name).first():
+        raise HTTPException(status_code=422, detail=f"There is already a category called {name}.")
+    return name
 
 
 @router.post("", status_code=201)
@@ -49,12 +66,7 @@ def create_category(body: CategoryCreate, db: Session = Depends(get_db)):
     except ValueError:
         raise HTTPException(status_code=422, detail=f"Invalid type: {body.type}") from None
 
-    name = body.name.strip()
-    if not name:
-        raise HTTPException(status_code=422, detail="Name must not be blank")
-    if db.query(Category).filter_by(name=name).first():
-        raise HTTPException(status_code=422, detail=f"'{name}' already exists")
-
+    name = _name(body.name, db)
     if body.sort_order is not None:
         sort_order = body.sort_order
     else:
@@ -104,26 +116,15 @@ def patch_category(category_id: int, body: CategoryPatch, db: Session = Depends(
         except ValueError:
             raise HTTPException(status_code=422, detail=f"Invalid type: {body.type}") from None
         if new_type != cat.type:
-            counts = _usage_counts(db, category_id)
-            blockers = {label: n for label, n in counts.items() if n > 0}
-            if blockers and not body.force:
-                parts = ", ".join(f"{n} {label}(s)" for label, n in blockers.items())
+            usage = _usage(db, category_id)
+            if usage and not body.force:
                 raise HTTPException(
-                    status_code=422,
-                    detail=(
-                        f"Cannot change type of '{cat.name}' to '{body.type}': "
-                        f"in use by {parts}. Reassign or remove them first, or pass force:true."
-                    ),
+                    status_code=409,
+                    detail=f"{cat.name} is used by {_listed(usage)}. Changing its type changes past months too.",
                 )
         cat.type = new_type
     if body.name is not None:
-        name = body.name.strip()
-        if not name:
-            raise HTTPException(status_code=422, detail="Name must not be blank")
-        existing = db.query(Category).filter(Category.name == name, Category.id != category_id).first()
-        if existing:
-            raise HTTPException(status_code=422, detail=f"'{name}' already exists")
-        cat.name = name
+        cat.name = _name(body.name, db, cat)
     db.commit()
     db.refresh(cat)
     return _out(cat)
@@ -135,13 +136,12 @@ def delete_category(category_id: int, db: Session = Depends(get_db)):
     if not cat:
         raise HTTPException(status_code=404, detail="Category not found")
 
-    counts = _usage_counts(db, category_id)
-    blockers = {label: count for label, count in counts.items() if count > 0}
-    if blockers:
-        parts = ", ".join(f"{count} {label}(s)" for label, count in blockers.items())
+    usage = _usage(db, category_id)
+    if usage:
+        them = "that" if sum(usage.values()) == 1 else "those"
         raise HTTPException(
-            status_code=422,
-            detail=f"Cannot delete '{cat.name}': in use by {parts}. Reassign or remove them first.",
+            status_code=409,
+            detail=f"{cat.name} is still used by {_listed(usage)}. Move {them} to another category first.",
         )
 
     db.query(Budget).filter_by(category_id=category_id).delete()

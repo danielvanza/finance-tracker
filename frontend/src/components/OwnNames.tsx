@@ -5,7 +5,7 @@ import { describeApiError } from './apiError'
 
 const FIELDS = 2
 
-/** Setup > Your own accounts: the household's names as the bank shows them, so money moved to them is recognised. */
+/** Plan > Your own accounts: the household's names as the bank shows them, so money moved to them is recognised. */
 export default function OwnNames() {
   const { data: settings } = useQuery({ queryKey: ['settings'], queryFn: api.getSettings })
   return settings ? <NamesForm saved={settings.own_names ?? ''} /> : null

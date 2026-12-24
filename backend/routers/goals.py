@@ -209,22 +209,32 @@ def get_goals(db: Session = Depends(get_db)):
 
 @router.put("")
 def put_goals(body: GoalsIn, db: Session = Depends(get_db)):
+    """Replace the goals with this list.
+
+    A new or changed month cannot be before the current one (422); a goal that was there, or is put back (it
+    carries `started`), keeps the month it had.
+    """
     if len(body.goals) > MAX_GOALS:
-        raise HTTPException(status_code=422, detail=f"At most {MAX_GOALS} goals")
+        raise HTTPException(status_code=422, detail="There can be five goals at most.")
     names = _savings_categories(db)
     today = _today()
+    current = _label(_label_index(*label_month_for_date(today, spend_service.get_start_day(db))))
+    months = {g["c"]: g.get("b") for g in stored(db)}
     packed, seen = [], set()
     for g in body.goals:
         name = g.name.strip()
         if not name or len(name) > MAX_NAME:
-            raise HTTPException(status_code=422, detail=f"A name needs 1 to {MAX_NAME} characters")
+            raise HTTPException(status_code=422, detail=f"Give the goal a name of at most {MAX_NAME} characters.")
         if g.category_id not in names:
             raise HTTPException(status_code=422, detail="A goal is saved into a savings category")
         if g.category_id in seen:
-            raise HTTPException(status_code=422, detail="One goal for each savings category")
+            raise HTTPException(status_code=422, detail="That savings category already has a goal.")
         seen.add(g.category_id)
         if g.by is not None and not MONTH_RE.match(g.by):
             raise HTTPException(status_code=422, detail="The month needs the form YYYY-MM")
+        had = months.get(g.category_id, g.by if g.started else None)
+        if g.by and g.by != had and g.by < current:
+            raise HTTPException(status_code=422, detail="Pick this month or a later one.")
         item = {
             "n": name,
             "c": g.category_id,

@@ -1,41 +1,12 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { render, screen, fireEvent, waitFor, within } from '@testing-library/react'
+import { MemoryRouter } from 'react-router-dom'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import GoalsSection from '../components/goals/GoalsSection'
 import { describeGoal } from '../components/goals/describe'
 import { ApiError } from '../api'
-import type { Goal, GoalsResponse } from '../components/goals/types'
-
-const goal = (over: Partial<Goal> = {}): Goal => ({
-  name: 'Holiday, Portugal',
-  category_id: 15,
-  category_name: 'Fun Account',
-  target_cents: 300000,
-  start_cents: 40000,
-  started: '2026-08-01',
-  by: '2027-07',
-  saved_cents: 124000,
-  status: 'on_track',
-  needed_cents: 21944,
-  pace_cents: 25000,
-  short_cents: null,
-  reach: null,
-  tick_pct: 36,
-  ...over,
-})
-
-const response = (goals: Goal[], over: Partial<GoalsResponse> = {}): GoalsResponse => ({
-  goals,
-  savings_categories: [
-    { id: 14, name: 'DEGIRO' },
-    { id: 15, name: 'Fun Account' },
-    { id: 16, name: 'Savings Transfer' },
-  ],
-  max_goals: 5,
-  current_month: '2026-11',
-  today: '2026-11-09',
-  ...over,
-})
+import { AMOUNT_HELP } from '../money'
+import { goal, response } from './goalsData'
 
 const mocks = vi.hoisted(() => ({ getGoals: vi.fn(), putGoals: vi.fn() }))
 vi.mock('../components/goals/api', () => ({ goalsApi: mocks }))
@@ -44,7 +15,9 @@ function renderSection() {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   return render(
     <QueryClientProvider client={qc}>
-      <GoalsSection />
+      <MemoryRouter>
+        <GoalsSection />
+      </MemoryRouter>
     </QueryClientProvider>,
   )
 }
@@ -60,7 +33,7 @@ describe('describeGoal', () => {
   it('says how far short, rounded up to a whole euro', () => {
     const g = goal({ status: 'short', short_cents: 13450, needed_cents: 28500, pace_cents: 15000, by: '2027-12' })
     expect(describeGoal(g)).toEqual({
-      says: '€135 a month short of Dec 2027',
+      says: 'Needs €135 more a month to make Dec 2027',
       facts: 'Needs €285 a month · saving about €150 a month',
     })
   })
@@ -76,11 +49,11 @@ describe('describeGoal', () => {
   it('without a date it projects a month only when something is being added', () => {
     const open = goal({ status: 'open', by: null, needed_cents: null, tick_pct: null })
     expect(describeGoal({ ...open, pace_cents: 30000, reach: '2028-03' })).toEqual({
-      says: 'No date set',
-      facts: 'Saving about €300 a month, so about Mar 2028',
+      says: 'Saving about €300 a month, so about Mar 2028',
+      facts: 'No date set',
     })
-    expect(describeGoal({ ...open, pace_cents: 0 }).facts).toBe('Nothing added lately')
-    expect(describeGoal({ ...open, pace_cents: null }).facts).toBe('A pace shows after two months of saving')
+    expect(describeGoal({ ...open, pace_cents: 0 }).says).toBe('Nothing added lately')
+    expect(describeGoal({ ...open, pace_cents: null }).says).toBe('A pace shows after two months of saving')
   })
 
   it('knows when the target is reached or the date has passed', () => {
@@ -97,7 +70,7 @@ describe('GoalsSection', () => {
     mocks.putGoals.mockImplementation(() => Promise.resolve(response([])))
   })
 
-  it('lists each goal with saved of target, a sentence and the facts', async () => {
+  it('lists each goal with saved of target and one sentence', async () => {
     mocks.getGoals.mockResolvedValue(
       response([
         goal(),
@@ -186,13 +159,16 @@ describe('GoalsSection', () => {
     expect(mocks.putGoals.mock.calls[0][0][0]).not.toHaveProperty('started')
   })
 
-  it('removes a goal', async () => {
-    mocks.getGoals.mockResolvedValue(response([goal(), goal({ name: 'Buffer', category_id: 14 })]))
+  it('refuses a month that is over, but keeps one that was already set', async () => {
+    mocks.getGoals.mockResolvedValue(response([goal({ status: 'late', by: '2026-10' })]))
     renderSection()
     fireEvent.click(await screen.findByRole('button', { name: /Holiday, Portugal/ }))
-    fireEvent.click(screen.getByRole('button', { name: 'Remove' }))
+    fireEvent.change(screen.getByLabelText('By (optional)'), { target: { value: '2026-09' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }))
+    expect(screen.getByRole('alert')).toHaveTextContent('Pick this month or a later one.')
+    fireEvent.change(screen.getByLabelText('By (optional)'), { target: { value: '2026-10' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }))
     await waitFor(() => expect(mocks.putGoals).toHaveBeenCalled())
-    expect(mocks.putGoals.mock.calls[0][0].map((g: { name: string }) => g.name)).toEqual(['Buffer'])
   })
 
   it('keeps the sheet open and says why when the form is wrong or the save fails', async () => {
@@ -202,6 +178,9 @@ describe('GoalsSection', () => {
     fireEvent.change(screen.getByLabelText('Target (€)'), { target: { value: '0' } })
     fireEvent.click(screen.getByRole('button', { name: 'Save' }))
     expect(screen.getByRole('alert')).toHaveTextContent('Enter a target above zero')
+    fireEvent.change(screen.getByLabelText('Target (€)'), { target: { value: '12.34.5' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }))
+    expect(screen.getByRole('alert')).toHaveTextContent(AMOUNT_HELP)
     expect(mocks.putGoals).not.toHaveBeenCalled()
 
     fireEvent.change(screen.getByLabelText('Target (€)'), { target: { value: '3000' } })
@@ -229,9 +208,21 @@ describe('GoalsSection', () => {
     expect(screen.queryByRole('button', { name: 'Add a goal' })).toBeNull()
   })
 
+  it('says to make a savings category first when there is none', async () => {
+    mocks.getGoals.mockResolvedValue(response([], { savings_categories: [] }))
+    renderSection()
+    expect(await screen.findByRole('link', { name: 'Categories in Plan' })).toHaveAttribute('href', '/setup#categories')
+    expect(screen.queryByRole('button', { name: 'Add a goal' })).toBeNull()
+  })
+
   it('shows an error when the goals cannot be loaded', async () => {
     mocks.getGoals.mockRejectedValue(new ApiError(500, 'x', null))
     renderSection()
-    expect(await screen.findByRole('alert')).toHaveTextContent('Server error 500')
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'The app is not answering properly. Try again in a minute.',
+    )
+    mocks.getGoals.mockResolvedValue(response([goal()]))
+    fireEvent.click(screen.getByRole('button', { name: 'Try again' }))
+    expect(await screen.findByRole('button', { name: /Holiday, Portugal/ })).toBeInTheDocument()
   })
 })

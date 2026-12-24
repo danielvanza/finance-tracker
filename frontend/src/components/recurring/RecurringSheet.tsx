@@ -1,9 +1,9 @@
-import { useEffect, useRef, useState } from 'react'
-import { useQueryClient } from '@tanstack/react-query'
-import { api } from '../../api'
+import { useRef, useState } from 'react'
 import { Check, X } from 'lucide-react'
 import { dayLabel } from '../../dates'
 import { formatCents, formatEuros } from '../../money'
+import Sheet from '../Sheet'
+import { useCountBill } from './useCountBill'
 import type { Recurring, RecurringItem } from './types'
 import '../../styles/recurring.css'
 
@@ -32,13 +32,15 @@ function Row({
   kind,
   data,
   open,
+  busy,
   onToggle,
   onCount,
 }: {
   item: RecurringItem
-  kind: 'due' | 'expected' | 'paid' | 'stopped' | 'ignored'
+  kind: RecurringItem['state']
   data: Recurring
   open: boolean
+  busy: boolean
   onToggle: () => void
   onCount: (item: RecurringItem, counted: boolean) => void
 }) {
@@ -67,6 +69,7 @@ function Row({
               Paid {item.last_date && dayLabel(item.last_date)}
             </>
           )}
+          {kind === 'later' && `${dayLabel(item.next_date!)} · ${item.cadence}${added}`}
           {kind === 'stopped' && lastPaid}
           {kind === 'ignored' && `${lastPaid} · ${item.cadence} · not counted`}
           {rise > 0 && <span className="rc-flag">Up {formatCents(rise)}</span>}
@@ -83,7 +86,12 @@ function Row({
             ))}
           </dl>
           {kind !== 'stopped' && (
-            <button type="button" className="btn btn-sm rc-count" onClick={() => onCount(item, kind === 'ignored')}>
+            <button
+              type="button"
+              className="btn btn-sm rc-count"
+              disabled={busy}
+              onClick={() => onCount(item, kind === 'ignored')}
+            >
               {kind === 'ignored' ? 'Count as a fixed bill again' : 'Not a fixed bill'}
             </button>
           )}
@@ -113,18 +121,20 @@ function lead(data: Recurring, due: RecurringItem[], expected: RecurringItem[]) 
   const comingExpected = expected.reduce((n, i) => n + i.remaining, 0)
   if (comingDue > 0) {
     return {
-      head: `${formatEuros(data.due_cents)} still to pay`,
+      head: `${formatEuros(data.due_cents)} in fixed bills to pay`,
       sub:
-        `${sentence(plural(comingDue, 'payment', 'payments'))} before ${end}. ` +
+        `${sentence(plural(comingDue, 'payment', 'payments'))} before ${end}.` +
         (comingExpected > 0
-          ? `${sentence(words(comingExpected))} more expected, as a bank file stops short of the date.`
-          : 'Everything else this month is already paid.'),
+          ? ` ${sentence(words(comingExpected))} more expected, as a bank file stops short of the date.`
+          : data.items.some((i) => i.state === 'paid')
+            ? ' Every other fixed bill this month is already paid.'
+            : ''),
     }
   }
   if (comingExpected > 0) {
     return { head: "Can't tell yet", sub: 'A bank file stops before these dates, so they are expected, not confirmed.' }
   }
-  return { head: 'Nothing more to pay', sub: `Every repeating payment due before ${end} is already paid.` }
+  return { head: 'Nothing more to pay', sub: `Every fixed bill due before ${end} is already paid.` }
 }
 
 function nextMonth(data: Recurring) {
@@ -148,43 +158,15 @@ function nextMonth(data: Recurring) {
   }.`
 }
 
-const FOCUSABLE = 'button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])'
-
-/** The repeating payments for one financial month, as a bottom sheet on a phone and a card on a desktop. */
+/** The fixed bills of one financial month, as a bottom sheet on a phone and a card on a desktop. */
 export default function RecurringSheet({ data, onClose }: { data: Recurring; onClose: () => void }) {
   const [openKey, setOpenKey] = useState<string | null>(null)
-  const sheet = useRef<HTMLElement>(null)
+  const first = useRef<HTMLButtonElement>(null)
   const toggle = (key: string) => setOpenKey((k) => (k === key ? null : key))
-  const qc = useQueryClient()
-  const count = async (item: RecurringItem, counted: boolean) => {
-    await (counted ? api.countBillAgain(item.key) : api.ignoreBill(item.key))
-    qc.invalidateQueries({ queryKey: ['recurring'] })
-    qc.invalidateQueries({ queryKey: ['pace'] })
-  }
-
-  useEffect(() => {
-    sheet.current?.querySelector<HTMLElement>('.tx-close')?.focus()
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        e.preventDefault()
-        onClose()
-        return
-      }
-      if (e.key !== 'Tab' || !sheet.current) return
-      const stops = [...sheet.current.querySelectorAll<HTMLElement>(FOCUSABLE)]
-      const first = stops[0]
-      const last = stops.at(-1)
-      if (e.shiftKey && document.activeElement === first) {
-        e.preventDefault()
-        last?.focus()
-      } else if (!e.shiftKey && document.activeElement === last) {
-        e.preventDefault()
-        first.focus()
-      }
-    }
-    document.addEventListener('keydown', onKey)
-    return () => document.removeEventListener('keydown', onKey)
-  }, [onClose])
+  const headline = useRef<HTMLParagraphElement>(null)
+  const { count, busy } = useCountBill()
+  const onCount = (item: RecurringItem, counted: boolean) =>
+    count(item, counted, () => headline.current?.focus({ preventScroll: true }))
 
   const of = (state: RecurringItem['state']) => data.items.filter((i) => i.state === state)
   const due = of('due')
@@ -194,7 +176,7 @@ export default function RecurringSheet({ data, onClose }: { data: Recurring; onC
   const { head, sub } = lead(data, due, expected)
   const later = data.status === 'ok' ? nextMonth(data) : null
 
-  const group = (title: string, items: RecurringItem[], kind: 'due' | 'expected' | 'paid' | 'stopped' | 'ignored') =>
+  const group = (title: string, items: RecurringItem[], kind: RecurringItem['state']) =>
     items.length > 0 && (
       <div className="rc-group">
         <h3 className="lab">{title}</h3>
@@ -206,8 +188,9 @@ export default function RecurringSheet({ data, onClose }: { data: Recurring; onC
               kind={kind}
               data={data}
               open={openKey === item.key}
+              busy={busy}
               onToggle={() => toggle(item.key)}
-              onCount={count}
+              onCount={onCount}
             />
           ))}
         </ul>
@@ -215,34 +198,29 @@ export default function RecurringSheet({ data, onClose }: { data: Recurring; onC
     )
 
   return (
-    <div className="scrim" onClick={onClose}>
-      <section
-        ref={sheet}
-        className="sheet rc-sheet"
-        role="dialog"
-        aria-modal="true"
-        aria-label="Recurring payments"
-        onClick={(e) => e.stopPropagation()}
-      >
-        <div className="tx-sheet-head">
-          <h2>Recurring payments</h2>
-          <button type="button" className="tx-close" onClick={onClose} aria-label="Close">
-            <X size={18} aria-hidden="true" />
-          </button>
-        </div>
-        <p className="rc-lead">{head}</p>
-        <p className="rc-sub">{sub}</p>
-        {group('Still to pay', due, 'due')}
-        {group('Expected', expected, 'expected')}
-        {group(
-          data.status === 'gap' && data.data_through ? `Paid up to ${dayLabel(data.data_through)}` : 'Paid this month',
-          paid,
-          'paid',
-        )}
-        {later && <p className="rc-next">{later}</p>}
-        {group('Stopped?', stopped, 'stopped')}
-        {group('Not counted as fixed bills', of('ignored'), 'ignored')}
-      </section>
-    </div>
+    <Sheet labelledBy="fixed-bills" className="rc-sheet" onClose={onClose} initialFocus={first}>
+      <div className="tx-sheet-head">
+        <h2 id="fixed-bills">Fixed bills</h2>
+        <button ref={first} type="button" className="tx-close" onClick={onClose} aria-label="Close">
+          <X size={18} aria-hidden="true" />
+        </button>
+      </div>
+      <p className="rc-lead" ref={headline} tabIndex={-1}>
+        {head}
+      </p>
+      <p className="rc-sub">{sub}</p>
+      {group('Still to pay', due, 'due')}
+      {group('Expected', expected, 'expected')}
+      {group(
+        data.status === 'gap' && data.data_through ? `Paid up to ${dayLabel(data.data_through)}` : 'Paid this month',
+        paid,
+        'paid',
+      )}
+      {group('Later', of('later'), 'later')}
+      {later && <p className="rc-next">{later}</p>}
+      {group('Stopped?', stopped, 'stopped')}
+      {group('Not counted as fixed bills', of('ignored'), 'ignored')}
+      <p className="rc-next">Is a bill missing or wrong? Tell the chat, for example: gym, €35 on the 28th.</p>
+    </Sheet>
   )
 }

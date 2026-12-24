@@ -7,7 +7,7 @@ import { dayLabel } from '../../dates'
 import { formatEuros } from '../../money'
 import ErrorBanner from '../ErrorBanner'
 import { describeApiError } from '../apiError'
-import { DEFAULT_START_DAY, monthName, rankMerchants, scopeRange } from './merchantData'
+import { inScope, monthName, notInHere, rankMerchants, scopeMonths } from './merchantData'
 import type { MerchantScope, MerchantView } from './types'
 import { useMerchantSheet } from './useMerchantSheet'
 import ViewSwitch from './ViewSwitch'
@@ -23,9 +23,9 @@ const SCOPES: Array<{ id: MerchantScope; label: string }> = [
 ]
 
 /**
- * Where the money went: merchants ranked by spend in needs and wants, for this financial month,
- * the last six, or all time. Replaces the transactions list while "Merchants" is chosen; it draws
- * its own view switch so both sit in one row. Rows open the merchant sheet (needs a
+ * Where the money went: shops ranked by spend in needs and wants, for this financial month,
+ * the last six, or all time. Replaces the payments list while "By shop" is on; it draws
+ * its own view switch so both sit in one row. Rows open the shop sheet (needs a
  * MerchantSheetProvider above).
  */
 export default function MerchantsView({ onView }: { onView: (view: MerchantView) => void }) {
@@ -36,10 +36,10 @@ export default function MerchantsView({ onView }: { onView: (view: MerchantView)
   const transactions = useQuery({ queryKey: ['transactions', 'all'], queryFn: () => api.getTransactions() })
   const categories = useQuery({ queryKey: ['categories'], queryFn: api.getCategories })
   const pace = useQuery({ queryKey: ['pace', 'current'], queryFn: () => api.getPace() })
-  const settings = useQuery({ queryKey: ['settings'], queryFn: api.getSettings })
 
-  const failed = [transactions, categories, pace, settings].find((q) => q.error)
-  const ready = transactions.data && categories.data && pace.data && settings.data
+  const queries = [transactions, categories, pace]
+  const failing = queries.filter((q) => q.error)
+  const ready = transactions.data && categories.data && pace.data
   const loaded = Boolean(ready)
 
   useEffect(() => {
@@ -47,22 +47,22 @@ export default function MerchantsView({ onView }: { onView: (view: MerchantView)
     const calm = window.matchMedia('(prefers-reduced-motion: reduce)').matches
     viewsRef.current?.scrollIntoView({ block: 'start', behavior: calm ? 'auto' : 'smooth' })
   }, [loaded])
-  const startDay =
-    Number(settings.data?.financial_month_start_day) || Number(pace.data?.start_date.slice(8)) || DEFAULT_START_DAY
 
-  const range = ready ? scopeRange(scope, pace.data!.current_month, startDay) : null
-  const ranked = ready ? rankMerchants(transactions.data!, categories.data!, range) : []
+  const months = ready ? scopeMonths(scope, pace.data!.current_month) : null
+  const inThese = ready ? inScope(transactions.data!, months) : []
+  const ranked = ready ? rankMerchants(inThese, categories.data!) : []
+  const waiting = inThese.filter((tx) => !tx.confirmed).length
   const biggest = ranked[0]?.cents ?? 1
   const status = pace.data?.status
 
-  const scopeLabel = ready
-    ? `${
-        range ? `${dayLabel(range.from)} – ${dayLabel(range.to)}` : 'Every date'
-      } · ${plural(ranked.length, 'merchant')}`
-    : ''
+  const days = () => {
+    if (scope === 'month') return `${dayLabel(pace.data!.start_date)} – ${dayLabel(pace.data!.end_date)}`
+    return months ? `${monthName(months.from)} – ${monthName(months.to)}` : 'Every month'
+  }
 
   const emptyText = () => {
     if (status === 'empty') return 'No bank files yet. Bring in a file to see where the money goes.'
+    if (status === 'gap' && scope === 'month') return "Can't tell yet."
     if (scope === 'month') return `Nothing spent in ${monthName(pace.data!.current_month)} yet.`
     return 'Nothing spent in this period.'
   }
@@ -88,17 +88,24 @@ export default function MerchantsView({ onView }: { onView: (view: MerchantView)
         </div>
       </div>
 
-      {failed ? (
-        <ErrorBanner title="Merchants didn't load" message={describeApiError(failed.error)} />
-      ) : ready ? (
+      {failing.length > 0 && (
+        <ErrorBanner
+          title={ready ? 'These figures are from before' : "Shops didn't load"}
+          message={describeApiError(failing[0].error)}
+          onRetry={() => failing.forEach((q) => void q.refetch())}
+        />
+      )}
+      {ready ? (
         <>
-          <p className="lab mer-scope">{scopeLabel}</p>
+          <p className="lab mer-scope">
+            {days()} · {plural(ranked.length, 'shop')}
+          </p>
           {status === 'gap' && scope !== 'all' && (
             <p className="tx-hint mer-scope">
               This month&apos;s bank files haven&apos;t been imported yet, so this shows what is recorded.
             </p>
           )}
-          <section className="panel cat-group" aria-label="Top merchants">
+          <section className="panel cat-group" aria-label="Shops, most spent first">
             {ranked.length === 0 ? (
               <p className="empty">
                 {emptyText()}
@@ -117,7 +124,7 @@ export default function MerchantsView({ onView }: { onView: (view: MerchantView)
                       <span className="cat-name">{m.name}</span>
                       <span className="cat-amount num">
                         {formatEuros(m.cents)}
-                        <small> · {plural(m.purchases, 'purchase')}</small>
+                        <small> · {plural(m.purchases, 'payment')}</small>
                         <ChevronRight className="mer-go" size={14} aria-hidden="true" />
                       </span>
                       <span className="meter" aria-hidden="true">
@@ -135,13 +142,16 @@ export default function MerchantsView({ onView }: { onView: (view: MerchantView)
               </button>
             )}
           </section>
+          {waiting > 0 && <p className="tx-hint mer-waiting">{notInHere(waiting)}</p>}
         </>
       ) : (
-        <div className="panel" aria-busy="true" aria-label="Loading merchants">
-          {[0, 1, 2, 3].map((i) => (
-            <span key={i} className="skeleton mer-skel-row" />
-          ))}
-        </div>
+        failing.length === 0 && (
+          <div className="panel" aria-busy="true" aria-label="Loading shops">
+            {[0, 1, 2, 3].map((i) => (
+              <span key={i} className="skeleton mer-skel-row" />
+            ))}
+          </div>
+        )
       )}
     </>
   )

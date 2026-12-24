@@ -1,10 +1,11 @@
-import type { ReactNode } from 'react'
+import { useLayoutEffect, useRef, type ReactNode } from 'react'
 import { Search, ChevronDown } from 'lucide-react'
 import type { Category } from '../../types'
 import CategorySelect from '../../components/CategorySelect'
 import ChipMenu from './ChipMenu'
 import { SOURCE_FILTERS } from './sources'
-import type { ListFilters } from './filters'
+import { THIS_MONTH, type ListFilters } from './filters'
+import { monthName } from './monthName'
 import { plural } from '../../plural'
 
 interface TransactionsToolbarProps {
@@ -12,13 +13,17 @@ interface TransactionsToolbarProps {
   categories: Category[]
   /** The unconfirmed total, whatever else is filtered; null until it is known. */
   reviewCount: number | null
-  /** False while the current financial month isn't known. */
-  monthKnown: boolean
+  /** The running financial month ('YYYY-MM'); null until it is known. */
+  thisMonth: string | null
+  /** The months that have payments, newest first. */
+  months: string[]
   /** Rows showing, rows loaded, and whether the list is ready to count. */
   shown: number
   total: number
   counted: boolean
   active: boolean
+  /** While picking rows of a filtered list: whether all of them are picked, and the switch for that. */
+  pickAll: { all: boolean; toggle: () => void } | null
   onSearch: (q: string) => void
   onChange: (patch: Partial<ListFilters>) => void
   onClear: () => void
@@ -26,35 +31,61 @@ interface TransactionsToolbarProps {
   actions?: ReactNode
 }
 
-const SOURCE_OPTIONS = SOURCE_FILTERS.map((s) => ({ value: s, label: s === 'all' ? 'All sources' : s.toUpperCase() }))
+const SOURCE_LABELS: Record<string, string> = { all: 'All sources', ing: 'ING', manual: 'Added by hand' }
+const SOURCE_OPTIONS = SOURCE_FILTERS.map((s) => ({ value: s, label: SOURCE_LABELS[s] }))
+
+function toTop(el: HTMLElement | null) {
+  if (window.matchMedia?.('(max-width: 1099px)').matches) el?.scrollIntoView({ block: 'start' })
+}
+
+function monthOptions(months: string[], thisMonth: string | null) {
+  const year = thisMonth?.slice(0, 4)
+  return [
+    { value: 'all', label: 'All months' },
+    ...(thisMonth === null ? [] : [{ value: THIS_MONTH, label: 'This month' }]),
+    ...months
+      .filter((m) => m !== thisMonth)
+      .map((m) => ({ value: m, label: monthName(m, { year: m.slice(0, 4) !== year }) })),
+  ]
+}
 
 export default function TransactionsToolbar({
   filters,
   categories,
   reviewCount,
-  monthKnown,
+  thisMonth,
+  months,
   shown,
   total,
   counted,
   active,
+  pickAll,
   onSearch,
   onChange,
   onClear,
   actions,
 }: TransactionsToolbarProps) {
   const category = categories.find((c) => c.id === filters.categoryId) ?? null
+  const month = filters.month === thisMonth && thisMonth !== null ? THIS_MONTH : (filters.month ?? 'all')
+  const controls = useRef<HTMLDivElement>(null)
+  const search = useRef<HTMLInputElement>(null)
+  useLayoutEffect(() => {
+    if (active && document.activeElement === search.current) toTop(controls.current)
+  }, [active])
 
   return (
-    <div className="tx-controls">
+    <div className="tx-controls" ref={controls}>
       <label className="tx-search">
         <Search size={16} aria-hidden="true" />
         <input
+          ref={search}
           className="field"
           type="search"
           placeholder="Search name or amount"
           aria-label="Search payments"
           value={filters.q}
           onChange={(e) => onSearch(e.target.value)}
+          onFocus={() => toTop(controls.current)}
         />
       </label>
 
@@ -64,7 +95,7 @@ export default function TransactionsToolbar({
           aria-pressed={filters.needsReview}
           onClick={() => onChange({ needsReview: !filters.needsReview })}
         >
-          Needs review
+          To sort
           {reviewCount != null && (
             <>
               {' '}
@@ -72,17 +103,17 @@ export default function TransactionsToolbar({
             </>
           )}
         </button>
-        <button
-          type="button"
-          aria-pressed={filters.thisMonth}
-          disabled={!monthKnown}
-          onClick={() => onChange({ thisMonth: !filters.thisMonth })}
-        >
-          This month
-        </button>
+        <ChipMenu
+          label="Month"
+          options={monthOptions(months, thisMonth)}
+          value={month}
+          neutral="all"
+          onChange={(m) => onChange({ month: m === 'all' ? null : m })}
+        />
         <CategorySelect
           categories={categories}
           value={filters.categoryId}
+          allLabel="All categories"
           onChange={(id) => onChange({ categoryId: id })}
           renderTrigger={({ open, toggle }) => (
             <button
@@ -112,6 +143,11 @@ export default function TransactionsToolbar({
       <div className="tx-count">
         <p aria-live="polite">
           <span className="num">{counted ? (active ? `${shown} of ${total}` : plural(total, 'payment')) : ' '}</span>
+          {pickAll && (
+            <button type="button" className="btn btn-sm btn-quiet" onClick={pickAll.toggle}>
+              {pickAll.all ? 'Select none' : `Select all ${shown}`}
+            </button>
+          )}
           {active && (
             <button type="button" className="btn btn-sm btn-quiet" onClick={onClear}>
               Clear

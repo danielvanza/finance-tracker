@@ -18,6 +18,7 @@ import money
 from categorizer import claude_cli
 from categorizer.ai import batch_categorise_with_ai
 from categorizer.rules import fits, is_sign_compatible, matching_rule, squeeze
+from importers.ing import written
 from models import AskShop, Category, CategoryType, Rule, Setting, Transaction
 
 logger = logging.getLogger(__name__)
@@ -28,6 +29,7 @@ MIN_ONE_WORD = 4
 PATTERN_WORDS = 3
 NAME_WORDS = 6
 CODE_LENGTH, CODE_DIGITS = 10, 4
+NOTE_CHARS = 80
 _PAYMENT_SERVICES = {
     "sumup",
     "paypal",
@@ -81,6 +83,17 @@ _SERVICE_FILLER = {
     "netherlands",
     "nederland",
     "ireland",
+    "abn",
+    "amro",
+    "asn",
+    "bunq",
+    "knab",
+    "rabo",
+    "rabobank",
+    "regiobank",
+    "revolut",
+    "sns",
+    "triodos",
 }
 OWN_NAMES = "own_names"
 MAX_OPTIONS = 3
@@ -134,13 +147,24 @@ def shop_pattern(description: str) -> str:
 
 
 def hides_shop(pattern: str) -> bool:
-    """Whether a pattern names only a payment service, such as "aab inz tikkie" or "paypal europe s.a.r.l.
-    et cie s.c.a": what was bought is different every time, so one answer says nothing about the next.
+    """Whether a pattern names only a payment service, such as "aab inz tikkie", "tikkie via rabobank" or
+    "paypal europe s.a.r.l. et cie s.c.a": what was bought is different every time, so one answer says nothing
+    about the next.
     """
     words = [w.strip(".,*_-") for w in pattern.split()]
     service = [w for w in words if any(name in w for name in _PAYMENT_SERVICES)]
     telling = [w for w in words if w not in service and w not in _SERVICE_FILLER and len(w) >= 3]
     return bool(service) and not telling
+
+
+def names_shop(pattern: str) -> bool:
+    """Whether a pattern stands for one shop or person, so that it can have a rule or be always asked about."""
+    return len(pattern) >= MIN_PATTERN and not hides_shop(pattern)
+
+
+def typed_note(tx: Transaction) -> str:
+    """What the payer typed with a payment, on one line and cut short; empty when nothing."""
+    return " ".join(written(tx.note).split())[:NOTE_CHARS]
 
 
 def ask_shops(db: Session) -> list[str]:
@@ -154,12 +178,33 @@ def asks(description: str, asked: list[str]) -> bool:
     return any(fits(pattern, text) for pattern in asked)
 
 
+def can_remember(db: Session, tx: Transaction) -> bool:
+    """Whether a rule could be made for this payment's shop."""
+    return names_shop(shop_pattern(tx.description)) and not asks(tx.description, ask_shops(db))
+
+
+def can_always_ask(db: Session, tx: Transaction) -> bool:
+    """Whether to offer always asking about this payment's shop: it can be, it is not yet, and its other
+    counted payments in this direction are in two or more categories.
+    """
+    if not can_remember(db, tx):
+        return False
+    pattern = shop_pattern(tx.description)
+    counted = db.query(Transaction.category_id, Transaction.description).filter(
+        Transaction.confirmed.is_(True),
+        Transaction.category_id.is_not(None),
+        Transaction.id != tx.id,
+        (Transaction.amount > 0) == (tx.amount > 0),
+    )
+    return len({cid for cid, description in counted if fits(pattern, squeeze(description))}) > 1
+
+
 def always_ask(db: Session, tx: Transaction) -> tuple[str, list[str]]:
     """Mark this payment's shop as different every time. Returns the shop's pattern and the rules that
     sorted it, which are removed: from now on its payments are asked about.
     """
     pattern = shop_pattern(tx.description)
-    if len(pattern) < MIN_PATTERN or hides_shop(pattern):
+    if not names_shop(pattern):
         raise ValueError("This payment's description does not name a shop, so there is no shop to always ask about")
     if db.get(AskShop, pattern) is None:
         db.add(AskShop(pattern=pattern))
@@ -190,7 +235,7 @@ def rule_text(tx: Transaction) -> str | None:
     if tx.category is None or tx.is_refund or tx.splits or not is_sign_compatible(tx.amount, tx.category):
         return None
     pattern = shop_pattern(tx.description)
-    return None if len(pattern) < MIN_PATTERN or hides_shop(pattern) else pattern
+    return pattern if names_shop(pattern) else None
 
 
 def _rule_of(rules: list[Rule], pattern: str, tx: Transaction) -> Rule | None:
@@ -240,18 +285,25 @@ def remember(db: Session, tx: Transaction) -> Rule | None:
     return rule
 
 
+def same_shop(db: Session, tx: Transaction) -> list[Transaction]:
+    """The other waiting payments of this payment's shop in the same direction; none when its shop is hidden."""
+    pattern = shop_pattern(tx.description)
+    if hides_shop(pattern):
+        return []
+    return [
+        other
+        for other in waiting(db)
+        if other.id != tx.id and (other.amount > 0) == (tx.amount > 0) and fits(pattern, squeeze(other.description))
+    ]
+
+
 def settle_like(db: Session, tx: Transaction) -> list[Transaction]:
     """The same shop's other waiting payments follow the answer just given for this one."""
-    if tx.category is None or tx.is_refund or tx.splits:
-        return []
-    pattern = shop_pattern(tx.description)
-    if hides_shop(pattern) or asks(tx.description, ask_shops(db)):
+    if tx.category is None or tx.is_refund or tx.splits or asks(tx.description, ask_shops(db)):
         return []
     settled = []
-    for other in waiting(db):
-        if other.id == tx.id or other.is_refund or (other.amount > 0) != (tx.amount > 0):
-            continue
-        if fits(pattern, squeeze(other.description)) and is_sign_compatible(other.amount, tx.category):
+    for other in same_shop(db, tx):
+        if not other.is_refund and is_sign_compatible(other.amount, tx.category):
             other.category_id = tx.category_id
             other.confirmed = True
             other.categorised_by = "rule"

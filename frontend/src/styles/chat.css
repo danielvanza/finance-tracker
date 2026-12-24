@@ -28,6 +28,16 @@
   outline-offset: 2px;
 }
 
+.chat-unread {
+  position: absolute;
+  top: 12px;
+  right: 12px;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--accent);
+}
+
 .chat-fab {
   transition:
     transform var(--press-out),
@@ -66,24 +76,15 @@
   background: var(--scrim);
 }
 
+html:has(> body .chat-dialog:modal) {
+  overflow: hidden;
+}
+
 .chat-sheet {
   position: relative;
   display: flex;
   flex-direction: column;
   height: 100%;
-}
-
-.chat-grab {
-  position: absolute;
-  top: 0.5rem;
-  left: 50%;
-  z-index: 1;
-  width: 44px;
-  height: 5px;
-  margin-left: -22px;
-  border-radius: 999px;
-  background: var(--muted);
-  opacity: 0.45;
 }
 
 .hf-chat {
@@ -174,6 +175,10 @@
   font-weight: 600;
 }
 
+.hf-chat .bk-btn-quiet {
+  color: var(--text);
+}
+
 .hf-chat .bk-stale {
   padding: 0.5rem 0.7rem;
   border: 0;
@@ -202,14 +207,19 @@
   color: var(--quiet);
 }
 
-.hf-chat :is(.bk-btn, .bk-model) {
+:root[data-theme='night'] .hf-chat :is(.bk-card, .bk-reply) .bk-btn:not(.bk-btn-primary, :disabled) {
+  background: color-mix(in srgb, var(--raised) 88%, var(--ink));
+}
+
+.hf-chat :is(.bk-btn, .bk-model, .bk-icon, .bk-quiet-btn, .bk-picker-trigger) {
   transition:
     transform var(--press-out),
     box-shadow var(--press-out),
     background-color var(--press-out);
 }
 
-.hf-chat :is(.bk-btn, .bk-model):is(:active, .is-pressed):not(:disabled) {
+.hf-chat.hf-chat
+  :is(.bk-btn, .bk-model, .bk-icon, .bk-quiet-btn, .bk-picker-trigger):is(:active, .is-pressed):not(:disabled) {
   background: var(--press-tint);
   box-shadow: var(--press-held);
   transform: scale(0.975);
@@ -219,7 +229,7 @@
     background-color var(--press-in);
 }
 
-.hf-chat .bk-btn-primary:is(:active, .is-pressed):not(:disabled) {
+.hf-chat.hf-chat .bk-btn-primary:is(:active, .is-pressed):not(:disabled) {
   background: color-mix(in srgb, var(--accent) 85%, var(--ink));
 }
 
@@ -334,8 +344,13 @@
 }
 
 .hf-all > summary {
+  padding-block: calc((var(--tap) - 1lh) / 2);
   cursor: pointer;
-  color: var(--quiet);
+  color: var(--text);
+}
+
+.hf-chat a.bk-btn {
+  text-decoration: none;
 }
 
 .hf-batch {
@@ -373,10 +388,6 @@
   .chat-dialog {
     height: 100dvh;
     border-radius: 0;
-  }
-
-  .chat-grab {
-    display: none;
   }
 
   .hf-chat .bk-head {
@@ -418,10 +429,6 @@
   :root[data-chat-docked] .shell {
     padding-right: var(--chat-width);
   }
-
-  .chat-grab {
-    display: none;
-  }
 }
 
 @media (min-width: 1024px) and (max-width: 1279px) {
@@ -446,50 +453,70 @@
     grid-template-columns: minmax(0, 1fr);
     gap: 0.6rem;
   }
+
+  :root[data-chat-docked] .trend-whole-ledger {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  :root[data-chat-docked] .trend-whole-ledger > div:nth-child(odd) {
+    padding-left: 0;
+    border-left: 0;
+  }
+}
+
+@media (min-width: 1024px) and (max-width: 1099.98px) {
+  :root[data-chat-docked] .setup-rule-form {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  :root[data-chat-docked] .setup-rule-form > .btn {
+    justify-self: start;
+  }
+
+  :root[data-chat-docked] .content .rules-table :is(th, td) {
+    padding-inline: 0.4rem;
+  }
 }
 
 @media (min-width: 1024px) and (max-width: 1679px) {
-  :root[data-chat-docked] .side-stack {
-    flex-direction: column;
-    align-items: stretch;
-  }
-
-  :root[data-chat-docked] .side-stack > .link-row {
-    width: auto;
-  }
-
-  :root[data-chat-docked] .ov {
-    grid-template-columns: minmax(0, 1fr);
-    grid-template-areas:
-      'hero'
-      'side'
-      'main'
-      'more';
-    gap: 1.25rem;
-  }
-
-  :root[data-chat-docked] .ov-figure {
-    font-size: 3.5rem;
-  }
-
   :root[data-chat-docked] .trends-grid {
     grid-template-columns: minmax(0, 1fr);
   }
 
-  :root[data-chat-docked] .tx-table :is(th, td):nth-child(5),
-  :root[data-chat-docked] .tx-table :is(th, td):nth-child(6) {
+  :root[data-chat-docked] .trend-whole {
+    display: block;
+  }
+
+  :root[data-chat-docked] .trend-whole-ledger {
+    margin-top: 1rem;
+  }
+}
+
+@media (min-width: 1280px) and (max-width: 1439.98px) {
+  :root[data-chat-docked] .tx-table :is(th, td):nth-last-child(2) {
     display: none;
   }
 
-  :root[data-chat-docked] .tx-table td:nth-child(8) {
+  :root[data-chat-docked] .tx-table .tx-cat-btn {
     white-space: normal;
-    width: 1%;
   }
 
-  :root[data-chat-docked] .tx-table td:nth-child(8) .btn-sm {
-    display: flex;
-    margin-inline-start: auto;
+  :root[data-chat-docked] .tx-table tr:has(.is-review) .tx-date::after {
+    content: 'to sort';
+    display: block;
+    font-weight: 600;
+    font-size: 0.75rem;
+    color: var(--watch-ink);
   }
+
+  :root[data-chat-docked] .content .tx-table :is(th, td) {
+    padding-inline: 0.4rem;
+  }
+}
+
+.hf-chat .bk-notice {
+  position: sticky;
+  bottom: 0;
 }
 
 @media (prefers-reduced-motion: no-preference) {

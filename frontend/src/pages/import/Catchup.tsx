@@ -1,5 +1,6 @@
 import { Check } from 'lucide-react'
 import { dayLabel } from '../../dates'
+import { plural } from '../../plural'
 import type { Pace } from '../../types'
 import { BANKS } from './bank'
 import { catchupProgress, type CatchupPath } from './catchup'
@@ -14,23 +15,23 @@ interface Props {
   imported: string[]
 }
 
-/** A short path above the page for picking up after a gap: the banks behind, the review, the month. */
+/** A short path above the page for picking up after a gap: the banks behind, the payments to sort, Overview. */
 export default function Catchup({ path, pace, imported }: Props) {
   const { done, current } = catchupProgress(path, pace ?? null, imported)
   const last = lastDates(pace)
   const left = done.filter((d) => !d).length
-  const review = pace?.to_review ?? 0
+  const toSort = pace?.to_review ?? 0
 
   const steps: Array<{ name: string; note: string; done: boolean }> = path.empty
     ? [{ name: 'A bank file', note: 'none yet', done: done[0] }]
     : path.banks.map((s, i) => ({ name: BANKS[s], note: `to ${dayLabel(last[s] as string)}`, done: done[i] }))
   steps.push(
     {
-      name: 'Review',
-      note: pace ? (review > 0 ? `${review} to look at` : 'nothing to look at') : '',
-      done: left === 0 && review === 0,
+      name: 'Sort',
+      note: pace ? (toSort > 0 ? plural(toSort, 'payment') : 'nothing to sort') : '',
+      done: left === 0 && toSort === 0,
     },
-    { name: 'The month', note: 'where you stand', done: false },
+    { name: 'Overview', note: 'where you stand', done: false },
   )
 
   const doneNames = path.empty ? [] : path.banks.filter((_, i) => done[i]).map((s) => BANKS[s])
@@ -41,8 +42,8 @@ export default function Catchup({ path, pace, imported }: Props) {
         ? 'Almost there'
         : doneNames.length === 0
           ? path.from
-            ? `From ${dayLabel(path.from)}`
-            : 'Picking up'
+            ? `Catch up from ${dayLabel(path.from)}`
+            : 'Catch up'
           : left === 1
             ? 'One bank to go'
             : `${WORDS[left] ?? left} banks to go`

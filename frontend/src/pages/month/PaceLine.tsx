@@ -1,4 +1,4 @@
-import { useState, type KeyboardEvent, type PointerEvent } from 'react'
+import { useEffect, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react'
 import { dayLabel } from '../../dates'
 import { formatEuros } from '../../money'
 import type { Pace } from '../../types'
@@ -9,16 +9,27 @@ const addDays = (iso: string, days: number) => {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
 }
 
-/** The month as one line: the plan dashed, spending solid over a fading area, the last day the files show a dot with a pill saying over or under pace; the line turns amber when over. */
+/** The month as one line: the plan up to each day dashed, spending solid over a fading area, the last day the files show a dot with a pill saying over or under pace; the line turns amber when over. */
 export default function PaceLine({ pace }: { pace: Pace }) {
   const [hover, setHover] = useState<number | null>(null)
+  const plot = useRef<HTMLDivElement>(null)
+  const reading = hover !== null
+  useEffect(() => {
+    if (!reading) return
+    const elsewhere = (e: Event) => {
+      if (!plot.current?.contains(e.target as Node)) setHover(null)
+    }
+    document.addEventListener('pointerdown', elsewhere)
+    return () => document.removeEventListener('pointerdown', elsewhere)
+  }, [reading])
   const { daily, days_total: total, spendable_plan_cents: plan, day_number: dayNumber } = pace
   const lastDay = total - 1
 
   const top = Math.max(plan, ...daily.map((d) => d.cumulative_cents), 1) * 1.04
   const x = (day: number) => (day / lastDay) * 100
   const y = (cents: number) => 100 - (Math.max(cents, 0) / top) * 100
-  const planAt = (day: number) => Math.floor((plan * (day + 1)) / total)
+  const planAt = (day: number) => pace.plan_daily?.[day] ?? Math.floor((plan * (day + 1)) / total)
+  const planned = Array.from({ length: total }, (_, day) => `${x(day)},${y(planAt(day))}`).join(' ')
 
   const today = dayNumber === null ? null : dayNumber - 1
   const lastIndex = daily.length - 1
@@ -45,6 +56,8 @@ export default function PaceLine({ pace }: { pace: Pace }) {
       : null
   const markX = reachesToday ? x(today!) : lastX
   const markY = reachesToday ? y(lastSpent) : daily.length > 0 ? y(lastSpent) : 100
+
+  const side = markX < 30 ? ' is-start' : markX > 60 ? ' is-end' : ''
 
   const onMove = (e: PointerEvent<HTMLDivElement>) => {
     const box = e.currentTarget.getBoundingClientRect()
@@ -80,8 +93,11 @@ export default function PaceLine({ pace }: { pace: Pace }) {
         tabIndex={0}
         role="group"
         aria-label={`${summary} Arrow keys read the line day by day.`}
+        ref={plot}
+        onPointerDown={onMove}
         onPointerMove={onMove}
-        onPointerLeave={() => setHover(null)}
+        onPointerLeave={(e) => e.pointerType !== 'touch' && setHover(null)}
+        onPointerCancel={() => setHover(null)}
         onKeyDown={onKey}
         onBlur={() => setHover(null)}
       >
@@ -92,7 +108,7 @@ export default function PaceLine({ pace }: { pace: Pace }) {
               <stop offset="1" className="pace-fade-end" />
             </linearGradient>
           </defs>
-          <line className="pace-plan" x1="0" y1={y(0)} x2="100" y2={y(plan)} />
+          <polyline className="pace-plan" points={planned} />
           {area && <polygon className="pace-area" points={area} fill="url(#pace-fade)" />}
           {points.length > 1 && <polyline className="pace-spent" points={spent} />}
         </svg>
@@ -109,10 +125,8 @@ export default function PaceLine({ pace }: { pace: Pace }) {
         )}
         {verdict && hover === null && (
           <span
-            className={`pace-pill ${verdict.over ? 'is-over' : 'is-under'}`}
-            style={
-              markX > 60 ? { right: `${100 - markX}%`, top: `${markY}%` } : { left: `${markX}%`, top: `${markY}%` }
-            }
+            className={`pace-pill ${verdict.over ? 'is-over' : 'is-under'}${side}${markY < 15 ? ' is-below' : ''}`}
+            style={{ [markX > 60 ? 'right' : 'left']: `${markX > 60 ? 100 - markX : markX}%`, top: `${markY}%` }}
           >
             {verdict.text}
           </span>

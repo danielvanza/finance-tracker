@@ -10,6 +10,7 @@ quiet hours. One unasked message the chat has not been shown yet is replaced by 
 import json
 import logging
 import os
+import textwrap
 import threading
 
 from botkit import ActionContext
@@ -20,7 +21,6 @@ import guesses
 from assistant import actions
 from categorizer import claude_cli
 from db import SessionLocal
-from importers.ing import written
 from models import Category, Transaction
 
 logger = logging.getLogger(__name__)
@@ -28,10 +28,10 @@ logger = logging.getLogger(__name__)
 QUESTIONS_OPEN = 3
 QUESTION_CHANNEL = "telegram"
 HISTORY_LIMIT = 400
-NOTE_CHARS = 80
 REMEMBER_NAME = 30
 SOMETHING_ELSE = "Tell me in a few words what {name} is, and I will sort it."
 SOMETHING_ELSE_LABEL = "Something else"
+SAY_WHAT_LABEL = "Say what it is"
 
 
 def _bot():
@@ -50,17 +50,16 @@ def _question_text(group: guesses.Group) -> str:
 
 
 def question_buttons(payload: dict) -> list[dict]:
-    """An open question: one button per likely category, then Something else. An answered one: the offer to
-    remember the shop, while it stands.
+    """An open question: one button per likely category, then Something else until that was tapped. An answered
+    one: the offer to remember the shop, while it stands.
     """
     if payload.get("status") == "open":
-        return [
-            *(
-                {"action": "answer", "label": option["label"][:60], "value": i}
-                for i, option in enumerate(payload.get("options") or [])
-            ),
-            {"action": "something_else", "label": SOMETHING_ELSE_LABEL, "style": "quiet"},
-        ]
+        options = payload.get("options") or []
+        buttons = [{"action": "answer", "label": option["label"][:60], "value": i} for i, option in enumerate(options)]
+        if not payload.get("asked_what"):
+            label = SOMETHING_ELSE_LABEL if options else SAY_WHAT_LABEL
+            buttons.append({"action": "something_else", "label": label, "style": "quiet"})
+        return buttons
     offer = payload.get("offer")
     return [{"action": "remember", "label": offer["label"]}] if offer else []
 
@@ -149,7 +148,7 @@ def ask_questions(channel: str = QUESTION_CHANNEL, unasked: bool = False) -> int
                                 k: actions.describe_transaction(t)[k]
                                 for k in ("date_label", "amount_label", "description")
                             },
-                            "note": " ".join(written(t.note).split())[:NOTE_CHARS],
+                            "note": guesses.typed_note(t),
                         }
                         for t in rows[:3]
                     ],
@@ -169,7 +168,9 @@ def ask_questions(channel: str = QUESTION_CHANNEL, unasked: bool = False) -> int
 
 def remember_label(rows: list[Transaction]) -> str:
     if len(rows) == 1:
-        return f"Remember {guesses.shop_name(rows[0])[:REMEMBER_NAME]} for next time"
+        name = guesses.shop_name(rows[0])
+        short = textwrap.shorten(name, REMEMBER_NAME, placeholder="…")
+        return f"Remember {short if short != '…' else name[: REMEMBER_NAME - 1] + '…'} for next time"
     return f"Remember these {len(rows)} shops"
 
 
@@ -237,13 +238,13 @@ def remember(ctx: ActionContext) -> None:
 
 
 def something_else(ctx: ActionContext) -> None:
-    """A tap on a question's "Something else": the app asks what it is, as a line of the conversation, so that
+    """A tap on a question's "Something else" (or "Say what it is"): the app asks what it is, as a line of the conversation, so that
     Claude knows which payment the words that follow are about.
     """
     payload = _question_payload(ctx)
     if payload is None or payload.get("status") != "open" or payload.get("asked_what"):
         return
-    ctx.update(payload={"asked_what": True})
+    ctx.update(payload={"asked_what": True}, buttons=question_buttons({**payload, "asked_what": True}))
     ctx.say(
         "answer",
         SOMETHING_ELSE.format(name=payload.get("name") or "this"),

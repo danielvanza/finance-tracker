@@ -5,8 +5,9 @@ import { MemoryRouter } from 'react-router-dom'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import Month from '../pages/Month'
 import Categories from '../pages/month/Categories'
-import { api } from '../api'
-import type { BudgetRow, FreeToSpend, Pace } from '../types'
+import NoticeProvider from '../components/notice/NoticeProvider'
+import { api, ApiError } from '../api'
+import type { AnsweredTransaction, BudgetRow, FreeToSpend, Pace, SavedPlan, Transaction } from '../types'
 
 const spentPerDay = [
   99.35, 0, 1868.14, 92.5, 212.64, 14.69, 32.37, 40.64, 1217.99, 31.3, 109.67, 82.75, 0, 67.63, 57.86, 35.68,
@@ -48,28 +49,35 @@ vi.mock('../api', () => ({
     getBudget: vi.fn(() => Promise.resolve([])),
     getCategories: vi.fn(() => Promise.resolve([])),
     getTransactions: vi.fn(() => Promise.resolve([])),
-    getDashboard: vi.fn(() =>
-      Promise.resolve({
-        month: '2026-11',
-        total_income_cents: 0,
-        total_expenses_cents: 0,
-        total_savings_cents: 0,
-        left_over_cents: 0,
-        category_breakdown: [],
-        income_breakdown: [],
-        needs_wants_savings: { needs_cents: 0, wants_cents: 0, savings_cents: 0 },
-      }),
-    ),
-    patchBudget: vi.fn(() => Promise.resolve({})),
+    getSettings: vi.fn(() => Promise.resolve({ target_split: '50/30/20' })),
+    patchBudget: vi.fn(),
+    patchTransaction: vi.fn(),
+    restoreTransactions: vi.fn(() => Promise.resolve({ restored: 1 })),
+    ignoreBill: vi.fn(() => Promise.resolve({})),
+    countBillAgain: vi.fn(() => Promise.resolve({})),
   },
   BASE: '/api',
   apiFetch: vi.fn(() => Promise.resolve({ status: 'none', items: [] })),
-  ApiError: class extends Error {},
+  ApiError: class extends Error {
+    status: number
+    detail: string | null
+    constructor(status: number, message: string, detail: string | null) {
+      super(message)
+      this.status = status
+      this.detail = detail
+    }
+  },
 }))
 
-const wrap = (ui: React.ReactElement, client = new QueryClient({ defaultOptions: { queries: { retry: false } } })) => (
+const wrap = (
+  ui: React.ReactElement,
+  client = new QueryClient({ defaultOptions: { queries: { retry: false } } }),
+  at = '/',
+) => (
   <QueryClientProvider client={client}>
-    <MemoryRouter>{ui}</MemoryRouter>
+    <MemoryRouter initialEntries={[at]}>
+      <NoticeProvider>{ui}</NoticeProvider>
+    </MemoryRouter>
   </QueryClientProvider>
 )
 
@@ -153,7 +161,7 @@ describe('Month top block: money left to spend', () => {
       }),
     )
     render(wrap(<Month />))
-    const card = (await screen.findByRole('heading', { name: /Still to pay before payday/ })).closest('section')!
+    const card = (await screen.findByRole('heading', { name: /To pay or set aside before payday/ })).closest('section')!
     expect(within(card).getByRole('heading').textContent).toContain('€375')
     const names = within(card)
       .getAllByRole('listitem')
@@ -320,12 +328,12 @@ describe('Month links to the payments behind its figures', () => {
 
   it('puts payments to sort and categories over plan under Needs you, and says All sorted without any', async () => {
     vi.mocked(api.getPace).mockResolvedValue(pace({ free: free(), to_review: 6 }))
-    vi.mocked(api.getCategories).mockResolvedValueOnce([{ id: 3, name: 'Utilities', type: 'needs', sort_order: 1 }])
     vi.mocked(api.getBudget).mockResolvedValueOnce([
       {
         id: 1,
         category_id: 3,
         category_name: 'Utilities',
+        category_type: 'needs',
         month: '2026-11',
         planned_amount_cents: 20000,
         actual_amount_cents: 23900,
@@ -353,16 +361,12 @@ describe('Needs you keeps small overruns quiet', () => {
 
   it('gives a big overrun its own red row and folds the small ones into one line', async () => {
     vi.mocked(api.getPace).mockResolvedValue(pace({ free: free() }))
-    vi.mocked(api.getCategories).mockResolvedValueOnce([
-      { id: 1, name: 'Clothing', type: 'wants', sort_order: 1 },
-      { id: 2, name: 'Takeaway', type: 'wants', sort_order: 2 },
-      { id: 3, name: 'Cinema', type: 'wants', sort_order: 3 },
-    ])
     vi.mocked(api.getBudget).mockResolvedValueOnce([
       {
         id: 1,
         category_id: 1,
         category_name: 'Clothing',
+        category_type: 'wants',
         month: '2026-11',
         planned_amount_cents: 10000,
         actual_amount_cents: 20800,
@@ -371,6 +375,7 @@ describe('Needs you keeps small overruns quiet', () => {
         id: 2,
         category_id: 2,
         category_name: 'Takeaway',
+        category_type: 'wants',
         month: '2026-11',
         planned_amount_cents: 20000,
         actual_amount_cents: 20600,
@@ -379,6 +384,7 @@ describe('Needs you keeps small overruns quiet', () => {
         id: 3,
         category_id: 3,
         category_name: 'Cinema',
+        category_type: 'wants',
         month: '2026-11',
         planned_amount_cents: 10000,
         actual_amount_cents: 10300,
@@ -424,7 +430,8 @@ describe('Categories', () => {
     todayPct: 50,
     payments: null,
     elapsed: null,
-    onError: () => {},
+    byNow: undefined,
+    known: true,
   }
 
   it('keeps the open row where it is when its plan changes, and sorts when it closes', async () => {
@@ -461,11 +468,31 @@ describe('Categories', () => {
     expect(screen.getByRole('button', { name: /Fun/ })).not.toHaveTextContent(/On course|paid/)
   })
 
-  it('adds no words when the month is not known', () => {
-    const rows = [row(10, 'Allowance', 120000, 120000, 'wants')]
-    render(wrap(<Categories rows={rows} {...props} todayPct={null} />))
-    expect(screen.getByRole('button', { name: /Allowance/ })).not.toHaveTextContent('paid')
+  it('shows only the plans when the month is not known, and calls nothing untouched', () => {
+    const rows = [row(10, 'Allowance', 0, 120000, 'wants'), row(11, 'Fun', 0, 10000, 'wants')]
+    render(wrap(<Categories rows={rows} {...props} known={false} todayPct={null} />))
+    expect(screen.getByText('2 categories')).toBeInTheDocument()
+    expect(screen.queryByText(/untouched/)).toBeNull()
+    expect(screen.getByRole('button', { name: /Allowance/, hidden: true })).toHaveTextContent('Allowance€1.200 planned')
   })
+
+  it('compares a row with what its plan had room for by now, so an early bill is not ahead', () => {
+    const rows = [row(10, 'Utilities', 16000, 20000), row(11, 'Food', 16000, 20000)]
+    render(
+      wrap(
+        <Categories
+          rows={rows}
+          {...props}
+          payments={{ 10: 3, 11: 3 }}
+          elapsed={0.5}
+          byNow={{ 10: 17000, 11: 10000 }}
+        />,
+      ),
+    )
+    expect(screen.getByRole('button', { name: /Utilities/ })).not.toHaveTextContent('On course')
+    expect(screen.getByRole('button', { name: /Food/ })).toHaveTextContent('On course for about €320, €120 over')
+  })
+
   it('ends an opened category with a link to all its payments, only when it has some', async () => {
     const user = userEvent.setup()
     vi.mocked(api.getTransactions).mockImplementation((p) =>
@@ -494,7 +521,7 @@ describe('Categories', () => {
     )
     const { rerender } = render(wrap(<Categories rows={base} {...props} />))
     await user.click(screen.getByRole('button', { name: /Taxes/ }))
-    await screen.findByText('No confirmed transactions this month.')
+    await screen.findByText('No sorted payments in this month.')
     expect(screen.queryByRole('link', { name: 'All payments' })).toBeNull()
     await user.click(screen.getByRole('button', { name: /Taxes/ }))
     await user.click(screen.getByRole('button', { name: /Food/ }))
@@ -505,7 +532,239 @@ describe('Categories', () => {
     rerender(wrap(<Categories rows={base} {...props} isCurrent={false} />))
     expect(await screen.findByRole('link', { name: 'All payments' })).toHaveAttribute(
       'href',
-      '/transactions?category=2',
+      '/transactions?category=2&month=2026-11',
     )
+  })
+
+  const openUtilities = async () => {
+    const user = userEvent.setup()
+    render(wrap(<Categories rows={base} {...props} categories={shops} />))
+    await user.click(screen.getByRole('button', { name: /Utilities/ }))
+    return { user, field: await screen.findByLabelText('Planned') }
+  }
+  const shops = [
+    { id: 3, name: 'Utilities', type: 'needs' as const, sort_order: 1 },
+    { id: 7, name: 'Clothing', type: 'wants' as const, sort_order: 2 },
+  ]
+  const saved = (months_changed: number) => ({ months_changed }) as SavedPlan
+
+  it('says which months a new plan went to, and Undo puts the old amount back', async () => {
+    vi.mocked(api.getTransactions).mockResolvedValue([])
+    vi.mocked(api.patchBudget).mockResolvedValue(saved(3))
+    const { user, field } = await openUtilities()
+    await user.clear(field)
+    await user.type(field, '1.250,00{Enter}')
+    expect(api.patchBudget).toHaveBeenLastCalledWith(3, 125000)
+    expect(await screen.findByText('Plan for Utilities saved, also for the 2 months after it.')).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Undo' }))
+    expect(await screen.findByText('Undone.')).toBeInTheDocument()
+    expect(api.patchBudget).toHaveBeenLastCalledWith(3, 20000)
+    expect(field).toHaveValue('200')
+  })
+
+  it('says under the field why a plan was not saved, and tries again', async () => {
+    vi.mocked(api.getTransactions).mockResolvedValue([])
+    vi.mocked(api.patchBudget)
+      .mockReset()
+      .mockRejectedValueOnce(new ApiError(500, '', null))
+      .mockResolvedValue(saved(1))
+    const { user, field } = await openUtilities()
+    await user.clear(field)
+    await user.type(field, 'abc{Enter}')
+    expect(field).toBeInvalid()
+    expect(field).toHaveAccessibleDescription('Type the amount like 12,50 or 1.250,00.')
+    expect(api.patchBudget).not.toHaveBeenCalled()
+    await user.clear(field)
+    await user.type(field, '250{Enter}')
+    await waitFor(() => expect(field).toHaveAccessibleDescription(/^Not saved\..*The plan is still €200,00\.$/))
+    await user.click(screen.getByRole('button', { name: 'Try again' }))
+    expect(await screen.findByText('Plan for Utilities saved.')).toBeInTheDocument()
+    expect(field).toBeValid()
+  })
+
+  const payment: Transaction = {
+    id: 9,
+    date: '2026-11-03',
+    amount_cents: -2500,
+    description: 'Ziggo Services BV',
+    source: 'ing',
+    category_id: 3,
+    category_name: 'Utilities',
+    confirmed: true,
+    categorised_by: 'rule',
+    ai_confidence: null,
+    is_refund: false,
+    set_aside_id: null,
+    set_aside_name: null,
+    splits: [],
+  }
+
+  it('says where a moved payment went, and Undo puts it back as it was', async () => {
+    const moved = { ...payment, category_id: 7, categorised_by: 'manual' as const }
+    vi.mocked(api.getTransactions).mockImplementation((p) => Promise.resolve([p ? payment : moved]))
+    vi.mocked(api.patchTransaction).mockResolvedValue({ ...moved, settled_ids: [] } as unknown as AnsweredTransaction)
+    const { user } = await openUtilities()
+    await user.click(await screen.findByRole('button', { name: /Utilities.*Needs/ }))
+    await user.click(await screen.findByRole('option', { name: 'Clothing' }))
+    expect(await screen.findByText('Ziggo Services BV moved to Clothing.')).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Undo' }))
+    expect(await screen.findByText('Undone.')).toBeInTheDocument()
+    expect(api.restoreTransactions).toHaveBeenCalledWith([
+      { id: 9, category_id: 3, confirmed: true, categorised_by: 'rule', is_refund: false, splits: [] },
+    ])
+  })
+
+  it('says so when the payments of a category did not load, and offers no move for a split one', async () => {
+    vi.mocked(api.getTransactions)
+      .mockReset()
+      .mockRejectedValueOnce(new ApiError(500, '', null))
+    vi.mocked(api.getTransactions).mockResolvedValue([
+      {
+        ...payment,
+        category_id: null,
+        splits: [{ id: 1, category_id: 3, category_name: 'Utilities', amount_cents: -2500, is_refund: false }],
+      },
+    ])
+    const { user } = await openUtilities()
+    expect(await screen.findByText("These payments didn't load.")).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Try again' }))
+    expect(await screen.findByText('Split payment')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /Select category/ })).toBeNull()
+  })
+})
+
+describe('Month when something is missing or old', () => {
+  beforeEach(() => vi.clearAllMocks())
+  const failed = () => Promise.reject(new ApiError(500, '', null))
+  const overBudget: BudgetRow = {
+    id: 1,
+    category_id: 3,
+    category_name: 'Utilities',
+    category_type: 'needs',
+    month: '2026-10',
+    planned_amount_cents: 20000,
+    actual_amount_cents: 20300,
+  }
+
+  it('does not say All sorted while the plan is loading or did not load', async () => {
+    vi.mocked(api.getPace).mockResolvedValue(pace({ free: free() }))
+    let fail: (e: Error) => void = () => {}
+    vi.mocked(api.getBudget).mockReturnValueOnce(
+      new Promise((_, reject) => {
+        fail = reject
+      }),
+    )
+    const user = userEvent.setup()
+    render(wrap(<Month />))
+    await screen.findByRole('heading', { name: 'Needs you' })
+    expect(screen.queryByText('All sorted')).toBeNull()
+    fail(new ApiError(500, '', null))
+    expect(await screen.findByText("Can't tell yet what is over plan.")).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'Every category' })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'Needs, wants and savings' })).toBeInTheDocument()
+    await user.click(screen.getAllByRole('button', { name: 'Try again' })[0])
+    expect(await screen.findByText('All sorted')).toBeInTheDocument()
+  })
+
+  it('keeps the figures it had when a refresh fails', async () => {
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    vi.mocked(api.getPace)
+      .mockResolvedValueOnce(pace({ free: free() }))
+      .mockImplementationOnce(failed)
+    render(wrap(<Month />, client))
+    await screen.findByRole('heading', { level: 1, name: '€3.038,00' })
+    await client.refetchQueries({ queryKey: ['pace'] })
+    expect(await screen.findByText('These figures are from before')).toBeInTheDocument()
+    expect(screen.getByRole('heading', { level: 1, name: '€3.038,00' })).toBeInTheDocument()
+  })
+
+  it('keeps the arrows when the month in the address does not load', async () => {
+    vi.mocked(api.getPace)
+      .mockReset()
+      .mockImplementationOnce(failed)
+      .mockResolvedValue(pace({ month: '2026-09' }))
+    const user = userEvent.setup()
+    render(wrap(<Month />, undefined, '/?month=2026-10'))
+    expect(await screen.findByText("This didn't load")).toBeInTheDocument()
+    expect(screen.getByText('October 2026')).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Previous month' }))
+    expect(api.getPace).toHaveBeenLastCalledWith('2026-09')
+  })
+
+  it('links a past month to that month, and talks of it as finished', async () => {
+    vi.mocked(api.getPace).mockResolvedValue(
+      pace({ month: '2026-10', day_number: null, days_left: null, start_date: '2026-09-24', end_date: '2026-10-23' }),
+    )
+    vi.mocked(api.getBudget).mockResolvedValueOnce([overBudget])
+    render(wrap(<Month />, undefined, '/?month=2026-10'))
+    expect((await screen.findByText('Utilities is €3 over')).closest('a')).toHaveAttribute(
+      'href',
+      '/transactions?category=3&month=2026-10',
+    )
+    expect(api.getPace).toHaveBeenCalledWith('2026-10')
+    expect(screen.getByText('€872 under')).toBeInTheDocument()
+    expect(screen.getByText('€100 short of the plan')).toBeInTheDocument()
+    expect(screen.queryByRole('region', { name: 'This month' })).toBeNull()
+  })
+
+  it('dates the headline when the bank data is more than a week old, and calls past bills expected', async () => {
+    const bills = [
+      {
+        key: 'rent',
+        name: 'Rent',
+        amount_cents: 90000,
+        next_date: '2026-11-03',
+        category_name: 'Housing',
+        state: 'expected' as const,
+      },
+    ]
+    vi.mocked(api.getPace).mockResolvedValue(
+      pace({
+        newest_bank_date: '2026-10-31',
+        data_through: '2026-10-31',
+        daily: daily.slice(0, 8),
+        free: free({ bills }),
+      }),
+    )
+    render(wrap(<Month />))
+    expect(await screen.findByText('Free to spend, as of 31 Oct')).toBeInTheDocument()
+    expect(screen.getByText('Payments after 31 Oct are not in here yet.')).toBeInTheDocument()
+    expect(screen.queryByText(/Bank data runs to/)).toBeNull()
+    expect(screen.getByText('Expected 3 Nov, not in the bank files yet')).toBeInTheDocument()
+  })
+
+  it('says payday is tomorrow on the last day', async () => {
+    vi.mocked(api.getPace).mockResolvedValue(pace({ day_number: 31, days_left: 0, free: free({ days_ahead: 1 }) }))
+    render(wrap(<Month />))
+    expect(await screen.findByText('Payday is tomorrow')).toBeInTheDocument()
+    expect(screen.queryByText(/a day$/)).toBeNull()
+    expect(document.querySelector('.ledger')!.textContent).toContain('for the 1 day')
+  })
+
+  it('still leads with free to spend when there is no plan', async () => {
+    vi.mocked(api.getPace).mockResolvedValue(pace({ spendable_plan_cents: 0, free: free() }))
+    render(wrap(<Month />))
+    expect(await screen.findByText('Free to spend', { selector: '.ov-label' })).toBeInTheDocument()
+    expect(screen.getByText(/No budget is set for this month yet/)).toBeInTheDocument()
+    expect(screen.queryByText('Against the plan')).toBeNull()
+  })
+
+  it('takes a bill out of the fixed bills with Undo, and says when that failed', async () => {
+    const bills = [
+      { key: 'ziggo', name: 'Ziggo', amount_cents: 6200, next_date: '2026-11-20', category_name: 'Utilities' },
+    ]
+    vi.mocked(api.getPace).mockResolvedValue(pace({ free: free({ bills, plan_free_cents: -16800 }) }))
+    const user = userEvent.setup()
+    render(wrap(<Month />))
+    const leaveOut = await screen.findByRole('button', { name: 'Ziggo is not a fixed bill' })
+    expect(screen.getByText('Over the plan')).toBeInTheDocument()
+    await user.click(leaveOut)
+    expect(await screen.findByText('Ziggo no longer counts as a fixed bill.')).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Undo' }))
+    expect(await screen.findByText('Undone.')).toBeInTheDocument()
+    expect(api.countBillAgain).toHaveBeenCalledWith('ziggo')
+    vi.mocked(api.ignoreBill).mockImplementationOnce(failed)
+    await user.click(leaveOut)
+    expect(await screen.findByText(/^Ziggo still counts as a fixed bill\./)).toBeInTheDocument()
   })
 })

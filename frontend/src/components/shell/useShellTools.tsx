@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom'
 import AddHost from './AddHost'
 import CommandPalette from './CommandPalette'
 import { PAGES, dialogOpen, isTyping } from './keys'
+import './shell-palette.css'
 
 const G_MS = 1200
 

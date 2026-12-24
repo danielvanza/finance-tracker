@@ -1,27 +1,14 @@
-import type { Category, CategoryType, Rule, Transaction } from '../../types'
+import type { AskShop, Category, CategoryType, Rule, Transaction } from '../../types'
+import { plural } from '../../plural'
 import { merchantFor } from './merchantKey'
 import type { MerchantModel, MerchantMonth, MerchantScope, RankedMerchant } from './types'
 
-export const DEFAULT_START_DAY = 24
 export const WINDOW = 6
 
 const pad = (n: number) => String(n).padStart(2, '0')
-const isoDate = (y: number, m: number, d: number) => `${y}-${pad(m)}-${pad(d)}`
 
-/** The financial month ("2026-11") a date falls in: with start day 24, 24 Oct to 23 Nov is November. */
-export function labelForDate(iso: string, startDay: number): string {
-  const [y, m, d] = iso.split('-').map(Number)
-  if (startDay > 1 && d >= startDay) return m === 12 ? `${y + 1}-01` : `${y}-${pad(m + 1)}`
-  return `${y}-${pad(m)}`
-}
-
-/** First and last day (inclusive) of a financial month. */
-export function monthRange(label: string, startDay: number): { from: string; to: string } {
-  const [y, m] = label.split('-').map(Number)
-  if (startDay <= 1) return { from: isoDate(y, m, 1), to: isoDate(y, m, new Date(y, m, 0).getDate()) }
-  const [py, pm] = m === 1 ? [y - 1, 12] : [y, m - 1]
-  return { from: isoDate(py, pm, startDay), to: isoDate(y, m, startDay - 1) }
-}
+/** The financial month ("2026-11") a payment counts in: where a person moved it, else the month of its bank date. */
+export const monthOf = (tx: Transaction) => tx.counts_in ?? tx.bank_month ?? tx.date.slice(0, 7)
 
 export function shiftLabel(label: string, by: number): string {
   const [y, m] = label.split('-').map(Number)
@@ -75,20 +62,22 @@ function spendOf(
 const SHEET_KINDS: readonly CategoryType[] = ['needs', 'wants', 'savings']
 const VIEW_KINDS: readonly CategoryType[] = ['needs', 'wants']
 
-const newestFirst = (a: Transaction, b: Transaction) => b.date.localeCompare(a.date) || b.id - a.id
+const newestFirst = (a: Transaction, b: Transaction) =>
+  monthOf(b).localeCompare(monthOf(a)) || b.date.localeCompare(a.date) || b.id - a.id
 
+/** A shop's payments, by the month they count in, newest first. */
 export function transactionsOf(key: string, transactions: Transaction[]): Transaction[] {
   return transactions.filter((tx) => merchantFor(tx.description).key === key).sort(newestFirst)
 }
 
-/** Unconfirmed purchases of this merchant that a rule would settle: whole, not split, not a refund. */
+/** The shop's waiting payments that a new rule sorts too: whole, not split, not a refund. */
 export function waitingFor(key: string, transactions: Transaction[]): Transaction[] {
   return transactionsOf(key, transactions).filter(
     (tx) => !tx.confirmed && tx.splits.length === 0 && !tx.is_refund && tx.amount_cents < 0,
   )
 }
 
-/** The rule that already sorts this merchant: its pattern sits inside the key, so it catches every purchase. */
+/** The rule that already sorts this shop: its text sits inside the key, so it catches every payment. */
 export function coveringRule(key: string, rules: Rule[]): Rule | null {
   return (
     [...rules]
@@ -97,13 +86,24 @@ export function coveringRule(key: string, rules: Rule[]): Rule | null {
   )
 }
 
+const SHORT_PATTERN = 6
+
+function fits(pattern: string, text: string) {
+  if (pattern.length >= SHORT_PATTERN) return text.includes(pattern)
+  const word = pattern.replaceAll(/[$()*+.?[\\\]^{|}]/gu, String.raw`\$&`)
+  return new RegExp(String.raw`(?<!\p{L})${word}(?!\p{L})`, 'u').test(text)
+}
+
+/** Whether the shop is one whose payments are always asked about, matched the way the server matches a rule's text. */
+export const isAsked = (key: string, shops: AskShop[]) =>
+  shops.some(({ pattern }) => fits(pattern, key) || fits(key, pattern))
+
 interface ModelInput {
   key: string
   transactions: Transaction[]
   categories: Category[]
   currentMonth: string
   behindMonths: string[]
-  startDay: number
 }
 
 export function buildMerchantModel({
@@ -112,16 +112,14 @@ export function buildMerchantModel({
   categories,
   currentMonth,
   behindMonths,
-  startDay,
 }: ModelInput): MerchantModel {
   const history = transactionsOf(key, transactions)
   const type = typeOf(categories)
 
   const byMonth: MerchantModel['byMonth'] = {}
   const counts = new Map<number, { name: string; count: number }>()
-  let unsorted = 0
   for (const tx of history) {
-    const label = labelForDate(tx.date, startDay)
+    const label = monthOf(tx)
     let spent = 0
     let counted = false
     for (const part of partsOf(tx)) {
@@ -131,17 +129,15 @@ export function buildMerchantModel({
       if (!part.refund) counted = true
     }
     const entry = (byMonth[label] ??= { cents: 0, purchases: 0 })
+    if (!tx.confirmed) continue
     entry.cents += spent
     if (counted) entry.purchases += 1
 
     for (const part of partsOf(tx)) {
-      if (part.cents >= 0 || part.refund) continue
-      if (part.categoryId == null) unsorted += 1
-      else {
-        const c = counts.get(part.categoryId) ?? { name: part.categoryName ?? '', count: 0 }
-        c.count += 1
-        counts.set(part.categoryId, c)
-      }
+      if (part.cents >= 0 || part.refund || part.categoryId == null) continue
+      const c = counts.get(part.categoryId) ?? { name: part.categoryName ?? '', count: 0 }
+      c.count += 1
+      counts.set(part.categoryId, c)
     }
   }
   const categoriesUsed = [...counts].map(([id, c]) => ({ id, ...c })).sort((a, b) => b.count - a.count)
@@ -157,7 +153,7 @@ export function buildMerchantModel({
     const net = Math.max(cents, 0)
     return {
       label,
-      short: monthName(label, false),
+      short: monthName(label).slice(0, 3),
       cents: net,
       purchases,
       partial: label === currentMonth || (behind && purchases > 0),
@@ -174,34 +170,33 @@ export function buildMerchantModel({
     windowCents: months.reduce((a, m) => a + m.cents, 0),
     windowPurchases: months.reduce((a, m) => a + m.purchases, 0),
     categories: categoriesUsed,
-    unsorted,
+    uncounted: history.filter((tx) => !tx.confirmed).length,
     topCategoryId: categoriesUsed[0]?.id ?? null,
     waiting: waitingFor(key, transactions),
     byMonth,
   }
 }
 
-export function scopeRange(
-  scope: MerchantScope,
-  currentMonth: string,
-  startDay: number,
-): { from: string; to: string } | null {
+/** The first and last financial month of a scope; null: every month. */
+export function scopeMonths(scope: MerchantScope, currentMonth: string): { from: string; to: string } | null {
   if (scope === 'all') return null
-  const to = monthRange(currentMonth, startDay).to
-  const from = monthRange(scope === 'month' ? currentMonth : shiftLabel(currentMonth, -(WINDOW - 1)), startDay).from
-  return { from, to }
+  return { from: scope === 'month' ? currentMonth : shiftLabel(currentMonth, 1 - WINDOW), to: currentMonth }
 }
 
-/** Where the money went: merchants by net spend in needs and wants, biggest first. */
-export function rankMerchants(
-  transactions: Transaction[],
-  categories: Category[],
-  range: { from: string; to: string } | null,
-): RankedMerchant[] {
+/** The payments that count in a scope's months. */
+export const inScope = (transactions: Transaction[], months: { from: string; to: string } | null) =>
+  months === null ? transactions : transactions.filter((tx) => monthOf(tx) >= months.from && monthOf(tx) <= months.to)
+
+/** Says that waiting payments are in none of the figures. */
+export const notInHere = (waiting: number) =>
+  `${plural(waiting, 'payment')} still to sort ${waiting === 1 ? 'is' : 'are'} not in here.`
+
+/** Where the money went: shops by net spend in needs and wants, biggest first. Payments still to sort are left out. */
+export function rankMerchants(transactions: Transaction[], categories: Category[]): RankedMerchant[] {
   const type = typeOf(categories)
   const groups = new Map<string, RankedMerchant & { latest: string }>()
   for (const tx of transactions) {
-    if (range && (tx.date < range.from || tx.date > range.to)) continue
+    if (!tx.confirmed) continue
     let spent = 0
     let counted = false
     for (const part of partsOf(tx)) {

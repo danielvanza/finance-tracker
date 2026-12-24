@@ -2,7 +2,7 @@ from decimal import Decimal
 
 import pytest
 
-from money import to_cents, to_decimal
+from money import eur, to_cents, to_decimal
 
 
 def test_to_cents_from_float():
@@ -52,3 +52,7 @@ def test_to_decimal_rejects_non_int():
 def test_round_trip(value):
     quantized = Decimal(str(value)).quantize(Decimal("0.01"))
     assert to_decimal(to_cents(value)) == quantized
+
+
+def test_eur_writes_an_amount_as_the_app_does():
+    assert [eur(c) for c in (123456, 5, -2000)] == ["€1.234,56", "€0,05", "-€20,00"]

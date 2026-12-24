@@ -96,7 +96,7 @@ def test_refund_part_on_income_category_rejected(client, db):
         },
     )
     assert r.status_code == 422
-    assert "expense category" in r.json()["detail"]
+    assert r.json()["detail"] == ("A refund goes to a needs, wants or savings category; Salary is an income category.")
 
 
 def test_parent_flagged_refund_null_parts_inherit(client, db):

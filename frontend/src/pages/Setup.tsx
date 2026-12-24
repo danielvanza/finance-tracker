@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, type MouseEvent } from 'react'
+import { useEffect, useRef, type ComponentType, type MouseEvent } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
 import BudgetPlanner from '../components/BudgetPlanner'
 import Rules from './Rules'
@@ -11,6 +11,22 @@ import YourData from '../components/reports/YourData'
 import TourSection from '../components/tour/TourSection'
 import { SETUP_SECTIONS } from './setup/sections'
 
+const COLUMNS: [string, ComponentType][][] = [
+  [
+    ['budget', BudgetPlanner],
+    ['rules', Rules],
+  ],
+  [['categories', CategoryManager]],
+  [
+    ['set-asides', SetAsides],
+    ['target-split', TargetSplit],
+    ['own-accounts', OwnNames],
+    ['month-start', Settings],
+    ['tour', TourSection],
+    ['your-data', YourData],
+  ],
+]
+
 const calm = () => !window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
 const SETTLE_MS = 3000
 const idOf = (hash: string) => {
@@ -21,24 +37,12 @@ const idOf = (hash: string) => {
   }
 }
 
+/** The Plan page: what the household sets, a section each, with a row of links to them. */
 export default function Setup() {
   const grid = useRef<HTMLDivElement>(null)
   const { hash, key } = useLocation()
   const navigate = useNavigate()
   const first = useRef(true)
-
-  useLayoutEffect(() => {
-    const el = grid.current
-    if (!el) return
-    const place = () =>
-      SETUP_SECTIONS.forEach((s, i) => {
-        if (el.children[i]) el.children[i].id = s.id
-      })
-    place()
-    const watch = new MutationObserver(place)
-    watch.observe(el, { childList: true })
-    return () => watch.disconnect()
-  }, [])
 
   useEffect(() => {
     const arriving = first.current
@@ -65,6 +69,9 @@ export default function Setup() {
   const jump = (e: MouseEvent, id: string) => {
     e.preventDefault()
     navigate({ hash: `#${id}` }, { replace: true })
+    const heading = document.querySelector<HTMLElement>(`#${id} h2`)
+    if (heading) heading.tabIndex = -1
+    heading?.focus({ preventScroll: true })
   }
 
   return (
@@ -80,15 +87,15 @@ export default function Setup() {
         ))}
       </nav>
       <div className="setup-sections" ref={grid}>
-        <BudgetPlanner />
-        <Rules />
-        <CategoryManager />
-        <SetAsides />
-        <TargetSplit />
-        <OwnNames />
-        <Settings />
-        <TourSection />
-        <YourData />
+        {COLUMNS.map((column) => (
+          <div className="setup-col" key={column[0][0]}>
+            {column.map(([id, Body]) => (
+              <div className="setup-slot" id={id} key={id}>
+                <Body />
+              </div>
+            ))}
+          </div>
+        ))}
       </div>
     </>
   )

@@ -1,10 +1,10 @@
 import { useEffect, useRef, useState } from 'react'
-import { LoaderCircle } from 'lucide-react'
+import { LoaderCircle, TriangleAlert } from 'lucide-react'
 import { dayLabel } from '../../dates'
 import { formatCents } from '../../money'
 import type { ImportPreviewResponse, ImportPreviewRow, Pace } from '../../types'
 import { BANKS, looksLikeIng } from './bank'
-import { lastDates } from './freshness'
+import { daysBefore, lastDates } from './freshness'
 import { showPanel } from './panel'
 import { plural } from '../../plural'
 
@@ -14,6 +14,13 @@ function coverage(rows: ImportPreviewRow[]) {
   const b = dayLabel(dates.at(-1) ?? dates[0])
   if (a === b) return b
   return a.split(' ')[1] === b.split(' ')[1] ? `${a.split(' ')[0]} – ${b}` : `${a} – ${b}`
+}
+
+/** Where the bank data stops when a file with only new payments starts more than a day later, else null. */
+function gapBefore(rows: ImportPreviewRow[], reaches: string | null | undefined) {
+  const first = rows.map((r) => r.date).sort()[0]
+  if (!reaches || !first || rows.some((r) => r.duplicate) || daysBefore(reaches, first) <= 1) return null
+  return { reaches: dayLabel(reaches), first: dayLabel(first) }
 }
 
 function Rows({ rows }: { rows: ImportPreviewRow[] }) {
@@ -29,7 +36,7 @@ function Rows({ rows }: { rows: ImportPreviewRow[] }) {
       <tbody>
         {rows.map((r, i) => (
           <tr key={i} className={r.duplicate ? 'is-duplicate' : undefined}>
-            <td className="num import-date">{r.date}</td>
+            <td className="num import-date">{dayLabel(r.date)}</td>
             <td className="strong import-desc" title={r.description}>
               {r.description}
             </td>
@@ -55,7 +62,7 @@ interface Props {
   onAnother: () => void
 }
 
-/** Step 3: the head says what to do next; new rows come first and rows already in fold away. */
+/** Step 3: the head says what to do next; new payments come first and those already in fold away. */
 export default function Preview({ preview, source, file, pace, busy, loading, onConfirm, onAnother }: Props) {
   const rows = preview.rows
   const fresh = rows.filter((r) => !r.duplicate)
@@ -81,11 +88,14 @@ export default function Preview({ preview, source, file, pace, busy, loading, on
     heading.current?.focus({ preventScroll: true })
   }, [])
 
+  const reaches = lastDates(pace)[source]
+  const gap = gapBefore(rows, reaches)
+
   let title: string
   let say: React.ReactNode
   let action: React.ReactNode
   if (rows.length === 0) {
-    title = `No ${bank} rows in this file`
+    title = `No ${bank} payments in this file`
     say = isIng ? (
       <>The file has the right columns but no payments in it.</>
     ) : (
@@ -97,7 +107,6 @@ export default function Preview({ preview, source, file, pace, busy, loading, on
       </button>
     )
   } else if (fresh.length === 0) {
-    const reaches = lastDates(pace)[source]
     const end = rows
       .map((r) => r.date)
       .sort()
@@ -105,8 +114,8 @@ export default function Preview({ preview, source, file, pace, busy, loading, on
     title = 'Nothing new in this file'
     say = (
       <>
-        {rows.length === 1 ? 'The row is already in.' : `All ${rows.length} rows are already in.`} The file covers{' '}
-        {coverage(rows)}
+        {rows.length === 1 ? 'The payment is already in.' : `All ${rows.length} payments are already in.`} The file
+        covers {coverage(rows)}
         {reaches && reaches >= end ? ` and ${bank} already reaches ${dayLabel(reaches)}.` : '.'}
       </>
     )
@@ -131,7 +140,7 @@ export default function Preview({ preview, source, file, pace, busy, loading, on
             Importing…
           </>
         ) : (
-          `Import ${plural(fresh.length, 'new transaction')}`
+          `Import ${plural(fresh.length, 'new payment')}`
         )}
       </button>
     )
@@ -145,13 +154,22 @@ export default function Preview({ preview, source, file, pace, busy, loading, on
             {title}
           </h2>
           <p className="import-say num">{say}</p>
+          {gap && (
+            <p className="import-gap num">
+              <TriangleAlert size={16} aria-hidden="true" />
+              <span>
+                {bank} data runs to {gap.reaches} and this file starts {gap.first}. If you paid anything in between,
+                export from {gap.reaches}.
+              </span>
+            </p>
+          )}
         </div>
         {action}
       </div>
       {fresh.length > 0 && <Rows rows={fresh} />}
       {seen.length > 0 && (
         <details className="import-fold">
-          <summary>Show the {plural(seen.length, 'row')} already in</summary>
+          <summary>Show the {plural(seen.length, 'payment')} already in</summary>
           <Rows rows={seen} />
         </details>
       )}

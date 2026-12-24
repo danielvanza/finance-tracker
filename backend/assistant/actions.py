@@ -7,6 +7,7 @@ Applying runs it again and commits only if the outcome still matches what the pe
 
 import enum
 import json
+from collections import Counter
 from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import date, datetime, time
@@ -128,6 +129,11 @@ def eur(cents: int, signed: bool = False) -> str:
     return f"{sign}€{whole:,}".replace(",", ".") + f",{rem:02d}"
 
 
+def eur_whole(cents: int) -> str:
+    """An amount rounded to whole euros, as the Overview's headlines write it: "€2.000"."""
+    return eur(_whole_euros(cents)).removesuffix(",00")
+
+
 def _short_date(d: date) -> str:
     return f"{d.day} {_MONTHS[d.month - 1]}"
 
@@ -191,14 +197,14 @@ def _add_transaction(db: Session, a: dict):
 
 
 def _update_transaction(db: Session, a: dict):
-    tx = _get(db, Transaction, a.get("id"), "transaction")
+    tx = _get(db, Transaction, a.get("id"), "payment")
     bank_detail = {k: a[k] for k in ("date", "amount_cents", "description") if k in a}
     if bank_detail:
         is_manual = tx.source == TransactionSource.manual
         if not is_manual:
-            raise ActionError("Only a manually added entry can have its date, amount or description changed")
+            raise ActionError("Only a payment added by hand can have its date, amount or description changed")
         if tx.splits:
-            raise ActionError("Remove the split before changing this entry's amount")
+            raise ActionError("Remove the split before changing this payment's amount")
         if "date" in a:
             tx.date = _date(a["date"])
         if "amount_cents" in a:
@@ -209,7 +215,7 @@ def _update_transaction(db: Session, a: dict):
         if "description" in a:
             tx.description = _text(a["description"], "description")
     if a.get("category_id") is not None and tx.splits:
-        raise ActionError("This transaction is split, so change its split parts instead")
+        raise ActionError("This payment is split, so change its split parts instead")
     confirmed = a.get("confirmed")
     if a.get("category_id") is not None and confirmed is None:
         confirmed = True
@@ -232,7 +238,7 @@ def _update_transaction(db: Session, a: dict):
 
 
 def _split_transaction(db: Session, a: dict):
-    tx = _get(db, Transaction, a.get("id"), "transaction")
+    tx = _get(db, Transaction, a.get("id"), "payment")
     parts = [
         {
             "category_id": p.get("category_id"),
@@ -247,16 +253,16 @@ def _split_transaction(db: Session, a: dict):
 
 
 def _purchase_category(db: Session, a: dict) -> tuple[Transaction, int]:
-    purchase = _get(db, Transaction, a.get("purchase_id"), "purchase")
+    purchase = _get(db, Transaction, a.get("purchase_id"), "original payment")
     if purchase.amount >= 0:
-        raise ActionError("The original purchase must be an outgoing payment")
+        raise ActionError("The original payment must be one that went out")
     if purchase.splits:
         parts = {s.category_id for s in purchase.splits}
         if a.get("category_id") not in parts:
-            raise ActionError("That purchase is split over several categories, so say which part was refunded")
+            raise ActionError("The original payment is split over several categories, so say which part was refunded")
         return purchase, a["category_id"]
     if purchase.category_id is None:
-        raise ActionError("That purchase has no category yet, so the refund has nowhere to go")
+        raise ActionError("The original payment has no category yet, so the refund has nowhere to go")
     return purchase, purchase.category_id
 
 
@@ -295,12 +301,12 @@ def _confirm_guesses(db: Session, a: dict):
     if not ids:
         raise ActionError("There are no guesses to confirm")
     if len(set(ids)) != len(ids):
-        raise ActionError("The same row is listed twice")
+        raise ActionError("The same payment is listed twice")
     rows = []
     for tx_id in ids:
-        tx = _get(db, Transaction, tx_id, f"transaction (id {tx_id})")
+        tx = _get(db, Transaction, tx_id, f"payment (id {tx_id})")
         if tx.confirmed or not (tx.category_id or tx.splits):
-            raise ActionError(f"Row {tx.id} ('{tx.description}') is not a guess waiting for review")
+            raise ActionError(f"Payment {tx.id} ('{tx.description}') is not a guess waiting to be sorted")
         rows.append(tx)
     for tx in rows:
         tx.confirmed = True
@@ -312,12 +318,12 @@ def _confirm_guesses(db: Session, a: dict):
 
 
 def _merge(db: Session, a: dict):
-    manual = _get(db, Transaction, a.get("manual_id"), "manual entry")
-    bank = _get(db, Transaction, a.get("bank_id"), "bank row")
+    manual = _get(db, Transaction, a.get("manual_id"), "payment added by hand")
+    bank = _get(db, Transaction, a.get("bank_id"), "bank payment")
     if manual.source != TransactionSource.manual:
-        raise ActionError("Only a manually added entry can be merged away")
+        raise ActionError("Only a payment added by hand can be merged away")
     if manual.amount != bank.amount:
-        raise ActionError("These two rows no longer have the same amount")
+        raise ActionError("These two payments no longer have the same amount")
     bank.splits = [
         TransactionSplit(category_id=s.category_id, amount=s.amount, is_refund=s.is_refund) for s in manual.splits
     ]
@@ -446,6 +452,16 @@ _TYPE_WORDS = {
     "income": "income",
     "exclude": "left out of the budget",
 }
+
+
+def _update_category(db: Session, a: dict):
+    fields = {k: v for k, v in a.items() if k in ("name", "type")}
+    try:
+        return categories_router.patch_category(a.get("id"), categories_router.CategoryPatch(**fields), db)
+    except HTTPException as e:
+        if e.status_code != 409:
+            raise
+        raise ActionError(f"{e.detail} Change it in Plan, under Categories.") from e
 
 
 def _merge_category(db: Session, a: dict):
@@ -695,14 +711,14 @@ def _is_manual(tx: Transaction) -> bool:
 
 
 def _delete_transaction(db: Session, a: dict):
-    tx = _get(db, Transaction, a.get("id"), "transaction")
+    tx = _get(db, Transaction, a.get("id"), "payment")
     if _is_manual(tx):
         transactions_router.delete_transaction(tx.id, db)
         return
     if tx.set_aside_id is not None:
         bill = db.get(SetAside, tx.set_aside_id)
         raise ActionError(
-            f"The bank row '{tx.description} · {_short_date(tx.date)}' (id {tx.id}) is paid from the set-aside "
+            f"The bank payment '{tx.description} · {_short_date(tx.date)}' (id {tx.id}) is paid from the set-aside "
             f"'{bill.name if bill else tx.set_aside_id}' (id {tx.set_aside_id}). Unlink it first with set_aside.unpay, "
             "in a batch before transaction.delete"
         )
@@ -800,7 +816,7 @@ def _row_name(db: Session, table_name: str, row: dict) -> str:
             else f"the setting '{_SETTING_NAMES.get(row['key'], row['key'])}'"
         )
     if table_name == "removed_bank_rows":
-        return f"the removed bank row '{row['description']} · {when(row['date'])}'"
+        return f"the removed bank payment '{row['description']} · {when(row['date'])}'"
     return f"a row in {table_name}"
 
 
@@ -931,9 +947,7 @@ OPS: dict[str, Op] = {
         '{"name":str,"type":"needs|wants|savings|income|exclude"}',
     ),
     "category.update": Op(
-        lambda db, a: categories_router.patch_category(
-            a.get("id"), categories_router.CategoryPatch(**{k: v for k, v in a.items() if k in ("name", "type")}), db
-        ),
+        _update_category,
         '{"id":int, then only what changes: "name","type"}',
     ),
     "category.delete": Op(lambda db, a: categories_router.delete_category(a.get("id"), db), '{"id":int}'),
@@ -1179,9 +1193,24 @@ def _row_changes(
     return out
 
 
-def applied_text(changes: list[dict]) -> str:
-    """What was really saved, in the app's own words. The model's sentence was only its proposal."""
-    return "\n".join(plain({"changes": changes})["lines"])
+_DONE = {
+    "Add: ": "Added: ",
+    "Bring back ": "Brought back ",
+    "Remove the ": "Removed the ",
+    "Remove: ": "Removed: ",
+    "Remembers ": "Remembered ",
+}
+
+
+def applied_lines(changes: list[dict]) -> list[str]:
+    """What was really saved, in the app's own words: one sentence for a summed-up card, else a line per change."""
+    said = plain({"changes": changes})
+    if said["summed_up"]:
+        return [said["applied_line"]]
+    return [
+        next((done + line.removeprefix(todo) for todo, done in _DONE.items() if line.startswith(todo)), line)
+        for line in said["lines"]
+    ]
 
 
 def _changes_made(before: dict, after: dict, start_day: int) -> list[dict]:
@@ -1241,7 +1270,7 @@ def _changes(before: dict, after: dict, start_day: int = spend_service.DEFAULT_S
                 "payment": {
                     "id": tx_id if old else None,
                     "how": how,
-                    "shop": guesses.shop_pattern(row["description"]),
+                    "shop": guesses.shop_name(Transaction(description=row["description"])),
                     "amount_cents": _cents_of(row["amount"]),
                     "category": new_values.get("Category") or old_values.get("Category"),
                 },
@@ -1601,6 +1630,18 @@ _ACTIONS = {
 }
 
 
+def _back_to_sort(change: dict) -> bool:
+    return any(f["label"] == "Reviewed" and f["before"] == "Yes" and f["after"] == "No" for f in change["fields"])
+
+
+def _goal_line(fields: dict[str, dict]) -> str:
+    goal = {label: f["after"] for label, f in fields.items()}
+    by = f" by {goal['By']}" if goal["By"] != "No date" else ""
+    start = goal["In the pot at the start"]
+    already = f", {start} already in the pot" if start != eur(0) else ""
+    return f"New savings goal “{goal['Name']}”: {goal['Target']}{by}, saved into {goal['Saved into']}{already}"
+
+
 def _plain_line(change: dict) -> str:
     fields = {f["label"]: f for f in change["fields"]}
     payment = change.get("payment")
@@ -1608,12 +1649,14 @@ def _plain_line(change: dict) -> str:
     if payment:
         if payment["how"] == "new":
             refund = fields.get("Counts as", {}).get("after") == "Refund"
-            title = title.replace("New manual entry: ", "Add: ").replace("Bank row back: ", "Bring back the bank row: ")
+            title = title.replace("New manual entry: ", "Add: ").replace(
+                "Bank row back: ", "Bring back the bank payment: "
+            )
             return f"{title}, {'a refund in' if refund else 'in'} {payment['category']}"
         if payment["how"] == "removed":
             if title.startswith("Removed bank row: "):
                 return (
-                    title.replace("Removed bank row: ", "Remove the bank row: ")
+                    title.replace("Removed bank row: ", "Remove the bank payment: ")
                     + " (a later import will not bring it back)"
                 )
             return title.replace("Removed: ", "Remove: ")
@@ -1623,7 +1666,9 @@ def _plain_line(change: dict) -> str:
         for label, f in fields.items():
             if label == "Reviewed":
                 continue
-            if label == "Category":
+            if label == "Category" and f["after"] == "None":
+                said.append(f"no longer in {f['before']}")
+            elif label == "Category":
                 said.append(f"{f['before']} → {f['after']}" if f["before"] != "None" else f"now {f['after']}")
             elif label == "Counts as":
                 said.append(
@@ -1633,7 +1678,11 @@ def _plain_line(change: dict) -> str:
                 said.append(f"paid from {f['after']}" if f["after"] != "No" else "no longer paid from a set-aside")
             else:
                 said.append(f"{label.lower()} {f['before']} → {f['after']}")
+        if _back_to_sort(change):
+            said.append("back to sort")
         return f"{title}: {', '.join(said) or 'confirmed'}"
+    if title.startswith("New: Savings goal "):
+        return _goal_line(fields)
     if all(f["before"] == _NOTHING for f in change["fields"]):
         wanted = [
             f["after"] for f in change["fields"] if f["label"] not in ("Name", "Pattern", "Position", "Every year")
@@ -1680,24 +1729,22 @@ def _removal_lines(others: list[dict]) -> list[str]:
 
 
 def _summed_up(payments: list[dict], others: list[dict], shops_named: bool = True) -> list[str]:
-    groups: dict[tuple[str, str], list[dict]] = {}
+    groups: dict[str, list[dict]] = {}
     for change in payments:
-        groups.setdefault((change["payment"]["how"], change["payment"]["category"]), []).append(change)
+        payment = change["payment"]
+        what = "Back to sort" if _back_to_sort(change) else f"{_ACTIONS[payment['how']]} {payment['category']}"
+        groups.setdefault(what, []).append(change)
     lines = []
     ordered = sorted(groups.items(), key=lambda item: (-len(item[1]), item[0]))
-    for (how, category), rows in ordered[:_GROUP_LINES]:
+    for what, rows in ordered[:_GROUP_LINES]:
         total = sum(abs(r["payment"]["amount_cents"]) for r in rows)
-        shops: dict[str, int] = {}
-        for r in rows:
-            shops[r["payment"]["shop"]] = shops.get(r["payment"]["shop"], 0) + 1
-        top = sorted(shops.items(), key=lambda item: (-item[1], item[0]))
+        names = {r["payment"]["shop"].lower(): r["payment"]["shop"] for r in reversed(rows)}
+        shops = Counter(r["payment"]["shop"].lower() for r in rows)
+        top = [(names[shop], n) for shop, n in sorted(shops.items(), key=lambda item: (-item[1], item[0]))]
         named = ", ".join(f"{shop}{f' ×{n}' if n > 1 else ''}" for shop, n in top[:_SHOPS])
         if len(top) > _SHOPS:
             named += f" and {len(top) - _SHOPS} more"
-        lines.append(
-            f"• {_ACTIONS[how]} {category}: {_count(len(rows), 'payment')}, {eur(total)}"
-            + (f" ({named})" if shops_named else "")
-        )
+        lines.append(f"• {what}: {_count(len(rows), 'payment')}, {eur(total)}" + (f" ({named})" if shops_named else ""))
     if len(ordered) > _GROUP_LINES:
         rest = [r for _, rows in ordered[_GROUP_LINES:] for r in rows]
         lines.append(f"• And {_count(len(rest), 'payment')} in {_count(len(ordered) - _GROUP_LINES, 'other group')}")
@@ -1746,7 +1793,8 @@ def plain(preview: dict) -> dict:
 
 
 def _applied_line(payments: list[dict], changes: int) -> str:
-    sorted_now = [c for c in payments if c["payment"]["how"] in ("moved", "confirmed")]
+    back = [c for c in payments if _back_to_sort(c)]
+    sorted_now = [c for c in payments if c["payment"]["how"] in ("moved", "confirmed") and c not in back]
     said = []
     if sorted_now:
         categories = {c["payment"]["category"] for c in sorted_now}
@@ -1754,7 +1802,9 @@ def _applied_line(payments: list[dict], changes: int) -> str:
         one = len(sorted_now) == 1
         where = f"in {categories.pop()}" if len(categories) == 1 else f"sorted, in {len(categories)} categories"
         said.append(f"{_count(len(sorted_now), 'payment')} {'is' if one else 'are'} now {where}, {total} in all")
-    rest = changes - len(sorted_now)
+    if back:
+        said.append(f"{_count(len(back), 'payment')} {'is' if len(back) == 1 else 'are'} back to sort")
+    rest = changes - len(sorted_now) - len(back)
     if rest:
         said.append(f"{_count(rest, 'other change')} made" if said else f"{_count(rest, 'change')} made")
     return " and ".join(said) + "."
@@ -1766,7 +1816,7 @@ def plain_effect(effect: list[dict], applied: bool = False) -> list[str]:
     def line(item: dict) -> str:
         planned = f" of {eur(item['planned_cents'])}" if item["planned_cents"] is not None else ""
         label = f"{item['category']} {item['when']}"
-        if applied:
+        if applied or item["before_cents"] == item["after_cents"]:
             return f"{label}: {eur(item['after_cents'])}{planned}"
         return f"{label}: {eur(item['before_cents'])} → {eur(item['after_cents'])}{planned}"
 
@@ -1788,9 +1838,15 @@ def detail_groups(preview: dict) -> list[dict]:
     for change in preview["changes"]:
         fields = {f["label"]: f for f in change["fields"]}
         payment = change.get("payment")
-        if payment and payment["how"] in ("moved", "confirmed") and set(fields) <= {"Category", "Reviewed"}:
+        if (
+            payment
+            and (payment["how"] in ("moved", "confirmed") or _back_to_sort(change))
+            and set(fields) <= {"Category", "Reviewed"}
+        ):
             name, when, amount = change["title"].rsplit(" · ", 2)
-            if payment["how"] == "confirmed":
+            if _back_to_sort(change):
+                heading = "Back to sort"
+            elif payment["how"] == "confirmed":
                 heading = f"Confirmed as {payment['category']}"
             elif fields["Category"]["before"] == "None":
                 heading = f"Now {fields['Category']['after']}"

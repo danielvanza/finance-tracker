@@ -32,6 +32,7 @@ CHANNEL = "telegram"
 STALE_DAYS = 7
 RECAP_WEEKDAY, RECAP_HOUR = 6, 18
 CLOSE_HOUR = 9
+MARKED_CENTS = 2000
 TICK_SECONDS = float(os.getenv("NUDGE_TICK_SECONDS", "30"))
 _MONTHS = [
     "January",
@@ -82,6 +83,16 @@ def stale_text(newest: date, today: date) -> str:
     )
 
 
+def _is_marked(row: dict) -> bool:
+    over = row["spent_cents"] - row["planned_cents"]
+    return over >= MARKED_CENTS and over >= row["planned_cents"] / 10
+
+
+def _to_sort(waiting: int, which: str) -> str:
+    one = waiting == 1
+    return f"{waiting} payment{'' if one else 's'} {which} {'is' if one else 'are'} still to sort and not counted."
+
+
 def _standouts(overview: dict) -> list[str]:
     rows = [c for c in overview["categories"] if c["type"] in ("needs", "wants")]
     over = sorted(
@@ -89,23 +100,24 @@ def _standouts(overview: dict) -> list[str]:
         key=lambda c: c["planned_cents"] - c["spent_cents"],
     )
     lines = [
-        f"{c['category']} is {actions.eur(c['spent_cents'] - c['planned_cents'])} over its plan "
-        f"({actions.eur(c['spent_cents'])} of {actions.eur(c['planned_cents'])})."
-        for c in over[:2]
+        f"{c['category']}: {actions.eur_whole(c['spent_cents'] - c['planned_cents'])} more than planned "
+        f"({actions.eur_whole(c['spent_cents'])} of {actions.eur_whole(c['planned_cents'])})."
+        for c in [c for c in over if _is_marked(c)][:2]
     ]
     if not lines:
         spent = sorted((c for c in rows if c["spent_cents"] > 0), key=lambda c: -c["spent_cents"])
         if spent:
             top = spent[0]
             lines.append(
-                f"Nothing is over its plan. Most went to {top['category']}: {actions.eur(top['spent_cents'])}"
-                + (f" of {actions.eur(top['planned_cents'])}." if top["planned_cents"] else ".")
+                f"Nothing is {'much ' if over else ''}over its plan. "
+                f"Most went to {top['category']}: {actions.eur_whole(top['spent_cents'])}"
+                + (f" of {actions.eur_whole(top['planned_cents'])}." if top["planned_cents"] else ".")
             )
     return lines
 
 
 def recap_text(db, today: date) -> str:
-    """The week's recap, at most six lines, with the Month page's own figures."""
+    """The week's recap, at most six lines, with the Overview's own figures."""
     newest = _is_stale(db, today)
     if newest is not None:
         return (
@@ -118,25 +130,22 @@ def recap_text(db, today: date) -> str:
     free, per_day = overview["free_to_spend_cents"], overview.get("free_per_day_cents")
     days = overview["days_left_after_today"] + 1
     lines = ["This week's recap."]
-    if free >= 0:
-        lines.append(
-            f"Free to spend until payday: {actions.eur(free)}"
-            + (f", about {actions.eur(per_day)} a day for {days} day{'' if days == 1 else 's'}." if per_day else ".")
-        )
+    if free >= 0 or actions.eur_whole(free) == "€0":
+        spread = f", about {actions.eur_whole(per_day)} a day for {days} days" if per_day else ""
+        lines.append(f"Free to spend until payday: {actions.eur_whole(free)}{', today only' if days == 1 else spread}.")
     else:
         lines.append(
-            f"The month is {actions.eur(-free)} over what was free to spend, with {days} day{'' if days == 1 else 's'} to go."
+            f"{actions.eur_whole(-free)} more went out than was free to spend, "
+            f"with {days} day{'' if days == 1 else 's'} to go."
         )
     if overview["fixed_bills_still_to_come_cents"]:
         lines.append(
-            f"That allows for {actions.eur(overview['fixed_bills_still_to_come_cents'])} of fixed bills still to come."
+            f"That allows for {actions.eur_whole(overview['fixed_bills_still_to_come_cents'])} of fixed bills still to come."
         )
     lines += _standouts(overview)
     waiting = overview["of_those_in_this_month"]
     if waiting:
-        lines.append(
-            f"{waiting} payment{'' if waiting == 1 else 's'} this month still wait{'s' if waiting == 1 else ''} for an answer and {'is' if waiting == 1 else 'are'} not counted."
-        )
+        lines.append(_to_sort(waiting, "this month"))
     return "\n".join(lines[:6])
 
 
@@ -150,24 +159,25 @@ def close_text(db, label: tuple[int, int]) -> str:
         return f"{name} has ended, but there is no bank data for it, so I cannot say how it went.\nSend an ING export here and I will work it out."
     plan, spent = overview["spendable_plan_cents"], overview["spendable_spent_cents"]
     lines = [f"{name} has ended."]
-    if spent <= plan:
-        lines.append(
-            f"Spent {actions.eur(spent)} of the {actions.eur(plan)} planned: {actions.eur(plan - spent)} under."
-        )
+    said, planned = actions.eur_whole(spent), actions.eur_whole(plan)
+    if said == planned or actions.eur_whole(abs(plan - spent)) == "€0":
+        lines.append(f"Spent {said}, exactly as planned.")
+    elif spent < plan:
+        lines.append(f"Spent {said} of the {planned} planned: {actions.eur_whole(plan - spent)} under.")
     else:
-        lines.append(
-            f"Spent {actions.eur(spent)} against {actions.eur(plan)} planned: {actions.eur(spent - plan)} over."
-        )
-    lines.append(
-        f"Income was {actions.eur(overview['income_cents'])}, and {actions.eur(overview['spent_cents']['savings'])} went to savings."
-    )
+        lines.append(f"Spent {said}: {actions.eur_whole(spent - plan)} more than the {planned} planned.")
+    income, saved = f"Income was {actions.eur_whole(overview['income_cents'])}", overview["spent_cents"]["savings"]
+    if actions.eur_whole(saved) == "€0":
+        lines.append(f"{income}. Nothing went to savings.")
+    elif saved < 0:
+        lines.append(f"{income}, and {actions.eur_whole(-saved)} was taken from savings.")
+    else:
+        lines.append(f"{income}, and {actions.eur_whole(saved)} went to savings.")
     waiting = overview["of_those_in_this_month"]
     if newest < end:
         lines.append(f"The bank data only runs to {_day(newest)}, so the last days of the month are missing from this.")
     elif waiting:
-        lines.append(
-            f"{waiting} payment{'' if waiting == 1 else 's'} from {name} still wait{'s' if waiting == 1 else ''} for an answer and {'is' if waiting == 1 else 'are'} not counted."
-        )
+        lines.append(_to_sort(waiting, f"from {name}"))
     else:
         lines += _standouts(overview)[:1]
     return "\n".join(lines[:4])

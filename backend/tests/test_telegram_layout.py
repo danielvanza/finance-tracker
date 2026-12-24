@@ -45,6 +45,7 @@ def card(**values) -> dict:
         "heading": "",
         "apply_label": "Apply",
         "reject_label": "Not this",
+        "rejected_text": "Not applied. Nothing changed.",
         "waiting": None,
         "offer": None,
         "remembered": None,
@@ -134,7 +135,7 @@ def test_an_applied_card_is_a_sentence_the_budget_and_what_is_left():
     text, buttons = shown(applied)
     assert text == (
         "<b>Applied.</b> 33 payments are now in Rec &amp; Fun, €451,78 in all.\n"
-        "<blockquote>Rec &amp; Fun this month: €575,44 of €100,00</blockquote>\n63 payments still wait."
+        "<blockquote>Rec &amp; Fun this month: €575,44 of €100,00</blockquote>\n63 payments still to sort."
     )
     assert buttons == [[{"text": "Remember these 25 shops", "callback_data": "b:70:remember_shops"}]]
     text, buttons = shown(
@@ -151,12 +152,12 @@ def test_an_applied_card_is_a_sentence_the_budget_and_what_is_left():
             remembered="Remembered 25 shops for next time.",
         )
     )
-    assert text.endswith("</blockquote>\nNothing is waiting any more.\nRemembered 25 shops for next time.")
+    assert text.endswith("</blockquote>\nNothing left to sort.\nRemembered 25 shops for next time.")
     assert buttons is None
     assert shown(card(status="applied"))[0] == "<b>Applied.</b> Sample Shop · 5 Sep · -€10,00: now Clothing"
     assert (
         shown(card(status="applied", lines=["One", "Two"], waiting=1))[0]
-        == "<b>Applied.</b>\nOne\nTwo\n1 payment still waits."
+        == "<b>Applied.</b>\nOne\nTwo\n1 payment still to sort."
     )
     long = shown(card(status="applied", lines=["Add: " + "x" * 5000], effect_lines=["Misc this month: €1,00"]))[0]
     assert len(long) <= TEXT_LIMIT and long.endswith("…\n<blockquote>Misc this month: €1,00</blockquote>")
@@ -199,6 +200,36 @@ def test_a_question_names_who_was_paid_shows_the_notes_and_asks_last():
     )
     many = asked(question(count=5))[0]
     assert "\nand 3 more\n\nWhere does it belong?" in many
+
+
+def test_a_question_without_a_guess_asks_what_it_is_and_drops_the_button_once_asked():
+    assert [row[0]["text"] for row in asked(question(options=[]))[1]] == ["Say what it is"]
+    assert asked(question(options=[], asked_what=True))[1] is None
+    assert [row[0]["text"] for row in asked(question(asked_what=True))[1]] == ["To personal accounts", "Miscellaneous"]
+
+
+def test_a_declined_card_says_its_own_words():
+    assert shown(card(status="rejected"))[0] == "Not applied. Nothing changed."
+    kept = card(status="rejected", rejected_text="Left as it is. Nothing changed.")
+    assert shown(kept)[0] == "Left as it is. Nothing changed."
+
+
+def imported(new: int = 0, skipped: int = 0, **counts) -> str:
+    return bot.render_import(
+        {"imported": new, "skipped": skipped, "by_rule": 0, "by_ai": 0, "uncategorised": 0, **counts}
+    )
+
+
+def test_an_import_counts_in_plain_words():
+    assert imported() == "ING import: there were no payments in this file."
+    assert imported(skipped=1) == "ING import: nothing new. The one payment in it was here already."
+    assert imported(skipped=1400) == "ING import: nothing new. All 1.400 payments were here already."
+    assert imported(1, 1, by_rule=1) == "ING import: 1 new payment (1 was here already).\n1 sorted and counted."
+    assert imported(1234, 2, by_ai=1200, doubtful=34) == (
+        "ING import: 1.234 new payments (2 were here already).\n"
+        "1.200 sorted and counted, 34 need your answer, which I will ask about here."
+    )
+    assert imported(skipped=14, noted=1).endswith("\n1 payment already here got the bank's note.")
 
 
 def test_an_answered_question_offers_to_remember_the_shop():

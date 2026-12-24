@@ -79,7 +79,7 @@ MAX_PICTURE_BYTES = 8 * 1024 * 1024
 ONLY_ING = "I can only read an ING export: a CSV file from ING, with English or Dutch column names."
 MERGE_CHECK_FAILED = (
     "The import is saved. The check for payments entered twice did not finish, "
-    "so a manual entry may now be counted twice."
+    "so a payment added by hand may now be counted twice."
 )
 UNREADABLE_PICTURE = "I could not read that picture. Send it as a photo, or type what it shows. Nothing changed."
 UNHEARD = "I could not make that out. Could you say it again, or type it? Nothing changed."
@@ -102,6 +102,12 @@ MERGE_LABELS = {
     "apply": "Merge",
     "reject": "Keep both",
     "rejected": "Kept both. Nothing changed.",
+}
+UNDO_LABELS = {
+    "heading": "",
+    "apply": "Put it back",
+    "reject": "Leave it",
+    "rejected": "Left as it is. Nothing changed.",
 }
 
 
@@ -244,7 +250,7 @@ TOOLS = [
     Tool(
         "month_overview",
         (
-            "One financial month exactly as the Month page shows it: what is free to spend until payday and per day, the "
+            "One financial month exactly as the Overview shows it: what is free to spend until payday and per day, the "
             "fixed bills still to come and set-asides it allows for, against plan by now, needs, wants and savings, and "
             "each budget category spent against planned, with category ids. Use it for any "
             "question about how a month stands; its figures are the ones people compare with the page."
@@ -444,7 +450,7 @@ def applied_result(fresh: dict) -> dict:
     by `_after_apply`) how many payments still wait and the offer to remember the shops it sorted.
     """
     return {
-        "applied_text": actions.applied_text(fresh["changes"]),
+        "applied_text": "\n".join(actions.applied_lines(fresh["changes"])),
         "effect": fresh["effect"],
         "effect_lines": actions.plain_effect(fresh["effect"], True),
     }
@@ -568,7 +574,7 @@ def _change_kind(name: str, signature: str, *, for_model: bool = True) -> Change
             _mark_undone(_undone_cards(name, args))
         except Exception:
             logger.exception("[chat] marking an undone card failed")
-        return Applied(result=result)
+        return Applied(lines=actions.applied_lines(fresh["changes"]), result=result)
 
     merge = name == "merge"
     return ChangeKind(
@@ -577,7 +583,7 @@ def _change_kind(name: str, signature: str, *, for_model: bool = True) -> Change
         signature=signature,
         preview=preview,
         apply=apply,
-        labels=MERGE_LABELS if merge else {"heading": ""},
+        labels={"merge": MERGE_LABELS, "card.undo": UNDO_LABELS}.get(name, {"heading": ""}),
         for_model=for_model,
         keep_on_new_chat=merge,
         buttons=card_buttons,
@@ -612,16 +618,19 @@ def _can_undo(card: dict, message: dict) -> bool:
 
 def card_buttons(card: dict, message: dict) -> list[dict]:
     """A summed-up card offers every row (the bubble folds them out itself, so only push chats get the button); an
-    applied card that sorted shops offers to remember them, until that is done, and for a week offers Undo.
+    applied card that sorted shops offers to remember them, until that is done or the card undone, and for a week
+    offers Undo.
     """
     data = (card.get("preview") or {}).get("data") or {}
     result = card.get("result") or {}
     if card["status"] == "open" and data.get("summed_up") and message.get("channel") != "bubble":
         count = data.get("payments") or 0
-        everything = f"{count} payments" if count > 1 else f"{data.get('rows')} rows"
+        everything = f"{count} payments" if count > 1 else f"{data.get('rows')} changes"
         return [{"action": "show_all", "label": f"Show all {everything}", "style": "quiet"}]
     buttons = []
-    if card["status"] == "applied" and result.get("offer") and not (message.get("payload") or {}).get("remembered"):
+    payload = message.get("payload") or {}
+    settled = payload.get("remembered") or payload.get("undone")
+    if card["status"] == "applied" and result.get("offer") and not settled:
         buttons.append({"action": "remember_shops", "label": result["offer"]["label"]})
     if _can_undo(card, message):
         buttons.append({"action": "undo_card", "label": "Undo", "style": "quiet"})
@@ -645,7 +654,8 @@ def remember_shops(ctx: ActionContext) -> None:
     """A tap on "Remember these shops" under an applied card: each shop it sorted gets its rule."""
     card = ctx.message.get("card") or {}
     offer = (card.get("result") or {}).get("offer")
-    if card.get("status") != "applied" or not offer or (ctx.message.get("payload") or {}).get("remembered"):
+    payload = ctx.message.get("payload") or {}
+    if card.get("status") != "applied" or not offer or payload.get("remembered") or payload.get("undone"):
         return
     with SessionLocal() as db:
         rows = [db.get(Transaction, i) for i in offer["transaction_ids"]]
@@ -686,13 +696,13 @@ def undo_card(ctx: ActionContext) -> None:
 def _merge_offers(new_transactions: list[Transaction], db) -> list[tuple[dict, str]]:
     offers = []
     for manual, bank in import_service.double_entries(new_transactions, db):
-        label = "refund" if manual.is_refund else "entry"
+        label = "refund" if manual.is_refund else "payment"
         offers.append(
             (
                 {"manual_id": manual.id, "bank_id": bank.id},
                 (
-                    f"The manual {actions.describe_transaction(manual)['amount_label']} {label} matches the "
-                    f"bank row from {actions.describe_transaction(bank)['date_label']}."
+                    f"The {actions.describe_transaction(manual)['amount_label']} {label} added by hand matches the "
+                    f"bank's payment of {actions.describe_transaction(bank)['date_label']}."
                 ),
             )
         )
@@ -813,6 +823,8 @@ def history_entry(message: dict) -> dict | None:
             entry["sent_a_photo"] = True
         if kind == "voice":
             entry["heard_from_a_voice_note"] = True
+        if payload.get("choice_id") is not None:
+            entry["chosen_id"] = payload["choice_id"]
         if payload.get("ended") == "stopped":
             entry["note"] = "they pressed Stop while you worked on this"
         return entry
@@ -884,9 +896,11 @@ def describe_choice(choice_id) -> dict | None:
 
 
 def choice_text(choice_id) -> str:
+    """The person's words for a tapped payment; its id reaches Claude through `history_entry`."""
     with SessionLocal() as db:
         row = actions.describe_transaction(db.get(Transaction, int(choice_id)))
-    return f"That one: {row['description']}, {row['date_label']}, {row['amount_label']} (id {row['id']})"
+    amount = row["amount_label"].replace("-", f"-{actions.WORD_JOINER}")
+    return f"That one: {row['description']}, {row['date_label']}, {amount}"
 
 
 def starters(ctx: Ctx) -> list[dict]:
@@ -895,8 +909,8 @@ def starters(ctx: Ctx) -> list[dict]:
     review = (
         [
             {
-                "label": f"Go through the {waiting} to review",
-                "text": f"Go through the {waiting} payments waiting for an answer",
+                "label": f"Go through the {waiting} to sort",
+                "text": f"Go through the {waiting} payment{'' if waiting == 1 else 's'} to sort",
             }
         ]
         if waiting

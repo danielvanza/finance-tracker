@@ -1,7 +1,4 @@
-/**
- * Money as integer cents. `formatCents` never emits '+', only '-' (call sites compose signs). `parseToCents` reads bare
- * digits as whole euros ("1250" is 125000 cents) and rounds half up on the third decimal, by string arithmetic.
- */
+/** Money as integer cents. `formatCents` never emits '+', only '-' (call sites compose signs). */
 const GROUP = new Intl.NumberFormat('nl-NL', { maximumFractionDigits: 0 })
 
 export function formatCents(cents: number): string {
@@ -20,38 +17,31 @@ export function formatEuros(cents: number): string {
   return `${cents < 0 && euros > 0 ? '-' : ''}\u20AC${GROUP.format(euros)}`
 }
 
+/** What to say under any amount field whose text `parseToCents` cannot read. */
+export const AMOUNT_HELP = 'Type the amount like 12,50 or 1.250,00.'
+
+/**
+ * A typed amount in cents, or null when it cannot be read. "2.500" and "1.250,00" have thousands dots, "12,50" and
+ * "12.50" have cents, bare digits are whole euros; spaces and a euro sign are ignored.
+ */
 export function parseToCents(raw: string): number | null {
-  const s = raw.trim()
-  if (!/^[+-]?\d+([.,]\d*)?$/.test(s)) return null
-
-  let sign = 1
-  let body = s
-  if (s[0] === '+' || s[0] === '-') {
-    if (s[0] === '-') sign = -1
-    body = s.slice(1)
-  }
-
-  const sepIdx = body.search(/[.,]/)
-  const intPart = sepIdx === -1 ? body : body.slice(0, sepIdx)
-  const fracPart = sepIdx === -1 ? '' : body.slice(sepIdx + 1)
-
-  const f0 = fracPart.length > 0 ? fracPart[0] : '0'
-  const f1 = fracPart.length > 1 ? fracPart[1] : '0'
-  const f2 = fracPart.at(2)
-  const frac2 = Number(f0) * 10 + Number(f1)
-  const roundUp = f2 !== undefined && f2 >= '5' ? 1 : 0
-
-  return sign * (Number(intPart) * 100 + frac2 + roundUp)
+  const typed = raw.replaceAll(/[\s€]/g, '')
+  const plain = /^[+-]?[1-9]\d{0,2}(\.\d{3})+(,\d{0,2})?$/.test(typed) ? typed.replaceAll('.', '') : typed
+  const parts = /^([+-]?)(\d+)(?:[.,](\d{0,2}))?$/.exec(plain)
+  if (!parts) return null
+  const cents = Number(parts[2]) * 100 + Number((parts[3] ?? '').padEnd(2, '0'))
+  return parts[1] === '-' && cents > 0 ? -cents : cents
 }
 
+/** Cents as an amount field shows them: a decimal comma, no thousands dots, and no cents when there are none. */
 export function centsToInputString(cents: number): string {
   if (!Number.isInteger(cents)) {
     throw new TypeError(`centsToInputString: expected integer cents, got ${cents}`)
   }
   const abs = Math.abs(cents)
   const euros = (abs - (abs % 100)) / 100
-  const rem = String(abs % 100).padStart(2, '0')
-  return `${cents < 0 ? '-' : ''}${euros}.${rem}`
+  const rem = abs % 100
+  return `${cents < 0 ? '-' : ''}${euros}${rem === 0 ? '' : `,${String(rem).padStart(2, '0')}`}`
 }
 
 export function sumCents(values: readonly number[]): number {

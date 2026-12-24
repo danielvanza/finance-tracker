@@ -30,7 +30,7 @@ export function AddChip({ onOpen }: { onOpen: () => void }) {
     <button
       type="button"
       className="add-chip"
-      aria-label="Add transaction"
+      aria-label="Add payment"
       aria-keyshortcuts="N"
       data-tour="add"
       onClick={onOpen}
@@ -44,7 +44,7 @@ export function AddRow({ onOpen }: { onOpen: () => void }) {
   return (
     <button type="button" className="btn add-row" aria-keyshortcuts="N" data-tour="add" onClick={onOpen}>
       <Plus size={16} aria-hidden="true" />
-      <span>Add transaction</span>
+      <span>Add payment</span>
       <kbd className="kbd">N</kbd>
     </button>
   )

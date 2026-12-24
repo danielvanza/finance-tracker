@@ -97,6 +97,19 @@ export function averageSpend(rows: PlanRow[], months: BudgetRow[][]): Map<number
 export const noteText = (notes: PlanNote[], month: string, categoryId: number | null) =>
   notes.find((n) => n.month === month && n.category_id === categoryId)?.text ?? ''
 
+/** A typed note that is not saved yet; `base` is the saved text it was typed over. */
+export interface NoteChange extends PlanNote {
+  /** Its field in Plan. */
+  key: string
+  base: string
+}
+
+/** Whether a note was changed elsewhere since typing began, given the notes as they are saved now. */
+export function clashes(savedNow: PlanNote[], note: NoteChange) {
+  const now = noteText(savedNow, note.month, note.category_id)
+  return now !== note.base && now !== note.text
+}
+
 export interface LastMonth {
   spentCents: number
   /** How far over last month's plan, 0 when it was not over (or the kind is savings). */

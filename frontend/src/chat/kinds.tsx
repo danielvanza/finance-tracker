@@ -1,15 +1,18 @@
 import { useState, type ReactNode } from 'react'
+import { Link } from 'react-router-dom'
 import { Download, Paperclip } from 'lucide-react'
 import { Buttons, Options, Rich, useTheme, type Renderer, type RendererProps } from 'bot-kit/bubble'
 import type { Card, ChoiceOption, Message } from 'bot-kit/client'
 import { exportUrl } from '../api'
 import { formatCents } from '../money'
 import { plural } from '../plural'
+import { useDocked } from './useDocked'
 import type {
   ChatCardData,
   ChatCardResult,
   ChatChange,
   ChatExport,
+  ChatFieldChange,
   ChatImportCounts,
   ChatQuestion,
   ChatRowGroup,
@@ -25,14 +28,26 @@ export const FileSent: Renderer = ({ message }) => (
   </span>
 )
 
-/** What an import in the chat did, as counts. */
+function SortLink({ waiting }: { waiting: number }) {
+  const docked = useDocked()
+  return (
+    <div className="bk-actions">
+      <Link className="bk-btn" to="/transactions?review=1" replace={!docked}>
+        Sort {plural(waiting, 'payment')}
+      </Link>
+    </div>
+  )
+}
+
+/** What an import in the chat did, as counts, and the way to the payments it left to sort. */
 export const ImportDone: Renderer = ({ message }) => {
   const counts = payloadOf<ChatImportCounts>(message)
+  const waiting = (counts.doubtful ?? 0) + counts.uncategorised
   const rows: [string, number][] = [
     ['New', counts.imported],
     ['Already here, skipped', counts.skipped],
     ['Sorted and counted', counts.by_rule + counts.by_ai],
-    ['Waiting for your answer', (counts.doubtful ?? 0) + counts.uncategorised],
+    ['Waiting for your answer', waiting],
     ...(counts.noted ? [['Already here, bank note added', counts.noted] as [string, number]] : []),
   ]
   return (
@@ -46,6 +61,7 @@ export const ImportDone: Renderer = ({ message }) => {
           </div>
         ))}
       </dl>
+      {waiting > 0 && <SortLink waiting={waiting} />}
     </div>
   )
 }
@@ -190,20 +206,27 @@ function AnswerView({ message, bot, client }: RendererProps) {
  *  made, if any, as a download under the words. */
 export const Answer: Renderer = (props) => <AnswerView {...props} />
 
-function EveryRow({ changes }: { changes: ChatChange[] }) {
+function RowFields({ fields }: { fields: ChatFieldChange[] }) {
+  if (fields.length === 1 && fields[0].label === 'Reviewed')
+    return fields[0].after === 'No' ? 'Back to sort' : 'Confirmed as it stands'
+  const said = fields.filter((field) => field.label !== 'Reviewed')
+  return said.map((field) => (
+    <span key={field.label}>
+      {field.label}: <s>{field.before}</s> → {field.after}
+    </span>
+  ))
+}
+
+function EveryRow({ changes, payments }: { changes: ChatChange[]; payments: number }) {
   return (
     <details className="hf-all">
-      <summary>Show all {plural(changes.length, 'row')}</summary>
+      <summary>Show all {payments > 1 ? plural(payments, 'payment') : plural(changes.length, 'change')}</summary>
       <ul className="hf-batch">
         {changes.map((change, i) => (
           <li key={i}>
             <span>{change.title}</span>
             <span className="hf-batch-fields">
-              {change.fields.map((field) => (
-                <span key={field.label}>
-                  {field.label}: <s>{field.before}</s> → {field.after}
-                </span>
-              ))}
+              <RowFields fields={change.fields} />
             </span>
           </li>
         ))}
@@ -222,18 +245,19 @@ const lines = (items: string[] | undefined, className: string): ReactNode =>
   ) : null
 
 /** Finance's extras inside a card: the refunded purchase, the budget effect, and every row of a long card;
- *  once applied, the budget lines as they stand and what was remembered. */
+ *  once applied, the budget lines as they stand, what was remembered and whether it was undone since. */
 export function CardExtras({ card, message }: { card: Card; message: Message }) {
   const data = (card.data ?? {}) as Partial<ChatCardData>
   if (card.status === 'applied') {
     const result = (card.result ?? {}) as ChatCardResult
-    const remembered = payloadOf<{ remembered?: string }>(message).remembered
+    const { remembered, undone } = payloadOf<{ remembered?: string; undone?: boolean }>(message)
     return (
       <>
         {(result.effect_lines ?? []).map((line, i) => (
           <p key={`e${i}`}>{line}</p>
         ))}
         {remembered && <p>{remembered}</p>}
+        {undone && <p className="bk-quiet">Undone since.</p>}
       </>
     )
   }
@@ -245,7 +269,7 @@ export function CardExtras({ card, message }: { card: Card; message: Message }) 
         </p>
       )}
       {lines(data.effect_lines, 'bk-lines hf-effect')}
-      {data.summed_up && data.changes && <EveryRow changes={data.changes} />}
+      {data.summed_up && data.changes && <EveryRow changes={data.changes} payments={data.payments ?? 0} />}
     </>
   )
 }

@@ -3,7 +3,7 @@ export const TYPE_META: Record<string, { label: string }> = {
   wants: { label: 'Wants' },
   savings: { label: 'Savings' },
   income: { label: 'Income' },
-  exclude: { label: 'Exclude' },
+  exclude: { label: 'Left out' },
 }
 
 export const GROUP_ORDER = ['needs', 'wants', 'savings', 'income', 'exclude']

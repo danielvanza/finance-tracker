@@ -187,8 +187,12 @@
   font-size: 0.9rem;
   color: var(--ink);
   background: var(--sunk);
-  box-shadow: none;
+  box-shadow: var(--flat-sm);
   caret-color: var(--accent);
+}
+
+.field[aria-invalid='true'] {
+  box-shadow: inset 0 0 0 1.5px var(--error);
 }
 
 .field::placeholder {
@@ -251,6 +255,7 @@ label.lab {
   width: 2px;
   border-radius: 1px;
   background: var(--tick);
+  box-shadow: 0 0 0 1px var(--card);
 }
 
 .notice {
@@ -293,7 +298,12 @@ label.lab {
   background: var(--over-soft);
 }
 
-.notice button {
+.notice .btn {
+  flex: none;
+  align-self: center;
+}
+
+.notice-close {
   flex: none;
   display: grid;
   place-items: center;
@@ -334,13 +344,24 @@ label.lab {
 }
 
 .sheet {
+  position: relative;
+  inset: auto;
   width: 100%;
+  max-width: 100%;
+  height: auto;
   max-height: 88svh;
   overflow-y: auto;
+  overscroll-behavior: contain;
+  border: 0;
+  color: inherit;
   padding: 1.3rem 1.25rem calc(1.3rem + env(safe-area-inset-bottom));
   border-radius: var(--r-card) var(--r-card) 0 0;
   background: var(--card);
   box-shadow: var(--float-sheet);
+}
+
+.sheet:focus {
+  outline: none;
 }
 
 .sheet h2 {
@@ -365,5 +386,26 @@ label.lab {
     padding-bottom: 1.3rem;
     border-radius: var(--r-card);
     box-shadow: var(--float-pop);
+  }
+}
+
+@media (forced-colors: active) {
+  .meter,
+  .ov-meter,
+  .rev-remember input {
+    forced-color-adjust: none;
+  }
+
+  .btn,
+  .field,
+  .panel,
+  .sheet {
+    border: 1px solid CanvasText;
+  }
+
+  [aria-pressed='true'],
+  [aria-current='page'] {
+    outline: 2px solid Highlight;
+    outline-offset: -2px;
   }
 }

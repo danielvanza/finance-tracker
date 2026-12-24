@@ -1,10 +1,11 @@
-import { useState, type KeyboardEvent } from 'react'
+import { useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
 import { X } from 'lucide-react'
-import type { Category } from '../types'
+import type { Category, Transaction } from '../types'
 import { api } from '../api'
 import CategorySelect from './CategorySelect'
+import Sheet from './Sheet'
 import { describeApiError } from './apiError'
-import { parseToCents } from '../money'
+import { AMOUNT_HELP, formatCents, parseToCents } from '../money'
 
 type Kind = 'expense' | 'income' | 'refund' | 'transfer'
 
@@ -15,10 +16,22 @@ const KIND_LABELS: Record<Kind, string> = {
   transfer: 'Transfer',
 }
 
+interface Form {
+  date: string
+  description: string
+  amount: string
+  kind: Kind
+  transferOut: boolean
+  categoryId: number | null
+}
+
+type Field = 'description' | 'amount' | 'category'
+
 interface Props {
   categories: Category[]
   onClose: () => void
-  onSaved: () => void
+  /** Called with each payment that was added. */
+  onSaved: (added: Transaction) => void
 }
 
 function deviceToday() {
@@ -27,68 +40,96 @@ function deviceToday() {
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`
 }
 
+const emptyForm = (): Form => ({
+  date: deviceToday(),
+  description: '',
+  amount: '',
+  kind: 'expense',
+  transferOut: true,
+  categoryId: null,
+})
+
+function allowed(categories: Category[], kind: Kind) {
+  if (kind === 'income') return categories.filter((c) => c.type === 'income')
+  if (kind === 'transfer') return categories.filter((c) => c.type === 'exclude')
+  return categories.filter((c) => ['needs', 'wants', 'savings'].includes(c.type))
+}
+
+function missing(form: Form): { field: Field; text: string } | null {
+  if (!form.description.trim()) return { field: 'description', text: 'Say what it was for.' }
+  const cents = parseToCents(form.amount)
+  if (cents === null) return { field: 'amount', text: AMOUNT_HELP }
+  if (cents <= 0) return { field: 'amount', text: 'Enter an amount above zero.' }
+  if (form.categoryId === null) return { field: 'category', text: 'Pick a category.' }
+  return null
+}
+
+function signedCents({ amount, kind, transferOut }: Form) {
+  const out = kind === 'expense' || (kind === 'transfer' && transferOut)
+  return (parseToCents(amount) ?? 0) * (out ? -1 : 1)
+}
+
+const ERROR_ID = 'add-tx-error'
+const ErrorLine = ({ children }: { children: ReactNode }) => (
+  <p role="alert" id={ERROR_ID} className="tx-error add-error">
+    {children}
+  </p>
+)
+
+/** The sheet that adds one payment by hand, or several after each other. */
 export default function AddTransactionModal({ categories, onClose, onSaved }: Props) {
-  const [date, setDate] = useState(deviceToday)
-  const [description, setDescription] = useState('')
-  const [amount, setAmount] = useState('')
-  const [kind, setKind] = useState<Kind>('expense')
-  const [transferOut, setTransferOut] = useState(true)
-  const [categoryId, setCategoryId] = useState<number | null>(null)
-  const [error, setError] = useState('')
+  const [form, setForm] = useState(emptyForm)
+  const [kept, setKept] = useState(form)
+  const [error, setError] = useState<{ field?: Field; text: string } | null>(null)
   const [saving, setSaving] = useState(false)
+  const descriptionField = useRef<HTMLInputElement>(null)
+  const amountField = useRef<HTMLInputElement>(null)
+  const categoryRow = useRef<HTMLDivElement>(null)
 
-  const kindCategories = (k: Kind) => {
-    if (k === 'income') return categories.filter((c) => c.type === 'income')
-    if (k === 'transfer') return categories.filter((c) => c.type === 'exclude')
-    return categories.filter((c) => ['needs', 'wants', 'savings'].includes(c.type))
+  const change = (patch: Partial<Form>) => setForm({ ...form, ...patch })
+
+  const changeKind = (kind: Kind) => {
+    const fits = allowed(categories, kind)
+    const only = fits.length === 1 ? fits[0].id : null
+    change({ kind, categoryId: fits.some((c) => c.id === form.categoryId) ? form.categoryId : only })
   }
 
-  const changeKind = (k: Kind) => {
-    setKind(k)
-    setCategoryId(kindCategories(k)[0]?.id ?? null)
+  const focusOn = (field: Field) => {
+    if (field === 'description') descriptionField.current?.focus()
+    if (field === 'amount') amountField.current?.focus()
+    if (field === 'category') categoryRow.current?.querySelector('button')?.focus()
   }
-
-  const parsedCents = parseToCents(amount || '0')
 
   const handleSave = async (another = false) => {
-    setError('')
-    if (!description.trim()) {
-      setError('Description is required')
-      return
-    }
-    if (!parsedCents || parsedCents <= 0) {
-      setError('Enter a positive amount')
-      return
-    }
+    const problem = missing(form)
+    setError(problem)
+    if (problem) return focusOn(problem.field)
+    if (form.categoryId === null) return
     setSaving(true)
     try {
-      if (categoryId == null) {
-        setError('Pick a category')
-        setSaving(false)
-        return
-      }
-      const sign = kind === 'expense' || (kind === 'transfer' && transferOut) ? -1 : 1
-      await api.createTransaction({
-        date,
-        description: description.trim(),
-        amount_cents: parsedCents * sign,
-        category_id: categoryId,
-        is_refund: kind === 'refund',
+      const added = await api.createTransaction({
+        date: form.date,
+        description: form.description.trim(),
+        amount_cents: signedCents(form),
+        category_id: form.categoryId,
+        is_refund: form.kind === 'refund',
       })
-      onSaved()
-      if (another) {
-        setAmount('')
-        setDescription('')
-        setSaving(false)
-        document.querySelector<HTMLElement>('#add-tx-description')?.focus()
-      } else {
-        onClose()
-      }
+      onSaved(added)
+      if (!another) return onClose()
+      const next = { ...form, amount: '', description: '' }
+      setForm(next)
+      setKept(next)
+      descriptionField.current?.focus()
     } catch (e) {
-      setError(describeApiError(e))
-      setSaving(false)
+      setError({ text: describeApiError(e) })
     }
+    setSaving(false)
   }
+
+  const cents = parseToCents(form.amount)
+  const about = (field: Field) =>
+    error?.field === field ? { 'aria-invalid': true, 'aria-describedby': ERROR_ID } : undefined
+  const errorAt = (field: Field) => error?.field === field && <ErrorLine>{error.text}</ErrorLine>
 
   const onKeyDown = (e: KeyboardEvent) => {
     if (e.key !== 'Enter' || e.shiftKey || e.altKey || saving || (e.target as HTMLElement).closest('.cs-panel')) return
@@ -99,119 +140,124 @@ export default function AddTransactionModal({ categories, onClose, onSaved }: Pr
   }
 
   return (
-    <div className="scrim" onClick={onClose}>
-      <div className="sheet" onClick={(e) => e.stopPropagation()} onKeyDown={onKeyDown}>
-        <div className="tx-sheet-head">
-          <h2>Add transaction</h2>
-          <button type="button" className="tx-close" onClick={onClose} aria-label="Close">
-            <X size={18} aria-hidden="true" />
-          </button>
-        </div>
+    <Sheet labelledBy="add-tx-title" onClose={onClose} changed={form !== kept} initialFocus={descriptionField}>
+      <div className="tx-sheet-head">
+        <h2 id="add-tx-title">Add payment</h2>
+        <button type="button" className="tx-close" onClick={onClose} aria-label="Close">
+          <X size={18} aria-hidden="true" />
+        </button>
+      </div>
 
-        <div className="tx-form">
-          <div className="tx-form-two">
-            <div className="form-row">
-              <label className="lab" htmlFor="add-tx-date">
-                Date
-              </label>
-              <input
-                id="add-tx-date"
-                className="field"
-                type="date"
-                value={date}
-                onChange={(e) => setDate(e.target.value)}
-              />
-            </div>
-            <div className="form-row">
-              <label className="lab" htmlFor="add-tx-amount">
-                Amount (€)
-              </label>
-              <input
-                id="add-tx-amount"
-                className="field field-num"
-                type="number"
-                min="0.01"
-                step="0.01"
-                placeholder="0.00"
-                value={amount}
-                onChange={(e) => setAmount(e.target.value)}
-              />
-            </div>
-          </div>
-
+      <div className="tx-form" onKeyDown={onKeyDown}>
+        <div className="tx-form-two">
           <div className="form-row">
-            <label className="lab" htmlFor="add-tx-description">
-              Description
+            <label className="lab" htmlFor="add-tx-date">
+              Date
             </label>
             <input
-              id="add-tx-description"
+              id="add-tx-date"
               className="field"
-              value={description}
-              onChange={(e) => setDescription(e.target.value)}
-              placeholder="e.g. Cash groceries"
+              type="date"
+              value={form.date}
+              onChange={(e) => change({ date: e.target.value })}
             />
           </div>
-
           <div className="form-row">
-            <span className="lab">Type</span>
+            <label className="lab" htmlFor="add-tx-amount">
+              Amount (€)
+            </label>
+            <input
+              ref={amountField}
+              id="add-tx-amount"
+              className="field field-num"
+              inputMode="decimal"
+              placeholder="0,00"
+              value={form.amount}
+              onChange={(e) => change({ amount: e.target.value })}
+              {...about('amount')}
+            />
+          </div>
+          {errorAt('amount')}
+        </div>
+
+        <div className="form-row">
+          <label className="lab" htmlFor="add-tx-description">
+            Description
+          </label>
+          <input
+            ref={descriptionField}
+            id="add-tx-description"
+            className="field"
+            value={form.description}
+            onChange={(e) => change({ description: e.target.value })}
+            placeholder="e.g. Cash groceries"
+            {...about('description')}
+          />
+          {errorAt('description')}
+        </div>
+
+        <fieldset className="form-row" aria-labelledby="add-tx-type">
+          <span className="lab" id="add-tx-type">
+            Type
+          </span>
+          <div className="seg seg-fill">
+            {(Object.keys(KIND_LABELS) as Kind[]).map((k) => (
+              <button key={k} type="button" aria-pressed={form.kind === k} onClick={() => changeKind(k)}>
+                {KIND_LABELS[k]}
+              </button>
+            ))}
+          </div>
+        </fieldset>
+        {form.kind === 'transfer' && (
+          <fieldset className="form-row" aria-labelledby="add-tx-direction">
+            <span className="lab" id="add-tx-direction">
+              Direction
+            </span>
             <div className="seg seg-fill">
-              {(Object.keys(KIND_LABELS) as Kind[]).map((k) => (
-                <button key={k} type="button" aria-pressed={kind === k} onClick={() => changeKind(k)}>
-                  {KIND_LABELS[k]}
+              {[true, false].map((out) => (
+                <button
+                  key={String(out)}
+                  type="button"
+                  aria-pressed={form.transferOut === out}
+                  onClick={() => change({ transferOut: out })}
+                >
+                  {out ? 'Money out (−)' : 'Money in (+)'}
                 </button>
               ))}
             </div>
-          </div>
-          {kind === 'transfer' && (
-            <div className="form-row">
-              <span className="lab">Direction</span>
-              <div className="seg seg-fill">
-                {[true, false].map((out) => (
-                  <button
-                    key={String(out)}
-                    type="button"
-                    aria-pressed={transferOut === out}
-                    onClick={() => setTransferOut(out)}
-                  >
-                    {out ? 'Money out (−)' : 'Money in (+)'}
-                  </button>
-                ))}
-              </div>
-            </div>
-          )}
-          <div className="form-row">
-            <span className="lab">Category</span>
-            <CategorySelect categories={kindCategories(kind)} value={categoryId} onChange={setCategoryId} />
-          </div>
-        </div>
-
-        {error && (
-          <p role="alert" className="tx-error">
-            {error}
-          </p>
+          </fieldset>
         )}
-
-        <p className="tx-hint tx-keys">
-          Press <kbd className="kbd">Enter</kbd> to add
-        </p>
-
-        <div className="sheet-actions">
-          <button type="button" className="btn" onClick={onClose}>
-            Cancel
-          </button>
-          <button type="button" className="btn" onClick={() => handleSave(true)} disabled={saving}>
-            Save and add another
-          </button>
-          <button
-            type="button"
-            className="btn btn-primary tx-sheet-main"
-            onClick={() => handleSave()}
-            disabled={saving}
-          >
-            {saving ? 'Saving…' : 'Add transaction'}
-          </button>
+        <div className="form-row" ref={categoryRow}>
+          <span className="lab" id="add-tx-category">
+            Category
+          </span>
+          <CategorySelect
+            categories={allowed(categories, form.kind)}
+            value={form.categoryId}
+            onChange={(categoryId) => change({ categoryId })}
+            labelledBy="add-tx-category"
+          />
+          {errorAt('category')}
         </div>
       </div>
-    </div>
+
+      {error && !error.field && <ErrorLine>{error.text}</ErrorLine>}
+
+      <p className="tx-hint tx-keys">
+        Press <kbd className="kbd">Enter</kbd> to add
+      </p>
+
+      <div className="sheet-actions">
+        <button type="button" className="btn" onClick={onClose}>
+          Cancel
+        </button>
+        <button type="button" className="btn" onClick={() => handleSave(true)} disabled={saving}>
+          Save and add another
+        </button>
+        <button type="button" className="btn btn-primary tx-sheet-main" onClick={() => handleSave()} disabled={saving}>
+          {saving ? 'Saving…' : cents && cents > 0 ? `Add ${formatCents(cents)}` : 'Add payment'}
+        </button>
+      </div>
+    </Sheet>
   )
 }

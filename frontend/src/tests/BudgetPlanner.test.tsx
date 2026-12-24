@@ -2,8 +2,10 @@ import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { render, screen, fireEvent, waitFor } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import BudgetPlanner from '../components/BudgetPlanner'
-import { averageSpend, lastMonthFill, planRows, shiftMonth } from '../components/budget/plan'
-import type { BudgetRow, Category } from '../types'
+import { averageSpend, clashes, lastMonthFill, planRows, shiftMonth } from '../components/budget/plan'
+import { notesSince } from '../components/budget/keptPlan'
+import { api, ApiError } from '../api'
+import type { BudgetRow, Category, PlanNote, SavedPlan } from '../types'
 
 const categories: Category[] = [
   { id: 1, name: 'Rent', type: 'needs', sort_order: 1 },
@@ -63,6 +65,7 @@ vi.mock('../api', async (importOriginal) => {
       getBudget: vi.fn((m: string) => Promise.resolve(budgets[m])),
       getDashboard: vi.fn(() => Promise.resolve({ total_income_cents: 400000 })),
       getPlanNotes: vi.fn(() => Promise.resolve([])),
+      putPlanNote: vi.fn(() => Promise.resolve([])),
       patchBudget: vi.fn(() => Promise.resolve({})),
     },
   }
@@ -111,20 +114,41 @@ describe('plan helpers', () => {
   })
 })
 
+const saved = (text: string) => [{ month: '2026-11', category_id: null, text }]
+
+describe('clashes', () => {
+  const note = { key: 'm', month: '2026-11', category_id: null, base: 'Old', text: 'Mine' }
+  it('leaves only notes typed since a save, or not saved by it, with the saved text to compare with', () => {
+    const sent = { m: { text: 'a ', base: '' }, l: { text: 'b', base: '' }, c1: { text: 'c', base: '' } }
+    const now = { ...sent, l: { text: 'b more', base: '' }, c1: { text: 'c', base: 'theirs' } }
+    expect(notesSince(now, sent, new Set(['c1']))).toEqual({
+      l: { text: 'b more', base: 'b' },
+      c1: { text: 'c', base: 'theirs' },
+    })
+  })
+
+  it('is only for a note that is neither what typing began from nor what was typed', () => {
+    expect(clashes(saved('Old'), note)).toBe(false)
+    expect(clashes(saved('Mine'), note)).toBe(false)
+    expect(clashes(saved('Theirs'), note)).toBe(true)
+    expect(clashes([], note)).toBe(true)
+  })
+})
+
 describe('BudgetPlanner', () => {
   beforeEach(() => {
     vi.clearAllMocks()
+    sessionStorage.clear()
   })
 
   it('shows the balance against last month income and saves nothing until Save plan', async () => {
-    const { api } = await import('../api')
     renderPlanner()
     expect(await screen.findByText('€800')).toBeTruthy()
     expect(screen.getByText('left to plan')).toBeTruthy()
     expect((screen.getByRole('button', { name: 'Save plan' }) as HTMLButtonElement).disabled).toBe(true)
 
     fireEvent.click(screen.getByRole('button', { name: '2-month average' }))
-    expect((screen.getByLabelText('Food planned amount') as HTMLInputElement).value).toBe('350.00')
+    expect((screen.getByLabelText('Food planned amount') as HTMLInputElement).value).toBe('350')
     expect(api.patchBudget).not.toHaveBeenCalled()
 
     fireEvent.click(screen.getByRole('button', { name: 'Save plan' }))
@@ -141,7 +165,7 @@ describe('BudgetPlanner', () => {
     expect(rent.getAttribute('aria-invalid')).toBe('true')
     expect((screen.getByRole('button', { name: 'Save plan' }) as HTMLButtonElement).disabled).toBe(true)
     fireEvent.click(screen.getByRole('button', { name: 'Undo' }))
-    expect(rent.value).toBe('2000.00')
+    expect(rent.value).toBe('2000')
   })
 
   it('keeps a count of changes and what they add up to beside Save plan, and only while something is changed', async () => {
@@ -161,8 +185,9 @@ describe('BudgetPlanner', () => {
   })
 
   it('says how many months a save reached, then goes back to the plain list', async () => {
-    const { api } = await import('../api')
-    vi.mocked(api.patchBudget).mockResolvedValueOnce({ months_changed: 3 }).mockResolvedValue({ months_changed: 2 })
+    vi.mocked(api.patchBudget)
+      .mockResolvedValueOnce({ months_changed: 3 } as SavedPlan)
+      .mockResolvedValue({ months_changed: 2 } as SavedPlan)
     renderPlanner()
     fireEvent.change(await screen.findByLabelText('Rent planned amount'), { target: { value: '2100' } })
     fireEvent.change(screen.getByLabelText('Food planned amount'), { target: { value: '450' } })
@@ -173,7 +198,6 @@ describe('BudgetPlanner', () => {
   })
 
   it('plans next month: its dates, no income to compare, its own rows and the last plan to fill from', async () => {
-    const { api } = await import('../api')
     renderPlanner()
     await screen.findByLabelText('Rent planned amount')
     expect(screen.getByRole('button', { name: 'November', pressed: true })).toBeTruthy()
@@ -186,7 +210,7 @@ describe('BudgetPlanner', () => {
     expect(api.getBudget).toHaveBeenCalledWith('2026-12')
     expect(api.getDashboard).not.toHaveBeenCalledWith('2026-11')
     fireEvent.click(screen.getByRole('button', { name: "November's plan" }))
-    expect((screen.getByLabelText('Rent planned amount') as HTMLInputElement).value).toBe('2000.00')
+    expect((screen.getByLabelText('Rent planned amount') as HTMLInputElement).value).toBe('2000')
     fireEvent.click(screen.getByRole('button', { name: 'Save plan' }))
     await waitFor(() => expect(api.patchBudget).toHaveBeenCalledWith(50, 200000))
     expect(api.patchBudget).not.toHaveBeenCalledWith(10, expect.anything())
@@ -199,5 +223,76 @@ describe('BudgetPlanner', () => {
     expect(screen.getByText('Save or undo to plan another month.')).toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: 'Undo' }))
     expect((screen.getByRole('button', { name: 'December' }) as HTMLButtonElement).disabled).toBe(false)
+  })
+
+  it('goes to the amount that has to be fixed', async () => {
+    renderPlanner()
+    const food = await screen.findByLabelText('Food planned amount')
+    fireEvent.change(food, { target: { value: 'abc' } })
+    fireEvent.click(screen.getByRole('button', { name: '1 amount to fix' }))
+    await waitFor(() => expect(food).toHaveFocus())
+  })
+
+  it('keeps what was typed when Plan is left and opened again', async () => {
+    const { unmount } = renderPlanner()
+    fireEvent.change(await screen.findByLabelText('Rent planned amount'), { target: { value: '2100' } })
+    unmount()
+    renderPlanner()
+    expect(await screen.findByLabelText('Rent planned amount')).toHaveValue('2100')
+    fireEvent.click(screen.getByRole('button', { name: 'Undo' }))
+    expect(sessionStorage).toHaveLength(0)
+  })
+
+  it('keeps an amount typed while the last one is being saved', async () => {
+    let typedOn = false
+    const save = vi.mocked(api.patchBudget)
+    save.mockImplementationOnce(async () => {
+      await vi.waitUntil(() => typedOn)
+      return { months_changed: 1 } as SavedPlan
+    })
+    renderPlanner()
+    const field = await screen.findByLabelText('Rent planned amount')
+    fireEvent.change(field, { target: { value: '1950' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Save plan' }))
+    fireEvent.change(field, { target: { value: '1960' } })
+    typedOn = true
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Save plan' })).toBeEnabled())
+    expect(field).toHaveValue('1960')
+  })
+
+  it('does not blame the household for figures that did not load', async () => {
+    vi.mocked(api.getDashboard).mockRejectedValueOnce(new ApiError(500, 'x', null))
+    renderPlanner()
+    expect(await screen.findByText(/^Last month's income didn't load/)).toBeInTheDocument()
+    expect(screen.queryByText(/target split/)).toBeNull()
+  })
+
+  it('says what was not saved and keeps it', async () => {
+    renderPlanner()
+    fireEvent.change(await screen.findByLabelText('Rent planned amount'), { target: { value: '2100' } })
+    fireEvent.change(screen.getByLabelText('Food planned amount'), { target: { value: '450' } })
+    vi.mocked(api.patchBudget)
+      .mockResolvedValueOnce({ months_changed: 1 } as SavedPlan)
+      .mockRejectedValueOnce(new ApiError(0, 'Network error', null))
+    fireEvent.click(screen.getByRole('button', { name: 'Save plan' }))
+    expect(await screen.findByText(/1 of 2 saved\. The rest is still here/)).toBeInTheDocument()
+    expect(screen.getByLabelText('Food planned amount')).toHaveValue('450')
+  })
+
+  it('does not write over a note that was changed elsewhere until told to', async () => {
+    renderPlanner()
+    const note = await screen.findByLabelText('What’s different this month?')
+    fireEvent.change(note, { target: { value: 'Mine' } })
+    const theirs: PlanNote = { month: '2026-11', category_id: null, text: 'Theirs' }
+    vi.mocked(api.getPlanNotes).mockImplementation(() => Promise.resolve([theirs]))
+    fireEvent.click(screen.getByRole('button', { name: 'Save plan' }))
+    expect(await screen.findByText(/This note was changed in the meantime: “Theirs”/)).toBeInTheDocument()
+    expect(api.putPlanNote).not.toHaveBeenCalled()
+    fireEvent.click(screen.getByRole('button', { name: 'Keep mine' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Save plan' }))
+    await waitFor(() =>
+      expect(api.putPlanNote).toHaveBeenCalledWith({ month: '2026-11', category_id: null, text: 'Mine' }),
+    )
+    vi.mocked(api.getPlanNotes).mockImplementation(() => Promise.resolve([]))
   })
 })

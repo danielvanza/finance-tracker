@@ -15,6 +15,12 @@ export class ApiError extends Error {
   }
 }
 
+let wrote = () => {}
+/** Calls `tell` after every successful change made through `apiFetch`, before the caller hears of it. */
+export const onWrite = (tell: () => void) => {
+  wrote = tell
+}
+
 export async function apiFetch<T>(
   pathTemplate: string,
   opts: { method?: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE'; body?: unknown } = {},
@@ -39,9 +45,12 @@ export async function apiFetch<T>(
       } catch {}
       throw new ApiError(res.status, detail ?? (res.statusText || `Request failed (${res.status})`), detail)
     }
-    return res.json() as Promise<T>
+    const answer = (await res.json()) as T
+    if (init.method !== 'GET') wrote()
+    return answer
   } catch (e) {
     if (e instanceof ApiError) throw e
+    if (e instanceof SyntaxError) throw new ApiError(401, 'Signed out', null)
     throw new ApiError(0, 'Network error', null)
   }
 }
@@ -86,11 +95,14 @@ export const api = {
       splits?: import('./types').SplitInput[]
       remember?: boolean
     },
-  ) =>
+  ): Promise<import('./types').AnsweredTransaction> =>
     apiFetch(`${BASE}/transactions/${id}`, {
       method: 'PATCH',
       body,
     }),
+
+  restoreTransactions: (rows: import('./types').RestoreRow[]): Promise<{ restored: number }> =>
+    apiFetch(`${BASE}/transactions/restore`, { method: 'PUT', body: { rows } }),
 
   setCountsIn: (id: number, month: string | null) =>
     apiFetch(`${BASE}/transactions/${id}/counts-in`, {
@@ -104,7 +116,7 @@ export const api = {
     description: string
     category_id: number
     is_refund?: boolean
-  }) =>
+  }): Promise<import('./types').Transaction> =>
     apiFetch(`${BASE}/transactions`, {
       method: 'POST',
       body,
@@ -123,6 +135,11 @@ export const api = {
     due_month: string
     every_months: number | null
   }): Promise<import('./types').SetAsides> => apiFetch(`${BASE}/set-asides`, { method: 'POST', body }),
+
+  patchSetAside: (
+    id: number,
+    body: { name?: string; amount_cents?: number; due_month?: string; every_months?: number | null },
+  ): Promise<import('./types').SetAsides> => apiFetch(`${BASE}/set-asides/${id}`, { method: 'PATCH', body }),
 
   deleteSetAside: (id: number): Promise<import('./types').SetAsides> =>
     apiFetch(`${BASE}/set-asides/${id}`, { method: 'DELETE' }),
@@ -143,7 +160,7 @@ export const api = {
   getBudget: (month: string): Promise<import('./types').BudgetRow[]> =>
     apiFetch(`${BASE}/budget?month=${month}`, { method: 'GET' }),
 
-  patchBudget: (id: number, planned_amount_cents: number) =>
+  patchBudget: (id: number, planned_amount_cents: number): Promise<import('./types').SavedPlan> =>
     apiFetch(`${BASE}/budget/${id}`, {
       method: 'PATCH',
       body: { planned_amount_cents },
@@ -176,11 +193,14 @@ export const api = {
 
   getRules: (): Promise<import('./types').Rule[]> => apiFetch(`${BASE}/rules`, { method: 'GET' }),
 
-  createRule: (body: { pattern: string; category_id: number }) =>
+  createRule: (body: { pattern: string; category_id: number }): Promise<import('./types').Rule> =>
     apiFetch(`${BASE}/rules`, {
       method: 'POST',
       body,
     }),
+
+  patchRule: (id: number, body: { pattern?: string; category_id?: number }): Promise<import('./types').Rule> =>
+    apiFetch(`${BASE}/rules/${id}`, { method: 'PATCH', body }),
 
   deleteRule: (id: number) => apiFetch(`${BASE}/rules/${id}`, { method: 'DELETE' }),
 

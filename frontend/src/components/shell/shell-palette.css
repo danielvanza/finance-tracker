@@ -1,19 +1,37 @@
-.pal-scrim {
+.scrim:has(> .pal) {
   align-items: flex-start;
   padding: 0;
 }
 
 .pal {
-  position: static;
-  width: 100%;
-  padding-top: env(safe-area-inset-top);
+  max-height: none;
+  padding: env(safe-area-inset-top) 0 0;
+  overflow: hidden;
   border-radius: 0 0 var(--r-card) var(--r-card);
   box-shadow: var(--float-pop);
-  animation: none;
+}
+
+.pal-top {
+  display: flex;
+  align-items: flex-end;
+  gap: 0.3rem;
 }
 
 .pal .cs-search {
+  flex: 1;
+  min-width: 0;
   padding: 0.9rem 0.9rem 0;
+}
+
+.pal .pal-cancel {
+  flex: none;
+  margin-right: 0.5rem;
+}
+
+@media (max-width: 719.98px) {
+  .pal .cs-search {
+    padding-right: 0;
+  }
 }
 
 .pal .cs-search svg {
@@ -66,7 +84,11 @@
 }
 
 @media (min-width: 720px) {
-  .pal-scrim {
+  .pal .pal-cancel {
+    display: none;
+  }
+
+  .scrim:has(> .pal) {
     justify-content: center;
     padding: 12svh 2rem 2rem;
   }
